@@ -316,6 +316,17 @@ public class WandOfBlastWave extends DamageWand {
         return true;
     }
 
+    /** A scheduled original Gravity Chaos ray has already planned its
+     * original simultaneous-pass distance against the pre-pass occupants.
+     * Retain native no-door-close, no-collision-damage landing callbacks. */
+    public static void throwCharForGravity(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.GravityChaosTracker tracker,
+                                           Hero owner,Char victim,Ballistica path,int distance){
+        if(tracker==null||owner==null||victim==null||!tracker.ownsCoopPulse(owner,victim)
+                ||path.sourcePos!=victim.pos||distance<=0||distance>3||distance>path.dist
+                ||Actor.findChar(path.path.get(distance))!=null||!coopElementalPathAllowed(victim,path,distance))return;
+        throwChar(victim,path,distance,false,false,new ReactiveImpact(owner,tracker),null,null,false,true);
+    }
+
     /** Native attack and rune knockback: retain power, trajectory, collision
      * damage and door behavior, but settle on the authority with proven origin. */
     public static void throwCharForEnchantment(Char source,Char victim,Ballistica trajectory,int power,boolean closeDoors,Object cause){

@@ -3141,9 +3141,15 @@ public final class CoopRogueSmoke {
         }
         private static void strike(CoopGeneratedRun r,Hero h,Rat target,Class<? extends Buff> effect,boolean self){
             ShadowCloneSmoke.command(r,h,target.pos);
-            int seat=r.party.slotOf(h);boolean proved=false;
-            for(int i=0;i<500&&!proved;i++){
+            int seat=r.party.slotOf(h);boolean proved=false;int nativeAttempts=0;
+            for(int i=0;i<(effect==Charm.class?2000:500)&&!proved;i++){
                 Actor due=r.driver.due();int hp=target.HP;
+                // A rare original Friendly proc must be tested, not left to
+                // the bot's stochastic outcome. Select deterministic base
+                // RNG only at the actual clone decision boundary. The
+                // unchanged scheduler, hit, curse, damage and buffs execute.
+                if(effect==Charm.class&&due==ally(h))
+                    com.watabou.utils.Random.restoreCoopBase((314159265L*(++nativeAttempts))&((1L<<48)-1));
                 long dealt=r.party.combatStats().run(seat).dealt,peer=r.party.combatStats().run(1-seat).dealt;
                 CoopWandAreaSmoke.next(r);
                 if(due==ally(h)&&target.HP<hp){
@@ -3152,7 +3158,7 @@ public final class CoopRogueSmoke {
                     if((self?ally(h):target).buff(effect)!=null)proved=true;
                 }
             }
-            check(proved,"actual native copied proc "+effect.getSimpleName());
+            check(proved,"actual native copied proc "+effect.getSimpleName()+" attempts="+nativeAttempts);
         }
         private static void weapon(CoopGeneratedRun r,Hero h,com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon.Enchantment enchantment){
             com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Shortsword item=new com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Shortsword();

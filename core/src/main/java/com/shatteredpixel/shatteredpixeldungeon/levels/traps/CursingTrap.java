@@ -134,8 +134,9 @@ public class CursingTrap extends Trap {
             return new CoopCurseChoice(chosen,null,false);
         if(chosen instanceof Armor&&((Armor)chosen).glyph==null){
             Class<? extends Armor.Glyph> glyph=Armor.Glyph.randomClass(owner.randomMode,Dungeon.seed,null,3);
-            // Multiplicity has separate native spawn/copy risks; never reroll
-            // its original selected outcome into one of the reviewed classes.
+            // Random-mode curse quality is a seed partition of all actual
+            // glyph classes (including beneficial glyphs). Admit only native
+            // reviewed implementations; do not replace or reroll a selection.
             boolean reviewed=java.util.Arrays.asList(
                     com.shatteredpixel.shatteredpixeldungeon.items.armor.curses.AntiEntropy.class,
                     com.shatteredpixel.shatteredpixeldungeon.items.armor.curses.Corrosion.class,
@@ -144,7 +145,21 @@ public class CursingTrap extends Trap {
                     com.shatteredpixel.shatteredpixeldungeon.items.armor.curses.Stench.class,
                     com.shatteredpixel.shatteredpixeldungeon.items.armor.curses.Overgrowth.class,
                     com.shatteredpixel.shatteredpixeldungeon.items.armor.curses.Bulk.class,
-                    com.shatteredpixel.shatteredpixeldungeon.items.armor.curses.Leaden.class).contains(glyph);
+                    com.shatteredpixel.shatteredpixeldungeon.items.armor.curses.Leaden.class,
+                    com.shatteredpixel.shatteredpixeldungeon.items.armor.curses.Multiplicity.class,
+                    com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Obfuscation.class,
+                    com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Swiftness.class,
+                    com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Viscosity.class,
+                    com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Potential.class,
+                    com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Brimstone.class,
+                    com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Stone.class,
+                    com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Entanglement.class,
+                    com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Repulsion.class,
+                    com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Camouflage.class,
+                    com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Flow.class,
+                    com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Affection.class,
+                    com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.AntiMagic.class,
+                    com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Thorns.class).contains(glyph);
             return new CoopCurseChoice(chosen,glyph,reviewed);
         }
         return new CoopCurseChoice(chosen,null,true);

@@ -103,6 +103,10 @@ public class SpectralNecromancer extends Necromancer {
 		bundle.put(WRAITH_IDS, wraithIDArr);
 	}
 
+    @Override public void clearMultiplicitySummonLinks(){
+        super.clearMultiplicitySummonLinks();wraithIDs.clear();
+    }
+
 	@Override
 	public void restoreFromBundle(Bundle bundle) {
 		super.restoreFromBundle(bundle);

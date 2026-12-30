@@ -4440,11 +4440,12 @@ tasks.register('runCoopConnectionCodeSmoke', JavaExec) {
     'WondrousTemperature':['Geyser','PositiveGeyser','GeyserPeer','PositiveGeyserPeer','GeyserUnsafe','FireBall','PositiveFireBall','FireBallPeer','PositiveFireBallPeer','FireBallUnsafe','BurnAndFreezeBurnTarget','BurnAndFreezeFreezeTarget','PositiveBurnAndFreezeBurnTarget','PositiveBurnAndFreezeFreezeTarget','BurnAndFreezeUnsafe'],
     'WondrousIdentity':['SheepPolymorph','PositiveSheepPolymorph','SheepPolymorphUnsafe','ConeOfColorsFire','ConeOfColorsFrost','ConeOfColorsPoison','ConeOfColorsOoze','ConeOfColorsElectric','PositiveConeOfColorsFire','PositiveConeOfColorsFrost','PositiveConeOfColorsPoison','PositiveConeOfColorsOoze','PositiveConeOfColorsElectric','ConeOfColorsFrostPeer','PositiveConeOfColorsFrostPeer','ConeOfColorsFrostUnsafePeer','ConeOfColorsFireUnsafe','HeroShapeShift','PositiveHeroShapeShift','AbortRetryFail','PositiveAbortRetryFail'],
     'WondrousSpawn':['RandomAreaFire','RandomAreaCold','RandomAreaShock','PositiveRandomAreaFire','PositiveRandomAreaCold','PositiveRandomAreaShock','RandomAreaFirePeer','RandomAreaColdPeer','RandomAreaShockPeer','RandomAreaFireUnsafe','RandomAreaColdUnsafe','RandomAreaShockUnsafe','RandomAreaColdBottleUnsafe','PositiveSummonMonsters','SummonMonstersOne','SummonMonstersTwo','SummonMonstersThree','PositiveSummonMonstersUnsafe','SummonMonstersOneUnsafe','RandomPlantSungrassUnsafe','RandomPlantSungrass','PositiveRandomPlantSungrass','RandomPlantFadeleaf','PositiveRandomPlantFadeleaf','RandomPlantIcecap','PositiveRandomPlantIcecap','RandomPlantFirebloom','PositiveRandomPlantFirebloom','RandomPlantSorrowmoss','PositiveRandomPlantSorrowmoss','RandomPlantSwiftthistle','PositiveRandomPlantSwiftthistle','RandomPlantBlindweed','PositiveRandomPlantBlindweed','RandomPlantStormvine','PositiveRandomPlantStormvine','RandomPlantEarthroot','PositiveRandomPlantEarthroot','RandomPlantMageroyal','PositiveRandomPlantMageroyal','RandomPlantStarflower','PositiveRandomPlantStarflower'],
-    'WondrousEquipment':['AntiEntropy','Corrosion','Displacement','Metabolism','Stench','Overgrowth','Bulk','Leaden','MultiplicityUnsafe','ExistingWeapon','ExistingArmor','RandomModeSupport','RandomModeUnsafe'],
+    'WondrousEquipment':['AntiEntropy','Corrosion','Displacement','Metabolism','Stench','Overgrowth','Bulk','Leaden','Multiplicity','ExistingWeapon','ExistingArmor','RandomModeSupport','RandomModeBeneficial'],
     'WondrousSelf':['Petrify','PositivePetrify','InterFloorTeleport','PositiveInterFloorTeleport','PositiveInterFloorTeleportDepth2','InterFloorTeleportDepth2Locked','InterFloorTeleportDepth2Unsafe'],
     'WondrousForest':['PositiveForestFire','PositiveForestFirePeer','PositiveForestFireUnsafe','ForestFireOne','ForestFireMany','ForestFireOnePeer','ForestFireManyPeer','ForestFireOneUnsafe'],
     'WondrousSink':['SinkHole','SinkHolePeer','PositiveSinkHole','PositiveSinkHolePeer','SinkHoleFeather'],
-    'WondrousGolden':['PositiveGoldenMimicLedger','PositiveGoldenMimic','PositiveGoldenMimicStealthy','PositiveGoldenMimicPeer','GoldenMimicWeapon','GoldenMimicArmor','GoldenMimicRing','GoldenMimicWand','PositiveGoldenMimicUnsafe','GoldenMimicUnsafe']
+    'WondrousGolden':['PositiveGoldenMimicLedger','PositiveGoldenMimic','PositiveGoldenMimicStealthy','PositiveGoldenMimicPeer','GoldenMimicWeapon','GoldenMimicArmor','GoldenMimicRing','GoldenMimicWand','PositiveGoldenMimicUnsafe','GoldenMimicUnsafe'],
+    'WondrousGravity':['PositiveGravityChaos','GravityChaos','GravityChaosPeer','PositiveGravityChaosPeer','GravityChaosUnsafe','GravityChaosDynamicUnsafe','PositiveGravityChaosExpiry','GravityChaosExpiry']
 ].each { family, kinds ->
     tasks.register("runCoopElemental${family}Smoke") {
         group = 'verification'
@@ -5217,6 +5218,62 @@ tasks.register('runCoopWondrousMetamorphSmoke') {
                     run('services.coop.CoopWondrousMetamorphNetworkSmoke',[seat,mode])
                 }
             } finally { room.deleteDir() }
+        }
+    }
+}
+
+// Restart the real gravity actor after an actual ongoing native pulse.
+tasks.register('runCoopWondrousGravityResumeSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        ['0','1'].each { seat ->
+            ['PositiveGravityChaos','GravityChaosPeer'].each { kind ->
+                def room = java.nio.file.Files.createTempDirectory('tpd-wondrous-gravity-').toFile()
+                try {
+                    ['write','read','pulse-save','pulse-read'].each { mode ->
+                        javaexec {
+                            classpath = sourceSets.test.runtimeClasspath
+                            mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopDuelistSmoke$ElementalWondrousGravitySmoke'
+                            workingDir = rootProject.projectDir
+                            args seat, kind, mode, room.absolutePath
+                            systemProperty 'file.encoding','UTF-8'
+                        }
+                    }
+                } finally { room.deleteDir() }
+            }
+        }
+    }
+}
+
+// Exact native curse-quality pool, reactive Multiplicity and custody.
+tasks.register('runCoopWondrousGlyphSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        def glyphs=['Obfuscation','Swiftness','Viscosity','Potential','Brimstone','Stone','Entanglement','Repulsion','Camouflage','Flow','Affection','AntiMagic','Thorns']
+        def run={String clazz,List arguments ->
+            javaexec {
+                classpath=sourceSets.test.runtimeClasspath
+                mainClass='com.shatteredpixel.shatteredpixeldungeon.'+clazz
+                workingDir=rootProject.projectDir
+                systemProperty 'file.encoding','UTF-8'
+                args arguments
+            }
+        }
+        ['0','1'].each { seat ->
+            (['Multiplicity']+glyphs).each { glyph ->
+                def modes=glyph=='Multiplicity'?['transmog','mirror','copy','fallback','thief','necro','spectral','random']:['random']
+                modes.each { mode ->
+                    def room=java.nio.file.Files.createTempDirectory('tpd-wondrous-glyph-').toFile()
+                    try {
+                        ['write','read'].each { phase -> run('actors.CoopWondrousGlyphSmoke',[seat,glyph,mode,room.absolutePath,phase]) }
+                    } finally { room.deleteDir() }
+                }
+                (glyph=='Multiplicity'?['true','false']:['true']).each { randomMode ->
+                    run('services.coop.CoopWondrousGlyphNetworkSmoke',[seat,glyph,randomMode])
+                }
+            }
         }
     }
 }
