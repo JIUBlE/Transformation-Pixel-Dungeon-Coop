@@ -9433,11 +9433,13 @@ public final class CoopEquipmentSmoke {
                 case "PotionOfLevitation":return ConfusionGas.class;
                 case "exotic.PotionOfCorrosiveGas":return CorrosiveGas.class;
                 case "exotic.PotionOfShroudingFog":return com.shatteredpixel.shatteredpixeldungeon.actors.blobs.SmokeScreen.class;
+                case "brews.ShockingBrew":return Electricity.class;
                 case "exotic.PotionOfStormClouds":return com.shatteredpixel.shatteredpixeldungeon.actors.blobs.StormCloud.class;
                 default:throw new AssertionError("unsupported test bottle");
             }
         }
         static Hero owner(Blob b,int cell){
+            if(b instanceof Electricity)return ((Electricity)b).provenOwnerAt(cell);
             if(b instanceof Fire)return ((Fire)b).provenOwnerAt(cell);
             if(b instanceof ToxicGas)return ((ToxicGas)b).provenOwnerAt(cell);
             if(b instanceof ConfusionGas)return ((ConfusionGas)b).provenOwnerAt(cell);
@@ -9448,6 +9450,7 @@ public final class CoopEquipmentSmoke {
             return ((com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ParalyticGas)b).provenOwnerAt(cell);
         }
         static Blob seed(String family,int cell,Hero h){
+            if(type(family)==Electricity.class)return Electricity.seedFromCast(cell,MIX,h);
             if(type(family)==Fire.class)return Fire.seedFromCast(cell,MIX,h);
             if(type(family)==ToxicGas.class)return ToxicGas.seedFromCast(cell,MIX,h);
             if(type(family)==ConfusionGas.class)return ConfusionGas.seedFromCast(cell,MIX,h);
@@ -9470,7 +9473,7 @@ public final class CoopEquipmentSmoke {
             for(Class<? extends Blob> k:java.util.Arrays.<Class<? extends Blob>>asList(Fire.class,CursedFlame.class,Freezing.class,ToxicGas.class,
                     ConfusionGas.class,com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ParalyticGas.class,
                     CorrosiveGas.class,com.shatteredpixel.shatteredpixeldungeon.actors.blobs.SmokeScreen.class,
-                    com.shatteredpixel.shatteredpixeldungeon.actors.blobs.StormCloud.class)){
+                    com.shatteredpixel.shatteredpixeldungeon.actors.blobs.StormCloud.class,Electricity.class)){
                 Blob field=r.floor.blobs.get(k);if(field!=null)field.fullyClear();
             }
             CursedFlame marker=null;Blob previous=null;Hero source=r.party.heroes()[seat];
@@ -9497,7 +9500,10 @@ public final class CoopEquipmentSmoke {
         }
         static java.util.BitSet geometry(CoopGeneratedRun r,String family,int cell){
             java.util.BitSet affected=new java.util.BitSet(r.floor.length());
-            if(type(family)==Fire.class||ring(family)){
+            if(type(family)==Electricity.class){
+                com.watabou.utils.PathFinder.buildDistanceMap(cell,com.watabou.utils.BArray.not(r.floor.solid,null),3);
+                for(int i=0;i<r.floor.length();i++)if(com.watabou.utils.PathFinder.distance[i]<Integer.MAX_VALUE)affected.set(i);
+            }else if(type(family)==Fire.class||ring(family)){
                 for(int offset:com.watabou.utils.PathFinder.NEIGHBOURS9){int n=cell+offset;
                     if(r.floor.insideMap(n)&&!r.floor.solid[n])affected.set(n);}
             }else affected.set(cell);
@@ -9518,7 +9524,7 @@ public final class CoopEquipmentSmoke {
                         // Native exotic ring moves each walled-neighbour
                         // contribution back to its non-solid center.
                         expected+=i==cell?amount*(10-affected.cardinality()):amount;
-                    }else expected+=type(family)==Fire.class?2:1000;
+                    }else expected+=type(family)==Fire.class?2:type(family)==Electricity.class?20:1000;
                 }
                 check(field.cur[i]==expected,"exact original native field amount/radius "+family+" cell="+i);
                 if(expected>0)check(owner(field,i)==(mixed&&!affected.get(i)?prior:null),"exact native environmental source/mixing per cell "+i);
@@ -9560,6 +9566,7 @@ public final class CoopEquipmentSmoke {
         }
         static void tick(CoopGeneratedRun r,int seat,String family,boolean mixed)throws Exception{tick(r,seat,family,mixed,false);}
         static void tick(CoopGeneratedRun r,int seat,String family,boolean mixed,boolean downed)throws Exception{
+            if(type(family)==Electricity.class){ChasmElectricSmoke.tick(r,seat,mixed,downed,null);return;}
             int cell=verifyField(r,seat,family,mixed);java.util.BitSet affected=geometry(r,family,cell);
             Blob field=r.floor.blobs.get(type(family));Blob marker=r.floor.blobs.get(CursedFlame.class);marker.fullyClear();
             // Geometry/source verified on the real complete native outcome.
@@ -9741,7 +9748,12 @@ public final class CoopEquipmentSmoke {
                 final int cell=c;
                 check(owner.fieldOfView[cell]&&!peer.fieldOfView[cell]&&r.floor.heroFOV[cell],"actual sole witness, not global primary or borrowed peer FOV");
                 CoopDM300Smoke.event(r,()->unit.shatterForCoopChasmArrival(cell));
-                check(r.party.knowsType(owner,unit.getClass())&&!r.party.knowsType(peer,unit.getClass()),
+                if(type(family)==Electricity.class){
+                    // Brews are intrinsically known in the original game,
+                    // and native Shocking shatter never identifies a potion.
+                    check(unit.isKnown()&&!r.party.knowsType(owner,unit.getClass())&&!r.party.knowsType(peer,unit.getClass()),
+                            "actual original intrinsically known brew does not create private identification event");
+                }else check(r.party.knowsType(owner,unit.getClass())&&!r.party.knowsType(peer,unit.getClass()),
                         "native environment visible identification only for genuine private witness");
                 check(owner(r.floor.blobs.get(type(family)),cell)==null&&peer.pos==far,"actual hazard source remains ownerless despite witness");
             }
@@ -10131,4 +10143,143 @@ public final class CoopEquipmentSmoke {
         }
     }
 
+
+    /** Actual original ShockingBrew environmental arrival: native radius,
+     * conductive water, alternating damage, boss Haste and physical charging. */
+    public static final class ChasmElectricSmoke {
+        static final String FAMILY="brews.ShockingBrew";
+        static void tickDue(CoopGeneratedRun r,Actor field){
+            // Native scheduled events and both live input streams; no direct
+            // invoke of evolve() or synthetic effect.
+            for(int i=0;;i++){
+                check(i<1000,"actual electrical field becomes due");
+                Actor due=r.driver.due();long epoch=r.party.inputs().epoch();
+                if(due instanceof Hero&&r.driver.recovery(r.party.slotOf((Hero)due))==null)
+                    CoopTransitionSmoke.submit(r,r.party.slotOf((Hero)due),Kind.WAIT,-1);
+                CoopFloorDriver.Result result=r.driver.advanceOne();
+                if(result==CoopFloorDriver.Result.NEED_INPUT&&r.party.inputs().epoch()!=epoch)continue;
+                check(result==CoopFloorDriver.Result.ADVANCED,"actual native electrical scheduler result "+result);
+                if(due==field)return;
+            }
+        }
+        static boolean free(CoopGeneratedRun r,int c){
+            return r.floor.insideMap(c)&&r.floor.passable[c]&&!r.floor.pit[c]&&r.floor.traps.get(c)==null
+                    &&r.floor.heaps.get(c)==null&&r.floor.plants.get(c)==null&&Actor.findChar(c)==null
+                    &&c!=r.floor.entrance()&&c!=r.floor.exit();
+        }
+        static void tick(CoopGeneratedRun r,int seat,boolean mixed,boolean downed,String path)throws Exception{
+            int center=ChasmTypedBottleSmoke.verifyField(r,seat,FAMILY,mixed);
+            java.util.BitSet affected=ChasmTypedBottleSmoke.geometry(r,FAMILY,center);
+            Electricity field=(Electricity)r.floor.blobs.get(Electricity.class);
+            r.floor.blobs.get(CursedFlame.class).fullyClear();
+            for(int i=0;i<r.floor.length();i++)if(!affected.get(i)&&field.cur[i]>0)field.clear(i);
+            CoopTransitionSmoke.clearThreats(r);
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];h.HP=h.HT=peer.HP=peer.HT=100;
+            int far=-1;for(int i=0;i<r.floor.length();i++)if(free(r,i)&&!affected.get(i)&&!r.floor.water[i]
+                    &&r.floor.distance(i,center)>4){far=i;break;}
+            check(far>=0,"actual dry distant peer outside original area");
+            CoopFirstShopSmoke.moveFixture(r,peer,far);CoopFirstShopSmoke.moveFixture(r,h,center);
+            int bridge=-1,wet=-1;
+            for(int c=affected.nextSetBit(0);c>=0&&wet<0;c=affected.nextSetBit(c+1))if(free(r,c)){
+                for(int offset:com.watabou.utils.PathFinder.NEIGHBOURS4){
+                    int n=c+offset;
+                    if(free(r,n)&&!affected.get(n)){bridge=c;wet=n;break;}
+                }
+            }
+            check(bridge>=0&&wet>=0&&field.cur[wet]==0&&field.cur[bridge]>0,"actual native conductive boundary");
+            Level.set(bridge,Terrain.WATER);Level.set(wet,Terrain.WATER);
+            int wandCell=bridge,staffCell=wet;
+            WandOfMagicMissile wand=new WandOfMagicMissile();wand.curCharges=0;wand.partialCharge=.8f;
+            com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff staff=
+                    new com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff(new WandOfMagicMissile());
+            staff.wand().curCharges=0;staff.wand().partialCharge=.8f;
+            check(r.floor.drop(wand,wandCell).peek()==wand&&r.floor.drop(staff,staffCell).peek()==staff,
+                    "actual original physical ground wand and staff");
+            int goldCell=bridge;
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GoldBoss.MonkMaster gold=
+                    new com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GoldBoss.MonkMaster();
+            gold.HP=gold.HT=100;gold.pos=goldCell;r.floor.mobs.add(gold);Actor.addDelayed(gold,1000f);
+            check(Actor.findChar(goldCell)==gold&&gold.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Haste.class)==null,
+                    "actual ordinary GoldBoss native lightning exception");
+            int ratCell=wet;Rat rat=new Rat();rat.HP=rat.HT=100;rat.pos=ratCell;r.floor.mobs.add(rat);Actor.addDelayed(rat,1000f);
+            check(Actor.findChar(ratCell)==rat,"actual native mob on newly conductive cell");
+            if(downed){h.HP=1;h.damage(1000,new RockfallTrap(),DamageTag.UNAVOIDABLE);
+                check(r.party.life(seat)==CoopParty.Life.DOWNED,"actual physical downed body before electricity");}
+            int hp=h.HP,peerHP=peer.HP;long a=r.party.combatStats().run(0).dealt,b=r.party.combatStats().run(1).dealt;
+            int power=field.cur[center],spread=field.cur[bridge];
+            Actor.rebaseCoopActor(field,0f);tickDue(r,field);
+            check(field.cur[center]==power-1&&field.cur[wet]>=spread-1&&field.cur[wet]>0
+                    &&field.provenOwnerAt(wet)==null&&field.provenOwnerAt(center)==null,"actual native water spreads full power and no player claim");
+            check(wand.curCharges==1&&Math.abs(wand.partialCharge-.133f)<.001f
+                    &&staff.wand().curCharges==1&&Math.abs(staff.wand().partialCharge-.133f)<.001f,
+                    "actual top physical ground wand and staff receive original .333 charge");
+            check(gold.HP==100&&gold.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Haste.class)!=null,
+                    "actual native GoldBoss gets Haste instead of lightning damage");
+            if(!downed&&power%2==0)
+                check(h.HP==hp&&h.buff(Paralysis.class)!=null,"actual even native power applies paralysis but no hit");
+            if(field.cur[wet]%2==1)check(rat.HP==100&&rat.buff(Paralysis.class)!=null,
+                    "actual first even native conductive wave paralyzes ordinary mob");
+            for(int i=0;i<5;i++)tickDue(r,field);
+            check(Math.abs(wand.partialCharge-.798f)<.002f&&Math.abs(staff.wand().partialCharge-.798f)<.002f,
+                    "actual six native ground charge pulses, no duplicate callback");
+            // Native random damage includes zero. Observe further actual odd
+            // pulses within the original lifetime if the initial rolls were
+            // all zero; don't turn a random zero into a failed assertion.
+            for(int i=6;i<16&&(rat.HP==100||!downed&&h.HP==hp);i++)tickDue(r,field);
+            check((downed?h.HP==hp&&h.buff(Paralysis.class)==null:h.HP<hp)
+                    &&rat.HP<100&&gold.HP==100&&peer.HP==peerHP&&peer.buff(Paralysis.class)==null,
+                    "actual alternating natural lightning harms active body/mob, never downed/remote peer/GoldBoss: hero "+hp+" -> "+h.HP+" rat "+rat.HP+" boss "+gold.HP+" peer "+peerHP+" -> "+peer.HP);
+            check(!r.party.friendlyFire()&&r.party.combatStats().run(0).dealt==a&&r.party.combatStats().run(1).dealt==b,
+                    "actual ambient lightning never gains seat attribution or consent");
+            if(path!=null)try(CoopRoomStore room=new CoopRoomStore(Paths.get(path))){
+                com.watabou.utils.Bundle saved=r.checkpoint();saved.put("native_elec_id",field.id());
+                saved.put("native_elec_deadline",Actor.absoluteTime()+field.cooldown());saved.put("native_elec_grid",field.cur.clone());
+                saved.put("native_elec_wand",wandCell);saved.put("native_elec_staff",staffCell);saved.put("native_elec_wet",wet);
+                saved.put("native_elec_wand_partial",wand.partialCharge);saved.put("native_elec_staff_partial",staff.wand().partialCharge);
+                saved.put("native_elec_wand_charge",wand.curCharges);saved.put("native_elec_staff_charge",staff.wand().curCharges);
+                saved.put("native_elec_gold",gold.id());saved.put("native_elec_rat",rat.id());saved.put("native_elec_rat_hp",rat.HP);
+                room.write(saved);
+            }
+        }
+        static void read(CoopGeneratedRun r,int seat,com.watabou.utils.Bundle saved){
+            Electricity field=(Electricity)r.floor.blobs.get(Electricity.class);
+            int wet=saved.getInt("native_elec_wet");
+            check(field.id()==saved.getInt("native_elec_id")&&field.provenOwnerAt(wet)==null&&r.floor.water[wet]
+                    &&java.util.Arrays.equals(field.cur,saved.getIntArray("native_elec_grid"))
+                    &&Math.abs(Actor.absoluteTime()+field.cooldown()-saved.getFloat("native_elec_deadline"))<.001f,
+                    "actual native electrical grid, source, actor and deadline restored");
+            Wand wand=(Wand)r.floor.heaps.get(saved.getInt("native_elec_wand")).peek();
+            Wand staff=((com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff)
+                    r.floor.heaps.get(saved.getInt("native_elec_staff")).peek()).wand();
+            check(wand.curCharges==saved.getInt("native_elec_wand_charge")&&staff.curCharges==saved.getInt("native_elec_staff_charge")
+                    &&Math.abs(wand.partialCharge-saved.getFloat("native_elec_wand_partial"))<.001f
+                    &&Math.abs(staff.partialCharge-saved.getFloat("native_elec_staff_partial"))<.001f,
+                    "actual preserved physical ground wand/staff native charge");
+            Char gold=Actor.findCharById(saved.getInt("native_elec_gold")),rat=Actor.findCharById(saved.getInt("native_elec_rat"));
+            check(gold instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GoldBoss.MonkMaster&&gold.HP==100
+                    &&rat instanceof Rat&&rat.pos==wet&&rat.HP==saved.getInt("native_elec_rat_hp"),
+                    "actual original mob identities and damage restored");
+            long a=r.party.combatStats().run(0).dealt,b=r.party.combatStats().run(1).dealt;
+            float w=wand.partialCharge,s=staff.partialCharge;int wc=wand.curCharges,sc=staff.curCharges;
+            tickDue(r,field);
+            check(Math.abs(wand.partialCharge-(w+.333f)%1f)<.001f&&wand.curCharges>=wc
+                    &&Math.abs(staff.partialCharge-(s+.333f)%1f)<.001f&&staff.curCharges>=sc&&gold.HP==100
+                    &&gold.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Haste.class)!=null
+                    &&r.party.combatStats().run(0).dealt==a&&r.party.combatStats().run(1).dealt==b,
+                    "actual resumed native ground charging and GoldBoss Haste, no replay or wrong credit");
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);boolean mixed=Boolean.parseBoolean(args[1]);
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-chasm-electric-"),"0.3.2fix1",1006);
+            if(args[2].equals("read"))try(CoopRoomStore room=new CoopRoomStore(Paths.get(args[3]))){
+                com.watabou.utils.Bundle saved=room.read();try(CoopGeneratedRun r=CoopGeneratedRun.restore(saved)){
+                    CoopChainsSmoke.CoopHoneySmoke.connect(r);read(r,seat,saved);
+                }
+            }else try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                ChasmTypedBottleSmoke.prepare(r,seat,FAMILY,mixed);ChasmTypedBottleSmoke.arrive(r,seat,FAMILY,mixed);
+                tick(r,seat,mixed,false,args[3]);
+            }
+            System.out.println("PASS native actual Chasm electric persisted water/ground/actors seat="+seat+" mixed="+mixed+" mode="+args[2]);
+        }
+    }
 }
