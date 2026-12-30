@@ -20,6 +20,9 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroRandomizer;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
+import com.shatteredpixel.shatteredpixeldungeon.levels.MiningLevel;
+import com.shatteredpixel.shatteredpixeldungeon.levels.CavesLevel;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith;
 import com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition;
 import java.util.HashMap;
 import java.util.Map;
@@ -37,13 +40,70 @@ public final class CoopGeneratedRun implements AutoCloseable {
     private CoopGeneratedRun(Level floor, CoopParty party) {
         this.floor = floor;
         this.party = party;
-        visitedFloors.put(Dungeon.depth, floor);
+        visitedFloors.put(floorKey(Dungeon.depth,Dungeon.branch), floor);
         this.driver = new CoopFloorDriver(party, this::transitionTo,this::fallTo,null);
     }
 
     private CoopGeneratedRun(Level floor, CoopParty party,Map<Integer,Level> visited,Bundle saved){
         this.floor=floor;this.party=party;visitedFloors.putAll(visited);
         this.driver=new CoopFloorDriver(party,this::transitionTo,this::fallTo,saved);
+    }
+
+    // Mainline keys are unchanged for legacy saves. Native mine and original
+    // Caves map at the same depth are different game-world addresses.
+    private static boolean miningAddress(int depth,int branch){
+        return branch==1&&depth>=12&&depth<=14;
+    }
+    private static int floorKey(int depth,int branch){
+        if(depth>=1&&depth<=26&&branch==0)return depth;
+        if(miningAddress(depth,branch))return 1000+depth;
+        throw new IllegalArgumentException("Unsupported cooperative floor address");
+    }
+    private static int keyDepth(int key){return key%1000;}
+    private static int keyBranch(int key){return key/1000;}
+    private static boolean supportedFloor(Level level,int key){
+        return level!=null&&(keyBranch(key)==0?!(level instanceof MiningLevel):level.getClass()==MiningLevel.class);
+    }
+    private static LevelTransition reciprocal(Level destination,LevelTransition source,int fromDepth,int fromBranch){
+        LevelTransition result=null;
+        for(LevelTransition t:destination.transitions){
+            if(t.type!=source.destType)continue;
+            if(source.destBranch!=fromBranch&&(t.destDepth!=fromDepth||t.destBranch!=fromBranch||t.destType!=source.type))
+                continue;
+            if(result!=null&&source.destBranch!=fromBranch)
+                throw new IllegalStateException("Ambiguous reciprocal mine stair");
+            result=t;
+            if(source.destBranch==fromBranch)break;
+        }
+        if(result==null)throw new IllegalStateException("Missing reciprocal destination stair");
+        return result;
+    }
+    private static void validateMiningFloors(Map<Integer,Level> visited,int activeKey,boolean miningDiagnostic){
+        int miningFloors=0;
+        for(Map.Entry<Integer,Level> e:visited.entrySet()){
+            int key=e.getKey();
+            if(key!=floorKey(keyDepth(key),keyBranch(key))||!supportedFloor(e.getValue(),key))
+                throw new IllegalArgumentException("Invalid saved floor identity");
+            if(keyBranch(key)==0)continue;
+            if(!miningDiagnostic||++miningFloors!=1||!Blacksmith.Quest.given()||!Blacksmith.Quest.started())
+                throw new IllegalArgumentException("Unexpected retained mining floor");
+            int depth=keyDepth(key);
+            Level main=visited.get(depth),mine=e.getValue();
+            if(main==null||main.getClass()!=CavesLevel.class)
+                throw new IllegalArgumentException("Missing original caves floor");
+            LevelTransition entry=null;
+            for(LevelTransition t:main.transitions)if(t.type==LevelTransition.Type.BRANCH_EXIT&&t.destDepth==depth
+                    &&t.destBranch==1&&t.destType==LevelTransition.Type.BRANCH_ENTRANCE){
+                if(entry!=null)throw new IllegalArgumentException("Ambiguous mine entrance");
+                entry=t;
+            }
+            if(entry==null)throw new IllegalArgumentException("Missing mine entrance");
+            reciprocal(mine,entry,depth,0);
+            if((key==activeKey)==Blacksmith.Quest.completed())
+                throw new IllegalArgumentException("Invalid mining quest phase");
+        }
+        if(keyBranch(activeKey)!=0&&miningFloors!=1)
+            throw new IllegalArgumentException("Missing active mining floor");
     }
 
     private static Bundle slots(Hero h){
@@ -70,16 +130,19 @@ public final class CoopGeneratedRun implements AutoCloseable {
         }
     }
     public Bundle checkpoint(){
-        if(failed||party!=CoopParty.active()||floor!=Dungeon.level||Dungeon.branch!=0||Actor.processing())
+        if(failed||party!=CoopParty.active()||floor!=Dungeon.level||Actor.processing()
+                ||Dungeon.branch!=0&&(!party.miningDiagnostic()||!miningAddress(Dungeon.depth,Dungeon.branch)))
             throw new IllegalStateException("Unsafe checkpoint boundary");
         // Never replace the last valid room with a checkpoint containing
         // unscheduled runtime mobs (a native scene/actor boundary violation).
         for(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob mob:floor.mobs)
             if(Actor.findById(mob.id())!=mob)
                 throw new IllegalStateException("Unregistered floor mob at checkpoint: "+mob.getClass().getSimpleName()+"#"+mob.id());
+        validateMiningFloors(visitedFloors,floorKey(Dungeon.depth,Dungeon.branch),party.miningDiagnostic());
         long random=Random.coopBaseState();
         try {
         Bundle root=new Bundle();root.put("format",1);root.put("rng",random);root.put("game",Dungeon.coopGameBundle());
+        if(party.miningDiagnostic())root.put("diagnostic_mining",true);
         Hero[] heroes=party.heroes();root.put("companion",heroes[1]);root.put("hp",new int[]{heroes[0].HP,heroes[1].HP});
         root.put("quick0",slots(heroes[0]));root.put("quick1",slots(heroes[1]));
         Bundle levels=new Bundle();
@@ -97,14 +160,18 @@ public final class CoopGeneratedRun implements AutoCloseable {
     private static boolean restoringCheckpoint;
     public static boolean restoringCheckpoint(){return restoringCheckpoint;}
     public static CoopGeneratedRun restore(Bundle root)throws IOException{
-        return restore(root,false);
+        return restore(root,false,false);
     }
-    static CoopGeneratedRun restoreVisionDiagnostic(Bundle root)throws IOException{return restore(root,true);}
-    private static CoopGeneratedRun restore(Bundle root,boolean visionDiagnostic)throws IOException{
+    static CoopGeneratedRun restoreVisionDiagnostic(Bundle root)throws IOException{return restore(root,true,false);}
+    /** Deliberate authority test path, never used by normal room restore. */
+    public static CoopGeneratedRun restoreMiningDiagnostic(Bundle root)throws IOException{return restore(root,false,true);}
+    private static CoopGeneratedRun restore(Bundle root,boolean visionDiagnostic,boolean miningDiagnostic)throws IOException{
         // No ordinary server restores an unreleased private policy.
         if(root==null||Gdx.app!=null||Gdx.files==null||Dungeon.hero!=null||Dungeon.level!=null||root.getInt("format")!=1||restoringCheckpoint)
             throw new IOException("Invalid cooperative checkpoint format or JVM");
         if(!root.contains("party"))throw new IOException("Missing cooperative party");
+        if(root.getBoolean("diagnostic_mining")!=miningDiagnostic)
+            throw new IOException("Mining diagnostic not admitted");
         if(root.getBundle("party").getBoolean("private_vision")&&!visionDiagnostic)
             throw new IOException("Private vision not admitted");
         restoringCheckpoint=true;
@@ -112,7 +179,8 @@ public final class CoopGeneratedRun implements AutoCloseable {
             Dungeon.restoreCoopGameBundle(root.getBundle("game"));
             Hero companion=(Hero)root.get("companion");
             if(Dungeon.hero==null||companion==null||!supported(Dungeon.hero.heroClass)||!supported(companion.heroClass)
-                    ||!supportedRestoredSpecialization(Dungeon.hero)||!supportedRestoredSpecialization(companion)||Dungeon.branch!=0)
+                    ||!supportedRestoredSpecialization(Dungeon.hero)||!supportedRestoredSpecialization(companion)
+                    ||Dungeon.branch!=0&&(!miningDiagnostic||!miningAddress(Dungeon.depth,Dungeon.branch)))
                 throw new IllegalArgumentException("Invalid restored heroes or branch");
             companion.enableIndependentQuickSlots();
             int[] hp=root.getIntArray("hp");
@@ -121,23 +189,27 @@ public final class CoopGeneratedRun implements AutoCloseable {
             // The single-player load penalty must not reapply on reconnect/restart.
             Dungeon.hero.HP=hp[0];companion.HP=hp[1];
             restoreSlots(Dungeon.hero,root.getBundle("quick0"));restoreSlots(companion,root.getBundle("quick1"));
-            int current=Dungeon.depth;
+            int current=floorKey(Dungeon.depth,Dungeon.branch);
             Bundle levels=root.getBundle("levels");Map<Integer,Level> visited=new HashMap<>();
             for(String key:levels.getKeys()){
-                int depth=Integer.parseInt(key);
-                if(depth<1||depth>26)throw new IllegalArgumentException("Unexpected saved floor");
-                if(depth!=current){
-                    Dungeon.depth=depth;Level level=(Level)levels.get(key);
-                    if(level==null)throw new IllegalArgumentException("Missing retained floor");
-                    visited.put(depth,level);
+                int address=Integer.parseInt(key),depth=keyDepth(address),branch=keyBranch(address);
+                if(!key.equals(Integer.toString(address))||address!=floorKey(depth,branch)||branch!=0&&!miningDiagnostic)
+                    throw new IllegalArgumentException("Unexpected saved floor");
+                if(address!=current){
+                    Dungeon.depth=depth;Dungeon.branch=branch;Level retained=(Level)levels.get(key);
+                    if(!supportedFloor(retained,address))throw new IllegalArgumentException("Invalid retained floor");
+                    visited.put(address,retained);
                 }
             }
-            // Decoding a Level restores global targeted-cell warnings. Current floor must be decoded last.
-            Dungeon.depth=current;Level level=(Level)levels.get(Integer.toString(current));
-            if(level==null)throw new IllegalArgumentException("Missing current floor");
+            // Decoding a Level restores global targeted-cell warnings. Current floor last.
+            Dungeon.depth=keyDepth(current);Dungeon.branch=keyBranch(current);
+            Level level=(Level)levels.get(Integer.toString(current));
+            if(!supportedFloor(level,current))throw new IllegalArgumentException("Missing current floor");
             visited.put(current,level);
+            validateMiningFloors(visited,current,miningDiagnostic);
             Dungeon.installCoopRestoredLevel(level,companion);
             CoopParty party=CoopParty.restoreCheckpoint(level,Dungeon.hero,companion,root.getBundle("party"),root.getBundle("schedule"),visited);
+            if(miningDiagnostic)party.enableMiningDiagnostic();
             CoopGeneratedRun run=new CoopGeneratedRun(level,party,visited,root.getBundle("driver"));
             if(!root.contains("rng"))throw new IllegalArgumentException("Missing saved RNG");
             Random.restoreCoopBase(root.getLong("rng"));
@@ -150,12 +222,16 @@ public final class CoopGeneratedRun implements AutoCloseable {
     }
 
     public static CoopGeneratedRun start(long seed, HeroClass first, HeroClass second) {
-        return start(seed,first,second,false);
+        return start(seed,first,second,false,1,false);
     }
     static CoopGeneratedRun startVisionDiagnostic(long seed,HeroClass first,HeroClass second){
-        return start(seed,first,second,true);
+        return start(seed,first,second,true,1,false);
     }
-    private static CoopGeneratedRun start(long seed, HeroClass first, HeroClass second,boolean privateVision) {
+    public static CoopGeneratedRun startMiningDiagnostic(long seed,HeroClass first,HeroClass second,int depth){
+        if(!miningAddress(depth,1))throw new IllegalArgumentException("Invalid mining diagnostic seed depth");
+        return start(seed,first,second,false,depth,true);
+    }
+    private static CoopGeneratedRun start(long seed, HeroClass first, HeroClass second,boolean privateVision,int initialDepth,boolean miningDiagnostic) {
         if (Gdx.app != null || Gdx.files == null || Dungeon.hero != null || Dungeon.level != null)
             throw new IllegalStateException("A fresh headless room is required");
         if (!supported(first) || !supported(second))
@@ -166,6 +242,7 @@ public final class CoopGeneratedRun implements AutoCloseable {
         Dungeon.customSeedText = "";
         try {
             Dungeon.init();
+            if(miningDiagnostic)Dungeon.depth=initialDepth;
             Random.initCoopBase();
             // The content generation profile remains the primary's. Initial
             // companion items do not consume a second global limited bag drop.
@@ -181,6 +258,7 @@ public final class CoopGeneratedRun implements AutoCloseable {
             if (spawn < 0) throw new IllegalStateException("Generated entrance has no safe companion cell");
             CoopParty party = CoopParty.attach(floor, Dungeon.hero, companion, spawn,privateVision);
             party.enableNewResourceBudget();
+            if(miningDiagnostic)party.enableMiningDiagnostic();
             return new CoopGeneratedRun(floor, party);
         } catch (RuntimeException | Error error) {
             Actor.clear();
@@ -191,7 +269,7 @@ public final class CoopGeneratedRun implements AutoCloseable {
     }
 
     private void transitionTo(LevelTransition transition) {
-        if (failed || party != CoopParty.active() || Dungeon.branch != 0
+        if (failed || party != CoopParty.active() || Dungeon.branch != 0&&!party.miningDiagnostic()
                 || floor != Dungeon.level || transition != party.votedTransition())
             throw new IllegalStateException("Invalid cooperative run transition");
         migrate(transition,-1);
@@ -209,7 +287,12 @@ public final class CoopGeneratedRun implements AutoCloseable {
                 &&((com.shatteredpixel.shatteredpixeldungeon.levels.RegularLevel)floor).room(fallCell)
                     instanceof com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.WeakFloorRoom;
         final int nextDepth=falling?Dungeon.fallDepthForLocation(Dungeon.depth,Dungeon.branch):transition.destDepth;
-        Level destination = visitedFloors.get(nextDepth);
+        final int fromDepth=Dungeon.depth,fromBranch=Dungeon.branch;
+        final int nextBranch=falling?0:transition.destBranch;
+        final int nextKey=floorKey(nextDepth,nextBranch);
+        if(nextBranch!=fromBranch&&!party.miningDiagnostic())
+            throw new IllegalStateException("Mining diagnostic not admitted");
+        Level destination = visitedFloors.get(nextKey);
         com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass shopGlass=
                 destination==null?party.shopHourglass():null;
         try {
@@ -220,9 +303,11 @@ public final class CoopGeneratedRun implements AutoCloseable {
                 party.leaveForFall(fallCell);
             }else party.leaveForTransition(transition);
             Dungeon.depth = nextDepth;
-            Dungeon.branch = falling?0:transition.destBranch;
+            Dungeon.branch = nextBranch;
             if (destination == null){
-                destination=CoopResourceBudget.generate(party.resourceBudgetVersion(),shopGlass,party,Dungeon::newLevel);
+                destination=nextBranch==1?Dungeon.newLevel():CoopResourceBudget.generate(party.resourceBudgetVersion(),shopGlass,party,Dungeon::newLevel);
+                if(!supportedFloor(destination,nextKey))
+                    throw new IllegalStateException("Incorrect native destination floor");
                 // Count only stock actually present on the accepted generated
                 // floor. Failed layout attempts never alter the real quota.
                 int bags=0;
@@ -248,9 +333,7 @@ public final class CoopGeneratedRun implements AutoCloseable {
                 if(pos<0)throw new IllegalStateException("No safe cooperative native fall arrival");
                 Dungeon.installCoopLevel(destination,pos);
             }else{
-                LevelTransition arrival=null;
-                for(LevelTransition t:destination.transitions)if(t.type==transition.destType){arrival=t;break;}
-                if(arrival==null)throw new IllegalStateException("No reciprocal destination stair at "+nextDepth);
+                LevelTransition arrival=reciprocal(destination,transition,fromDepth,fromBranch);
                 pos=arrival.cell();
                 Dungeon.installCoopLevel(destination,pos);
                 companionCell=party.bothActive()?spawnBeside(destination,pos):pos;
@@ -261,7 +344,7 @@ public final class CoopGeneratedRun implements AutoCloseable {
                 com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff.affect(party.heroes()[slot],
                         com.shatteredpixel.shatteredpixeldungeon.levels.features.Chasm.Falling.class);
             floor = destination;
-            visitedFloors.put(nextDepth, destination);
+            visitedFloors.put(nextKey, destination);
             driver = new CoopFloorDriver(party, this::transitionTo,this::fallTo,null);
         } catch (RuntimeException | Error failure) {
             failed = true;

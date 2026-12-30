@@ -1831,12 +1831,37 @@ public final class CoopParty implements AutoCloseable {
                 &&(stair.inside(floor,h.pos)||floor.adjacent(h.pos,stair.cell()));
     }
 
+    // Authority-only diagnostic capability. No network input or normal room
+    // creation enables this until native mining actors/NPC UI are fully ported.
+    private boolean miningDiagnostic;
+    public boolean miningDiagnostic(){return miningDiagnostic;}
+    public void enableMiningDiagnostic(){
+        if(Actor.processing()||active()!=this||com.badlogic.gdx.Gdx.app!=null)
+            throw new IllegalStateException("Not a stable mining diagnostic boundary");
+        miningDiagnostic=true;
+    }
+    private boolean validMiningTransition(com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition t){
+        if(!miningDiagnostic||!bothActive()||primary.belongings.lostInventory()||companion.belongings.lostInventory()
+                ||activeAnkhRecoveryOutstanding()||ascending()
+                ||Dungeon.depth<12||Dungeon.depth>14||t.destDepth!=Dungeon.depth
+                ||!com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith.Quest.coopMiningReady(this))return false;
+        com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition.Type entry=
+                com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition.Type.BRANCH_EXIT;
+        com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition.Type exit=
+                com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition.Type.BRANCH_ENTRANCE;
+        if(Dungeon.branch==0)return floor.getClass()==com.shatteredpixel.shatteredpixeldungeon.levels.CavesLevel.class
+                &&t.type==entry&&t.destType==exit&&t.destBranch==1
+                &&!com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith.Quest.started();
+        return Dungeon.branch==1&&floor.getClass()==com.shatteredpixel.shatteredpixeldungeon.levels.MiningLevel.class
+                &&t.type==exit&&t.destType==entry&&t.destBranch==0
+                &&com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith.Quest.started();
+    }
     /** Both active members must independently consent to the same actual stair.
      * LOST spectators cannot vote and never obstruct the surviving member.
      * Mainline ordinary transitions only: special branch/scene paths remain closed. */
     public com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition votedTransition() {
         if (active() != this || won || failed() || floor.locked || rescue != null || inputs.paused()
-                || inputs.mode() != CoopActorInputs.Mode.EXPLORATION || hasThreat() || Dungeon.branch != 0)
+                || inputs.mode() != CoopActorInputs.Mode.EXPLORATION || hasThreat() || Dungeon.branch != 0&&!miningDiagnostic)
             return null;
         com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition chosen = null;
         boolean onStair = false;
@@ -1854,7 +1879,9 @@ public final class CoopParty implements AutoCloseable {
             chosen = transition;
             onStair |= transition.inside(floor, h.pos);
         }
-        if(!onStair||chosen==null||chosen.destBranch!=0||!legalCell(chosen.cell()))return null;
+        if(!onStair||chosen==null||!legalCell(chosen.cell()))return null;
+        if(Dungeon.branch!=0||chosen.destBranch!=0)
+            return validMiningTransition(chosen)?chosen:null;
         if(chosen.type==com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition.Type.SURFACE){
             return !activeAnkhRecoveryOutstanding()&&ascending()&&amuletHolder>=0&&Dungeon.depth==1&&chosen.destDepth==0&&com.shatteredpixel.shatteredpixeldungeon.Statistics.highestAscent==1?chosen:null;
         }
@@ -1914,6 +1941,13 @@ public final class CoopParty implements AutoCloseable {
     public void leaveForTransition(com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition transition) {
         if (transition == null || transition != votedTransition() || Actor.processing())
             throw new IllegalStateException("Invalid cooperative transition");
+        if(Dungeon.branch!=transition.destBranch){
+            if(!validMiningTransition(transition))
+                throw new IllegalStateException("Invalid cooperative mine transition");
+            if(Dungeon.branch==0)
+                com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith.Quest.start();
+            else com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith.Quest.completeForCoop(this);
+        }
         if(!ascending()&&amuletHolder>=0&&Dungeon.depth==25&&transition.destDepth==24)ascent.begin();
         leaveFloor();
     }

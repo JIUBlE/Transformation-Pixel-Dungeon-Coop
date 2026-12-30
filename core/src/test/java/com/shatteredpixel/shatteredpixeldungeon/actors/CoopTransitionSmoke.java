@@ -286,4 +286,166 @@ public final class CoopTransitionSmoke {
             }
         }
     }
+
+    /** Actual native generated Caves/Mine maps, real authority transitions.
+     * Fixture grants the genuine pre-generated pick, supplies ore and removes
+     * unported enemy actors. It does not pretend to implement their combat/UI. */
+    public static final class MiningBranchSmoke {
+        private static final class Fixture{
+            final CoopGeneratedRun run;
+            final Level main;
+            final int mainCell,mineCell,depth,seat;
+            Fixture(CoopGeneratedRun run,Level main,int mainCell,int mineCell,int depth,int seat){
+                this.run=run;this.main=main;this.mainCell=mainCell;this.mineCell=mineCell;this.depth=depth;this.seat=seat;
+            }
+        }
+        static com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith smith(Level floor){
+            for(Mob mob:floor.mobs)if(mob.getClass()==com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith.class)
+                return (com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith)mob;
+            return null;
+        }
+        static void removeMineFixtureEnemies(CoopGeneratedRun run){
+            for(Mob mob:run.floor.mobs.toArray(new Mob[0])){
+                if(mob.getClass().getSimpleName().equals("CrystalSpire")||mob.alignment==Char.Alignment.ENEMY)
+                    mob.destroyWithoutRewards();
+            }
+            clearThreats(run);
+            check(!com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith.Quest.bossBeaten(),
+                    "fixture cleanup did not credit boss");
+        }
+        static int dropMarker(Level floor,int avoid,int amount){
+            for(int i=0;i<floor.length();i++)if(i!=avoid&&floor.insideMap(i)&&floor.passable[i]&&!floor.pit[i]
+                    &&floor.traps.get(i)==null&&floor.heaps.get(i)==null&&floor.getTransition(i)==null&&Actor.findChar(i)==null){
+                floor.drop(new Gold(amount),i);
+                return i;
+            }
+            throw new AssertionError("marker cell");
+        }
+        static void marker(Level floor,int cell,int amount){
+            check(floor.heaps.get(cell)!=null&&floor.heaps.get(cell).peek() instanceof Gold
+                    &&floor.heaps.get(cell).peek().quantity()==amount,"exact floor retained marker");
+        }
+        static Fixture prepare(int seat,int quest)throws Exception{
+            CoopGeneratedRun run=null;
+            for(long seed=1;seed<=24&&run==null;seed++)for(int depth=12;depth<=14&&run==null;depth++){
+                CoopGeneratedRun attempt=CoopGeneratedRun.startMiningDiagnostic(seed,HeroClass.WARRIOR,HeroClass.MAGE,depth);
+                if(smith(attempt.floor)==null||com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith.Quest.Type()!=quest){
+                    attempt.close();continue;
+                }
+                run=attempt;
+            }
+            check(run!=null,"actual generated native quest type "+quest);
+            Level main=run.floor;int depth=Dungeon.depth;
+            clearThreats(run);
+            LevelTransition entry=stair(main,LevelTransition.Type.BRANCH_EXIT);
+            check(entry.destDepth==depth&&entry.destBranch==1,"native same-depth branch stair");
+            place(run,entry);untilHero(run);
+            vote(run,entry);
+            check(run.party.votedTransition()==null,"unaccepted quest may not enter");
+            run.party.inputs().invalidateWorldInput();
+            // The actual NPC grant transaction/UI is separately gated. Use its
+            // exact native planned physical objective, never an invented pick.
+            Class<?> q=com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith.Quest.class;
+            java.lang.reflect.Field given=q.getDeclaredField("given");given.setAccessible(true);
+            Item pick=com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith.Quest.pickaxe;
+            check(pick instanceof com.shatteredpixel.shatteredpixeldungeon.items.quest.Pickaxe&&pick.collect(run.party.heroes()[seat].belongings.backpack),"native planned pick custody");
+            given.setBoolean(null,true);
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith.Quest.pickaxe=null;
+            int markerCell=dropMarker(main,entry.cell(),439);
+            submit(run,seat,Kind.TRANSITION,entry.cell());
+            check(run.party.votedTransition()==null,"one seat vote insufficient");
+            run.party.inputs().setConnected(1-seat,false);
+            check(run.party.votedTransition()==null,"disconnected partner cannot cross");
+            run.party.inputs().setConnected(1-seat,true);
+            run.party.inputs().invalidateWorldInput();
+            submit(run,1-seat,Kind.TRANSITION,entry.cell());
+            check(run.party.votedTransition()==null,"reconnect doesn't resurrect stale vote");
+            submit(run,seat,Kind.TRANSITION,entry.cell());
+            check(run.party.votedTransition()==entry,"both votes authorize real branch");
+            Hero[] h=run.party.heroes();int id0=h[0].id(),id1=h[1].id();
+            float time=Actor.absoluteTime()+run.driver.due().cooldown();
+            CoopFloorDriver old=run.driver;
+            check(old.advanceOne()==CoopFloorDriver.Result.TRANSITIONED,"native mine entry");
+            check(Dungeon.depth==depth&&Dungeon.branch==1&&run.floor.getClass()==com.shatteredpixel.shatteredpixeldungeon.levels.MiningLevel.class&&run.floor!=main,"separate native same-depth mine");
+            check(Actor.absoluteTime()==time&&Actor.findById(id0)==h[0]&&Actor.findById(id1)==h[1]
+                    &&h[0].pos!=h[1].pos&&h[seat].belongings.contains(pick),"same heroes, time, physical pick retained");
+            check(old.advanceOne()==CoopFloorDriver.Result.STOPPED,"old branch driver retired");
+            marker(main,markerCell,439);
+            removeMineFixtureEnemies(run);
+            int mineCell=dropMarker(run.floor,-1,741);
+            for(int i=0;i<2;i++)check(new com.shatteredpixel.shatteredpixeldungeon.items.quest.DarkGold().quantity(i==seat?20:15).collect(h[i].belongings.backpack),"fixture physical ore on both heroes");
+            return new Fixture(run,main,markerCell,mineCell,depth,seat);
+        }
+        static void settle(CoopGeneratedRun run,Level main,int mainCell,int mineCell,int depth,int seat){
+            Hero[] h=run.party.heroes();
+            Item pick=h[seat].belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.quest.Pickaxe.class);
+            check(pick!=null&&h[1-seat].belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.quest.Pickaxe.class)==null,"one real pick owner");
+            Level mine=run.floor;
+            check(Dungeon.branch==1&&Dungeon.depth==depth&&mine.getClass()==com.shatteredpixel.shatteredpixeldungeon.levels.MiningLevel.class,
+                    "active native mine identity");
+            marker(mine,mineCell,741);
+            LevelTransition exit=stair(mine,LevelTransition.Type.BRANCH_ENTRANCE);
+            check(exit.destBranch==0&&exit.destDepth==depth,"native reciprocal stair");
+            clearThreats(run);place(run,exit);untilHero(run);
+            submit(run,seat,Kind.TRANSITION,exit.cell());
+            check(run.party.votedTransition()==null,"exit likewise two votes");
+            submit(run,1-seat,Kind.TRANSITION,exit.cell());
+            check(run.party.votedTransition()==exit,"both voted actual exit");
+            check(run.driver.advanceOne()==CoopFloorDriver.Result.TRANSITIONED,"actual native return");
+            check(Dungeon.branch==0&&Dungeon.depth==depth
+                    &&(main==null||run.floor==main)&&run.floor!=mine&&smith(run.floor)!=null,
+                    "return to original same-depth Caves");
+            marker(run.floor,mainCell,439);marker(mine,mineCell,741);
+            Class<?> q=com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith.Quest.class;
+            check(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith.Quest.completed()
+                    &&com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith.Quest.pickaxe==pick
+                    &&com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith.Quest.favor==1750,
+                    "one exact pick returned and combined native adjusted reward");
+            for(Hero hero:h){
+                check(hero.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.quest.Pickaxe.class)==null,"no duplicate pick");
+                check(hero.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.quest.DarkGold.class)==null,"physical ore consumed once");
+            }
+            check(run.party.votedTransition()==null,"completed mine cannot reenter");
+        }
+        static com.watabou.utils.Bundle save(Fixture f){
+            com.watabou.utils.Bundle b=new com.watabou.utils.Bundle();
+            b.put("room",f.run.checkpoint());b.put("depth",f.depth);b.put("seat",f.seat);
+            b.put("main_marker",f.mainCell);b.put("mine_marker",f.mineCell);
+            b.put("id0",f.run.party.heroes()[0].id());b.put("id1",f.run.party.heroes()[1].id());
+            return b;
+        }
+        public static void main(String[] args)throws Exception{
+            String mode=args[0];int seat=Integer.parseInt(args[1]),quest=Integer.parseInt(args[2]);
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-coop-mine-"),"0.3.2fix1",1006);
+            if(mode.startsWith("read")){
+                com.watabou.utils.Bundle b;
+                try(java.io.InputStream in=Files.newInputStream(Paths.get(args[3]))){b=com.watabou.utils.Bundle.read(in);}
+                com.watabou.utils.Bundle room=b.getBundle("room");
+                try{CoopGeneratedRun.restore(room);throw new AssertionError("normal restore exposed mining diagnostic");}
+                catch(java.io.IOException expected){}
+                try(CoopGeneratedRun run=CoopGeneratedRun.restoreMiningDiagnostic(room)){
+                    check(run.party.miningDiagnostic()&&run.party.heroes()[0].id()==b.getInt("id0")&&run.party.heroes()[1].id()==b.getInt("id1"),
+                            "diagnostic room identity after new JVM");
+                    if(mode.equals("read-active"))settle(run,null,b.getInt("main_marker"),b.getInt("mine_marker"),b.getInt("depth"),seat);
+                    else {
+                        check(Dungeon.depth==b.getInt("depth")&&Dungeon.branch==0
+                                &&com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith.Quest.completed(),"returned quest restore");
+                        marker(run.floor,b.getInt("main_marker"),439);
+                        check(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith.Quest.favor==1750,"reward retained exactly");
+                        com.watabou.utils.Bundle levels=run.checkpoint().getBundle("levels");
+                        check(levels.contains(Integer.toString(Dungeon.depth))&&levels.contains(Integer.toString(1000+Dungeon.depth)),"retained same-depth branch survives restore");
+                    }
+                }
+            }else {
+                Fixture f=prepare(seat,quest);
+                try(CoopGeneratedRun run=f.run){
+                    if(!mode.equals("write-active"))settle(run,f.main,f.mainCell,f.mineCell,f.depth,seat);
+                    if(mode.startsWith("write"))try(java.io.OutputStream out=Files.newOutputStream(Paths.get(args[3]))){
+                        check(com.watabou.utils.Bundle.write(save(f),out),"serialized real room");
+                    }
+                }
+            }
+            System.out.println("PASS mining branch "+mode+" seat="+seat+" quest="+quest);
+        }
+    }
 }
