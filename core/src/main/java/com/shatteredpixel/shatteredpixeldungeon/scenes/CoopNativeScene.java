@@ -1628,7 +1628,7 @@ public final class CoopNativeScene extends PixelScene {
         notice="选择本人可见且无占用的鉴定之井或生命之井，之后拾回实际装备";
     }
     public void beginGroundThrow(int handle){
-        beginZap(handle,"GROUND");aimedKind=Kind.THROW_ITEM;notice="点击本人可见的安全空地投掷，取消键退出";
+        beginZap(handle,"GROUND");aimedKind=Kind.THROW_ITEM;notice="点击本人可见的安全空地；有即兴投掷天赋时可选择敌人，取消键退出";
     }
     public void beginMissile(int handle){
         beginZap(handle,"GROUND");aimedKind=Kind.THROW_MISSILE;notice="点击可见敌人或空地投掷，取消键退出";

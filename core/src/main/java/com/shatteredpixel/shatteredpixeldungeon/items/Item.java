@@ -436,11 +436,21 @@ public class Item implements Bundlable {
                 ||CoopParty.active().supportsGearWellThrow(this,owner));
     }
 
+    private boolean coopImprovisedImpact(Hero owner,Char victim){
+        Class<?> type=getClass();
+        return victim instanceof Mob&&victim.isAlive()&&victim.invisible==0&&Actor.isHostile(owner,victim)
+                &&!WarCommander.protects(victim)&&owner.hasTalent(Talent.IMPROVISED_PROJECTILES)
+                &&(type==com.shatteredpixel.shatteredpixeldungeon.items.food.Food.class
+                ||type==com.shatteredpixel.shatteredpixeldungeon.items.food.SmallRation.class
+                ||type==com.shatteredpixel.shatteredpixeldungeon.items.food.Pasty.class);
+    }
+
     public final boolean coopCanGroundThrow(Hero owner,int cell){
         if(!coopGroundThrowAllowed(owner)||WarCommander.protects(owner)
                 ||!Dungeon.level.insideMap(cell)||cell==owner.pos||owner.fieldOfView==null
-                ||!owner.fieldOfView[cell]||Actor.findChar(cell)!=null
-                ||Dungeon.level.pit[cell]||Dungeon.level.traps.get(cell)!=null)return false;
+                ||!owner.fieldOfView[cell]||Dungeon.level.pit[cell]||Dungeon.level.traps.get(cell)!=null)return false;
+        Char victim=Actor.findChar(cell);
+        if(victim!=null&&!coopImprovisedImpact(owner,victim))return false;
         Heap heap=Dungeon.level.heaps.get(cell);
         boolean personalWell=getClass()==Waterskin.class||getClass()==Ankh.class;
         boolean gearWell=CoopParty.active().supportsGearWellThrow(this,owner);
@@ -464,6 +474,7 @@ public class Item implements Bundlable {
         Hero prevUser=curUser;Item prevItem=curItem;
         try{
             curUser=owner;curItem=this;
+            Char victim=Actor.findChar(cell);
             owner.beginRangedAction();
             float delay=castDelay(owner,cell);
             Ballistica trajectory=new Ballistica(owner.pos,cell,Ballistica.WONT_STOP);
@@ -474,7 +485,18 @@ public class Item implements Bundlable {
             Item unit=detach(owner.belongings.backpack);
             if(unit==null)throw new IllegalStateException("Missing owned ground throw item");
             curItem=unit;
-            owner.spend(delay);unit.onThrow(cell);
+            if(victim==null)owner.spend(delay);
+            unit.onThrow(cell);
+            if(victim!=null){
+                if(coopImprovisedImpact(owner,victim)&&owner.buff(Talent.ImprovisedProjectileCooldown.class)==null){
+                    Buff.affect(victim,Blindness.class,1f+owner.pointsInTalent(Talent.IMPROVISED_PROJECTILES));
+                    Buff.affect(owner,Talent.ImprovisedProjectileCooldown.class,20f);
+                }
+                if(owner.buff(Talent.LethalMomentumTracker.class)!=null){
+                    owner.buff(Talent.LethalMomentumTracker.class).detach();delay=0f;
+                }
+                owner.spend(delay);
+            }
             // Headless Level.drop does not call pressCell. Apply native physical
             // well heap interaction once; it consumes the same blob.
             if(well&&!WellWater.affectCoopThrownCell(cell,owner,unit))
