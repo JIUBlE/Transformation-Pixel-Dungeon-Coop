@@ -9364,7 +9364,7 @@ public final class CoopEquipmentSmoke {
                     final int cell=ch.pos;int hp=ch.HP;float due=Actor.absoluteTime()+ch.cooldown();
                     final com.shatteredpixel.shatteredpixeldungeon.plants.Plant.Seed[] tested={
                         seed("Starflower"),seed("Blindweed"),seed("Stormvine"),seed("Sorrowmoss"),
-                        seed("Firebloom"),seed("Rotberry"),seed("BlandfruitBush")};
+                        seed("Firebloom"),seed("Rotberry"),seed("BlandfruitBush"),seed("Fadeleaf")};
                     Blob oldFire=tower.blobs.get(Fire.class),oldGas=tower.blobs.get(ToxicGas.class);
                     int fireVolume=oldFire==null?0:oldFire.volume,gasVolume=oldGas==null?0:oldGas.volume;
                     boolean[] called={false};Actor event=new Actor(){{actPriority=VFX_PRIO;}@Override protected boolean act(){
@@ -9639,6 +9639,133 @@ public final class CoopEquipmentSmoke {
                 else {arrive(r,seat,family,mixed);if(mode.equals("write-arrival"))saveArrival(r,seat,family,mixed,args[4]);else tick(r,seat,family,mixed,mode.equals("downed"));}
             }
             System.out.println("PASS native actual typed Chasm bottle seat="+seat+" family="+family+" mode="+mode+" mixed="+mixed);
+        }
+    }
+
+
+    /** Natural Fadeleaf arrive, press and teleport the actual actor, never a
+     * proxy primary Hero. Ordinary same-floor native co-op route only; the
+     * unadmitted Warden previous-floor mode is not claimed here. */
+    public static final class ChasmFadeleafSmoke {
+        static final String FAMILY="Fadeleaf";
+        static int preparePressure(CoopGeneratedRun r,int seat)throws Exception{
+            int c=ChasmSeedSmoke.planted(r,FAMILY).pos;CoopTransitionSmoke.clearThreats(r);
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];h.HP=h.HT=peer.HP=peer.HT=100;
+            int far=-1;
+            for(int i=0;i<r.floor.length();i++)if(r.floor.insideMap(i)&&r.floor.passable[i]&&!r.floor.pit[i]
+                    &&r.floor.traps.get(i)==null&&Actor.findChar(i)==null&&r.floor.distance(c,i)>4){far=i;break;}
+            check(far>=0,"actual independent distant peer fixture");CoopFirstShopSmoke.moveFixture(r,peer,far);
+            CoopFirstShopSmoke.moveFixture(r,h,CoopTransitionSmoke.adjacent(r.floor,c));
+            if(r.floor.traps.get(c)!=null){r.floor.traps.remove(c);Level.set(c,Terrain.GRASS);}
+            return c;
+        }
+        static void verify(CoopGeneratedRun r,Char target,int origin,int peerCell,Hero peer){
+            check(Dungeon.depth==2&&Dungeon.branch==0&&r.floor.plants.get(origin)==null&&Dungeon.droppedItems.get(2)==null,
+                    "actual ordinary Fadeleaf consumed only once, no unseen transition");
+            check(target.pos!=origin&&r.floor.insideMap(target.pos)&&r.floor.passable[target.pos]&&!r.floor.pit[target.pos]
+                    &&!r.floor.secret[target.pos]&&r.floor.traps.get(target.pos)==null&&r.floor.plants.get(target.pos)==null
+                    &&Actor.findChar(target.pos)==target,"actual existing native co-op teleport landing and physical actor identity");
+            check(peer.pos==peerCell&&Actor.findChar(peerCell)==peer,"actual unaffected teammate identity and location");
+            check(target.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Roots.class)==null,"actual native teleport root removal");
+        }
+        static int pressure(CoopGeneratedRun r,int seat,String mode)throws Exception{
+            int c=preparePressure(r,seat);Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            int peerCell=peer.pos,hp=h.HP,pp=peer.HP;long a=r.party.combatStats().run(0).dealt,b=r.party.combatStats().run(1).dealt;
+            if(mode.equals("immovable")){
+                com.shatteredpixel.shatteredpixeldungeon.actors.mobs.RotLasher lasher=new com.shatteredpixel.shatteredpixeldungeon.actors.mobs.RotLasher();
+                lasher.pos=c;lasher.HT=lasher.HP=100;r.floor.mobs.add(lasher);Actor.addDelayed(lasher,100f);
+                check(Char.hasProp(lasher,Char.Property.IMMOVABLE),"actual original immovable plant mob");
+                CoopDM300Smoke.event(r,()->r.floor.pressCell(c));
+                check(lasher.pos==c&&Actor.findChar(c)==lasher&&r.floor.plants.get(c)==null
+                        &&lasher.buff(Trap.HazardAssistTracker.class)==null&&peer.pos==peerCell,
+                        "actual original immovable Fadeleaf pressure consumes plant, no move or assist");
+            }else if(mode.equals("mob")){
+                Rat rat=new Rat();rat.pos=c;rat.HP=rat.HT=100;rat.state=rat.HUNTING;r.floor.mobs.add(rat);Actor.addDelayed(rat,100f);
+                int hc=h.pos;Buff.prolong(rat,com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Roots.class,20f);
+                CoopDM300Smoke.event(r,()->r.floor.pressCell(c));
+                verify(r,rat,c,peerCell,peer);
+                check(h.pos==hc&&rat.buff(Trap.HazardAssistTracker.class)!=null,"real native mob teleport and original assist without player relocation");
+            }else if(mode.equals("downed")){
+                // Put actual body on the original plant without pressure;
+                // the subsequent real environmental event must preserve it.
+                CoopFirstShopSmoke.moveFixture(r,h,c);h.HP=1;h.damage(1000,new RockfallTrap(),DamageTag.UNAVOIDABLE);
+                check(r.party.life(seat)==CoopParty.Life.DOWNED,"actual downed physical target");
+                CoopDM300Smoke.event(r,()->r.floor.pressCell(c));
+                check(r.floor.plants.get(c)!=null&&h.pos==c&&h.HP==0&&peer.pos==peerCell,
+                        "actual environmental downed pressure preserves original plant and both positions");return c;
+            }else if(mode.equals("rooted")){
+                CoopFirstShopSmoke.moveFixture(r,h,c);Buff.prolong(h,com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Roots.class,20f);
+                CoopDM300Smoke.event(r,()->r.floor.pressCell(c));verify(r,h,c,peerCell,peer);
+            }else{
+                CoopEquipmentSmoke.act(r,h,Kind.CELL,c,0,true);verify(r,h,c,peerCell,peer);
+                check(h.fieldOfView[h.pos]&&peer.fieldOfView[peerCell]&&h.curAction==null&&Dungeon.hero==r.party.heroes()[0],
+                        "actual both native personal views refreshed, pressing actor interrupted, primary identity unchanged");
+            }
+            check(!r.party.friendlyFire()&&h.HP==hp&&peer.HP==pp&&r.party.combatStats().run(0).dealt==a&&r.party.combatStats().run(1).dealt==b,
+                    "actual environmental relocation no player damage, cost or consent side effect");
+            return c;
+        }
+        public static int networkPressureFixture(CoopGeneratedRun r,int seat)throws Exception{
+            ChasmSeedSmoke.prepare(r,FAMILY,false);ChasmDeliverySmoke.leave(r,LevelTransition.Type.REGULAR_EXIT,2);
+            return preparePressure(r,seat);
+        }
+        public static void networkVerify(CoopGeneratedRun r,int seat,int c,int peerCell){
+            verify(r,r.party.heroes()[seat],c,peerCell,r.party.heroes()[1-seat]);
+        }
+        static void revisit(CoopGeneratedRun r,int c){
+            // Teleport legitimately separates the actors. Regroup the test
+            // at the actual stairs before asking the native exploration
+            // clock and both independent inputs to authorize departure.
+            CoopTransitionSmoke.place(r,CoopTransitionSmoke.stair(r.floor,LevelTransition.Type.REGULAR_ENTRANCE));
+            ChasmDeliverySmoke.leave(r,LevelTransition.Type.REGULAR_ENTRANCE,1);ChasmDeliverySmoke.leave(r,LevelTransition.Type.REGULAR_EXIT,2);
+            check(r.floor.plants.get(c)==null&&Dungeon.droppedItems.get(2)==null,"actual two native transitions no Fadeleaf replay");
+        }
+        static void saveMoved(CoopGeneratedRun r,int seat,int c,String path)throws Exception{
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            try(CoopRoomStore room=new CoopRoomStore(Paths.get(path))){
+                com.watabou.utils.Bundle b=r.checkpoint();b.put("chasm_fadeleaf_origin",c);
+                b.put("chasm_fadeleaf_actor",h.id());b.put("chasm_fadeleaf_position",h.pos);b.put("chasm_fadeleaf_peer",peer.pos);
+                b.put("chasm_fadeleaf_deadline",Actor.absoluteTime()+h.cooldown());room.write(b);
+            }
+        }
+        static void readMoved(CoopGeneratedRun r,int seat,com.watabou.utils.Bundle saved){
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            int c=saved.getInt("chasm_fadeleaf_origin");verify(r,h,c,saved.getInt("chasm_fadeleaf_peer"),peer);
+            check(h.id()==saved.getInt("chasm_fadeleaf_actor")&&h.pos==saved.getInt("chasm_fadeleaf_position")
+                    &&Math.abs(Actor.absoluteTime()+h.cooldown()-saved.getFloat("chasm_fadeleaf_deadline"))<.001f,
+                    "actual original post-teleport actor, position and native action deadline restored");
+            revisit(r,c);
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String mode=args[1];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-chasm-fadeleaf-"),"0.3.2fix1",1006);
+            if(mode.equals("war")){
+                ChasmSeedSmoke.warProtection();System.out.println("PASS native actual War protected Fadeleaf pressure");return;
+            }
+            if(mode.startsWith("read-"))try(CoopRoomStore room=new CoopRoomStore(Paths.get(args[2]))){
+                com.watabou.utils.Bundle saved=room.read();
+                try(CoopGeneratedRun r=CoopGeneratedRun.restore(saved)){
+                    CoopChainsSmoke.CoopHoneySmoke.connect(r);
+                    if(mode.equals("read-moved"))readMoved(r,seat,saved);
+                    else{
+                        if(mode.equals("read-queue"))ChasmDeliverySmoke.leave(r,LevelTransition.Type.REGULAR_EXIT,2);
+                        int c=pressure(r,seat,"normal");revisit(r,c);
+                    }
+                }
+            }else try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                ChasmSeedSmoke.prepare(r,FAMILY,false);
+                if(mode.equals("write-queue"))ReclaimDartSmoke.save(r,args[2]);
+                else{
+                    ChasmDeliverySmoke.leave(r,LevelTransition.Type.REGULAR_EXIT,2);
+                    if(mode.equals("write-arrival"))ReclaimDartSmoke.save(r,args[2]);
+                    else{
+                        int c=pressure(r,seat,mode);
+                        if(mode.equals("write-moved"))saveMoved(r,seat,c,args[2]);
+                        else if(!mode.equals("downed"))revisit(r,c);
+                    }
+                }
+            }
+            System.out.println("PASS native actual Chasm Fadeleaf seat="+seat+" mode="+mode);
         }
     }
 

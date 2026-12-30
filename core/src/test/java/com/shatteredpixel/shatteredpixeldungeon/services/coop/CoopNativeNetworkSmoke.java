@@ -6041,4 +6041,45 @@ public final class CoopNativeNetworkSmoke {
             }finally{server.close();auth.join(10000);check(!auth.isAlive(),"native typed bottle arrival authority stopped");if(failure.get()!=null)throw new AssertionError("native typed bottle arrival authority",failure.get());}
         }
     }
+
+    /** Two real sessions step onto an actual native seed from the chasm,
+     * then both receive the one original teleport action and final positions. */
+    public static final class ChasmFadeleafNetworkSmoke {
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);int[] fixture=new int[2];
+            java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();
+            Thread auth=new Thread(()->{try{
+                CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-fadeleaf-wire-"),"0.3.2fix1",1006);
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                    fixture[0]=com.shatteredpixel.shatteredpixeldungeon.actors.CoopEquipmentSmoke.ChasmFadeleafSmoke.networkPressureFixture(r,seat);
+                    fixture[1]=r.party.heroes()[1-seat].pos;
+                    ready.countDown();server.serve(r);
+                    com.shatteredpixel.shatteredpixeldungeon.actors.CoopEquipmentSmoke.ChasmFadeleafSmoke.networkVerify(r,seat,fixture[0],fixture[1]);
+                }
+            }catch(Throwable e){failure.set(e);server.close();ready.countDown();}},"native-chasm-fadeleaf-authority");auth.start();
+            try{
+                check(ready.await(120,java.util.concurrent.TimeUnit.SECONDS)&&failure.get()==null,"actual native Fadeleaf fixture "+failure.get());
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                    await(()->stable(a,b)&&a.client.ready()&&b.client.ready(),a,b);
+                    Remote own=seat==0?a:b,peer=seat==0?b:a;
+                    reachTurn(a,b,seat);FractionalClockNetworkSmoke.checkViews(a.f(),b.f());
+                    int origin=player(own.f(),seat).getInt("cell"),id=player(own.f(),seat).getInt("id"),other=player(peer.f(),1-seat).getInt("cell");
+                    int n0=a.f().get("inventory").size,n1=b.f().get("inventory").size;
+                    long rev=own.f().getLong("revision"),seq=own.client.submit(Kind.CELL,fixture[0],0);
+                    await(()->own.ack(seq,true)&&own.event(id,"CELL",rev)!=null&&peer.event(id,"CELL",rev)!=null,a,b);
+                    await(()->stable(a,b),a,b);FractionalClockNetworkSmoke.checkViews(a.f(),b.f());
+                    int pos=player(own.f(),seat).getInt("cell");
+                    check(pos!=origin&&pos!=fixture[0]&&pos==player(peer.f(),seat).getInt("cell")
+                            &&player(own.f(),1-seat).getInt("cell")==other&&player(peer.f(),1-seat).getInt("cell")==other
+                            &&own.f().getInt("depth")==2&&peer.f().getInt("depth")==2
+                            &&a.f().get("inventory").size==n0&&b.f().get("inventory").size==n1,
+                            "actual both TCP final teleport positions and no fabricated private seed");
+                    System.out.println("PASS actual authenticated native Chasm Fadeleaf CELL seat="+seat);
+                }
+            }finally{server.close();auth.join(10000);check(!auth.isAlive(),"native Fadeleaf authority stopped");if(failure.get()!=null)throw new AssertionError("native Fadeleaf authority",failure.get());}
+        }
+    }
+
 }
