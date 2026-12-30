@@ -300,6 +300,22 @@ public class WandOfBlastWave extends DamageWand {
         throwCharForEnchantment(defender,attacker,trajectory,power,true,source);
     }
 
+    /** A Crown cone validates every terrain-limited possible landing
+     * before the action is spent. Unlike an independent melee proc this
+     * covers vacated character obstructions between successive rays. */
+    public static boolean coopElementalPathAllowed(Char victim,Ballistica path,int maxPower){
+        // A primary geyser can move the victim and caster before the
+        // Crown's area phase, so path.sourcePos may predict a future cell.
+        if(CoopParty.active()==null||victim==null||path.sourcePos==null||!Dungeon.level.insideMap(path.sourcePos))return false;
+        for(int i=1;i<=Math.min(path.dist,maxPower);i++){
+            int cell=path.path.get(i);
+            // Crown displacement is not a separately accepted forced
+            // chasm action. Reject all unverified falling/transition paths.
+            if(!auditedCell(cell,true,victim)||Dungeon.level.pit[cell]||Dungeon.level.getTransition(cell)!=null)return false;
+        }
+        return true;
+    }
+
     /** Native attack and rune knockback: retain power, trajectory, collision
      * damage and door behavior, but settle on the authority with proven origin. */
     public static void throwCharForEnchantment(Char source,Char victim,Ballistica trajectory,int power,boolean closeDoors,Object cause){

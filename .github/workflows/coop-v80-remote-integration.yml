@@ -140,6 +140,12 @@ jobs:
             tasks: ":core:runCoopUnblessedArenaSmoke :core:runCoopLostPackCliGateSmoke"
           - scope: unblessed-prison
             tasks: ":core:runCoopUnblessedPrisonSmoke"
+          - scope: unblessed-caves
+            tasks: ":core:runCoopUnblessedCavesSmoke"
+          - scope: elemental-elastic
+            tasks: ":core:runCoopElementalElasticSmoke"
+          - scope: elemental-pressure
+            tasks: ":core:runCoopElementalPressureSmoke"
           - scope: invitation
             tasks: ":core:runCoopConnectionCodeSmoke"
     steps:

@@ -19,6 +19,7 @@ android {
         minSdkVersion appAndroidMinSDK
         targetSdkVersion appAndroidTargetSDK
         multiDexEnabled true
+        testInstrumentationRunner "com.shatteredpixel.shatteredpixeldungeon.android.CoopAndroidInstrumentation"
         resourceConfigurations += ['en_US', 'cs', 'de', 'el', 'es', 'fr', 'hu', 'in', 'it', 'ja', 'ko', 'nl', 'pl', 'pt', 'ru', 'tr', 'uk', 'vi', 'zh_CN']
 
     }

@@ -312,6 +312,9 @@ public class BlacksmithEncounter implements Bundlable {
         Heap heap = level.heaps.get(cell);
         if (heap == null) return true;
         if (heap.type != Heap.Type.HEAP) return false;
+        if (com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()!=null)
+            for (com.shatteredpixel.shatteredpixeldungeon.items.Item item:heap.items)
+                if (com.shatteredpixel.shatteredpixeldungeon.items.LostBackpack.isCoopMarker(item)) return false;
 
         for (int offset : PathFinder.NEIGHBOURS8) {
             int dest = cell + offset;

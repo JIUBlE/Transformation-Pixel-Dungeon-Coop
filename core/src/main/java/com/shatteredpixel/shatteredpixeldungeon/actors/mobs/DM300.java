@@ -513,6 +513,17 @@ public class DM300 extends Mob {
         {actPriority=VFX_PRIO;}
         private int origin,impact,multiplier;
         private int[] path=new int[0];
+        /** Pure authority query of the existing pending native gas seed
+         * footprint; no seeding, actor time, RNG or pathfinder mutation. */
+        public int[] warningCells(){
+            java.util.BitSet cells=new java.util.BitSet(Dungeon.level.length());
+            if(path==null)return new int[0];
+            if(Dungeon.level.insideMap(impact))cells.set(impact);
+            for(int c:path)if(Dungeon.level.insideMap(c))cells.set(c);
+            if(path.length*20*multiplier<250*multiplier)
+                for(int off:PathFinder.NEIGHBOURS8)if(Dungeon.level.insideMap(origin+off))cells.set(origin+off);
+            return cells.stream().toArray();
+        }
         @Override public boolean act(){
             if(target instanceof DM300&&Dungeon.level instanceof CavesBossLevel&&path!=null){
                 int vented=0;

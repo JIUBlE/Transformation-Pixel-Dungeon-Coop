@@ -70,6 +70,13 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.PrisonBossLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.PrisonNewBossLevel;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Tengu;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.RogueBoss;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.DM300;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.HuntressBoss;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Pylon;
+import com.shatteredpixel.shatteredpixeldungeon.levels.CavesBossLevel;
+import com.shatteredpixel.shatteredpixeldungeon.levels.HuntressBossLevel;
+import com.shatteredpixel.shatteredpixeldungeon.levels.returnboss.BlacksmithArena;
+import com.shatteredpixel.shatteredpixeldungeon.levels.returnboss.BlacksmithEncounter;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopActorInputs;
 
@@ -818,11 +825,32 @@ public final class CoopParty implements AutoCloseable {
                 &&Actor.findById(mob.id())==mob)return true;
         return false;
     }
+    /** Ordinary native first D15 arena, never an Amulet return encounter.
+     * The two original variants have distinct sealed combat bounds. */
+    private boolean cavesArena(){
+        return Dungeon.depth==15&&Dungeon.branch==0
+                &&(floor.getClass()==CavesBossLevel.class||floor.getClass()==HuntressBossLevel.class);
+    }
+    private boolean firstCavesArena(){
+        if(!cavesArena())return false;
+        BlacksmithArena arena=(BlacksmithArena)floor;
+        if(arena.blacksmithEncounter().phase()!=BlacksmithEncounter.AVAILABLE)return false;
+        if(!floor.locked)return arena.ordinaryBossDefeated();
+        if(arena.ordinaryBossDefeated())return false;
+        for(Mob mob:floor.mobs)if((floor instanceof CavesBossLevel?mob.getClass()==DM300.class:mob.getClass()==HuntressBoss.class)
+                &&Actor.findById(mob.id())==mob&&mob.isAlive())return true;
+        return false;
+    }
+    private boolean sealedCavesCell(int c){
+        if(!floor.locked||!cavesArena())return true;
+        return floor instanceof CavesBossLevel?((CavesBossLevel)floor).containsCombatCell(c)
+                :((HuntressBossLevel)floor).coopSealedCombatCell(c);
+    }
     private boolean ankhRoomAllowed(Hero h){
         return diagnosticUnblessed&&Dungeon.branch==0&&!ascending()
                 &&(!Dungeon.bossLevel()&&!floor.locked
                     &&floor instanceof com.shatteredpixel.shatteredpixeldungeon.levels.RegularLevel
-                    ||(firstSewerArena()||firstPrisonArena())&&(!floor.locked
+                    ||(firstSewerArena()||firstPrisonArena()||firstCavesArena())&&(!floor.locked
                     ||h.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LockedFloor.class)!=null))
                 &&amuletHolder<0&&!h.belongings.lostInventory()&&nextAnkhToken<Integer.MAX_VALUE;
     }
@@ -921,7 +949,7 @@ public final class CoopParty implements AutoCloseable {
                 &&a.whaleOwner()==0&&!a.isExtractionRaidLoot()&&ownerOf(a)==h&&h.belongings.backpack.contains(a);
     }
     private boolean markerCell(int c){
-        if(!legalCell(c)||floor.solid[c]||floor.plants.get(c)!=null||floor.getTransition(c)!=null)return false;
+        if(!legalCell(c)||floor.solid[c]||floor.plants.get(c)!=null||floor.getTransition(c)!=null||!sealedCavesCell(c))return false;
         Heap heap=floor.heaps.get(c);
         if(heap==null)return true;
         if(heap.type!=Heap.Type.HEAP)return false;
@@ -994,6 +1022,35 @@ public final class CoopParty implements AutoCloseable {
                     int n=c+step;
                     if(n>=0&&n<floor.length()&&floor.insideMap(n)&&floor.adjacent(c,n))warnings.set(n);
                 }
+        }
+        if(floor.locked&&firstCavesArena()){
+            for(Mob mob:floor.mobs)if(mob.isAlive()){
+                if(mob instanceof DM300||mob instanceof HuntressBoss)
+                    for(int c=0;c<floor.length();c++)if(floor.distance(c,mob.pos)<=2)warnings.set(c);
+                if(mob instanceof DM300){
+                    for(DM300.FallingRockBuff rock:mob.buffs(DM300.FallingRockBuff.class))
+                        for(int c:rock.warningCells())if(c>=0&&c<floor.length())warnings.set(c);
+                    for(DM300.PendingCoopGas gas:mob.buffs(DM300.PendingCoopGas.class))
+                        for(int c:gas.warningCells())if(c>=0&&c<floor.length()){
+                            warnings.set(c);
+                            // Native gas may diffuse on its next actor tick.
+                            for(int step:com.watabou.utils.PathFinder.NEIGHBOURS8){
+                                int n=c+step;
+                                if(n>=0&&n<floor.length()&&floor.insideMap(n)&&floor.adjacent(c,n))warnings.set(n);
+                            }
+                        }
+                }else if(mob instanceof Pylon&&mob.alignment==Char.Alignment.ENEMY){
+                    for(int c:((Pylon)mob).nextShockCells())if(c>=0&&c<floor.length())warnings.set(c);
+                    for(int c=0;c<floor.length();c++)if(floor.distance(c,mob.pos)<=1)warnings.set(c);
+                }else if(mob instanceof HuntressBoss){
+                    HuntressBoss hunt=(HuntressBoss)mob;
+                    for(int c:hunt.coopGaleWarningCells())if(c>=0&&c<floor.length())warnings.set(c);
+                    if(hunt.plantHuntState()==HuntressBoss.PlantHuntState.SELECTED){
+                        int at=hunt.markedPlantCell();
+                        if(at>=0&&at<floor.length())for(int c=0;c<floor.length();c++)if(floor.distance(c,at)<=1)warnings.set(c);
+                    }
+                }
+            }
         }
         return warnings;
     }

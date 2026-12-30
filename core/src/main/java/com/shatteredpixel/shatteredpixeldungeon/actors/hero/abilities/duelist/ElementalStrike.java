@@ -301,6 +301,7 @@ public class ElementalStrike extends ArmorAbility {
                 ||ench.getClass()==Grim.class||ench.getClass()==Sacrificial.class||ench.getClass()==Friendly.class
                 ||ench.getClass()==Lucky.class||ench.getClass()==Corrupting.class
                 ||ench.getClass()==Eldritch.class||ench.getClass()==Dazzling.class||ench.getClass()==Annoying.class
+                ||ench.getClass()==Elastic.class||ench.getClass()==Pressurized.class
                 ||ench.getClass()==Explosive.class||ench.getClass()==Displacing.class||ench.getClass()==Sweeping.class;
     }
     private static boolean safeCoopVictim(Hero owner,Char ch){
@@ -331,9 +332,83 @@ public class ElementalStrike extends ArmorAbility {
         if(weapon.enchantment instanceof Blooming&&!safeCoopBlooming(owner,dst,cone))return null;
         if((weapon.enchantment instanceof Lucky||weapon.enchantment instanceof Corrupting)&&!safeCoopLootEffects(owner,dst,cone))return null;
         if(!safeCoopWitnessEffects(owner,dst,weapon.enchantment))return null;
+        if(weapon.enchantment instanceof Elastic&&!safeCoopElastic(owner,dst,cone))return null;
+        if(weapon.enchantment instanceof Pressurized&&!safeCoopPressurized(owner,dst,cone))return null;
         if(weapon.enchantment instanceof Explosive&&!safeCoopExplosive(owner,dst,cone))return null;
         if(weapon.enchantment instanceof Sweeping&&!safeCoopSweeping(owner,dst))return null;
         return cone;
+    }
+
+    /** Native Elastic resolves the primary proc first, then traverses the
+     * cone in distance order. Preflight ignores the movable bodies that can
+     * disappear from a later ray; it must still stop at native terrain.
+     * The primary proc strength depends on its actual consumed enchantment
+     * boosts. Read none of those buffs here: conservatively inspect its
+     * entire terrain-limited ray rather than consume a proc or roll RNG. */
+    private static boolean safeCoopElastic(Hero owner,int dst,ConeAOE cone){
+        int knockback=Math.round(5*(1f+.30f*owner.pointsInTalent(Talent.STRIKING_FORCE)));
+        for(Char ch:Actor.chars()){
+            if(!safeCoopVictim(owner,ch)||ch.rooted||Char.hasProp(ch,Char.Property.IMMOVABLE))continue;
+            if(!cone.cells.contains(ch.pos))continue;
+            Ballistica aim=new Ballistica(owner.pos,ch.pos,Ballistica.WONT_STOP);
+            if(!WandOfBlastWave.coopElementalPathAllowed(ch,
+                    new Ballistica(ch.pos,aim.collisionPos,Ballistica.STOP_SOLID),knockback))return false;
+        }
+        Char primary=Actor.findChar(dst);
+        if(safeCoopVictim(owner,primary)&&!primary.rooted&&!Char.hasProp(primary,Char.Property.IMMOVABLE)
+                &&!owner.isCharmedBy(primary)&&owner.canAttackWithAbility(primary)){
+            Ballistica original=new Ballistica(owner.pos,primary.pos,Ballistica.STOP_TARGET);
+            return WandOfBlastWave.coopElementalPathAllowed(primary,new Ballistica(original.collisionPos,
+                    original.path.get(original.path.size()-1),Ballistica.STOP_TARGET|Ballistica.STOP_SOLID),Integer.MAX_VALUE);
+        }
+        return true;
+    }
+
+    /** The primary Pressurized proc is an actual GeyserTrap. It can
+     * displace the caster and neighbours before the later, original Crown
+     * cone tests their new positions. Predict the superset of possible
+     * two-cell landings without changing terrain, rolling RNG or consuming
+     * the enchantment boost. Compare each possible resulting ray. */
+    private static boolean safeCoopPressurized(Hero owner,int dst,ConeAOE cone){
+        CoopParty party=CoopParty.active();
+        int power=Math.round(2f*(1f+.30f*owner.pointsInTalent(Talent.STRIKING_FORCE)));
+        Char primary=Actor.findChar(dst);
+        boolean geyser=safeCoopVictim(owner,primary)&&!owner.isCharmedBy(primary)&&owner.canAttackWithAbility(primary);
+        HashMap<Char,ArrayList<Integer>> potential=new HashMap<>();
+        for(Char ch:Actor.chars()){
+            if(!ch.isAlive())continue;
+            ArrayList<Integer> positions=new ArrayList<>();positions.add(ch.pos);potential.put(ch,positions);
+            if(!geyser||Dungeon.level.distance(dst,ch.pos)>1)continue;
+            // The native primary geyser can move allies and self, as well as
+            // ordinary enemies. Special entities must not discover a solo
+            // callback after the main physical attack was already charged.
+            if(!party.contains(ch)&&(!(ch instanceof Mob)||ch instanceof NPC||ch instanceof Mimic
+                    ||Char.hasProp(ch,Char.Property.BOSS)||Char.hasProp(ch,Char.Property.BOSS_MINION)))return false;
+            if(party.blocksFriendlyEffect(owner,ch)||ch.rooted||Char.hasProp(ch,Char.Property.IMMOVABLE))continue;
+            Ballistica line;
+            if(ch==primary){
+                Ballistica aim=new Ballistica(owner.pos,dst,Ballistica.STOP_TARGET);
+                if(aim.path.size()<=aim.dist+1)continue;
+                line=new Ballistica(dst,aim.path.get(aim.dist+1),Ballistica.STOP_SOLID);
+            }else{
+                Ballistica aim=new Ballistica(dst,ch.pos,Ballistica.STOP_TARGET);
+                line=new Ballistica(ch.pos,aim.path.get(aim.path.size()-1),Ballistica.STOP_TARGET|Ballistica.STOP_SOLID);
+            }
+            if(!WandOfBlastWave.coopElementalPathAllowed(ch,line,2))return false;
+            for(int i=1;i<=Math.min(2,line.dist);i++)positions.add(line.path.get(i));
+        }
+        ArrayList<Integer> origins=potential.get(owner);
+        if(origins==null)return false;
+        for(Char ch:potential.keySet()){
+            if(!safeCoopVictim(owner,ch)||ch.rooted||Char.hasProp(ch,Char.Property.IMMOVABLE))continue;
+            for(int from:origins)for(int pos:potential.get(ch)){
+                if(!cone.cells.contains(pos)||from==pos)continue;
+                Ballistica aim=new Ballistica(from,pos,Ballistica.WONT_STOP);
+                if(!WandOfBlastWave.coopElementalPathAllowed(ch,
+                        new Ballistica(pos,aim.collisionPos,Ballistica.STOP_SOLID),power))return false;
+            }
+        }
+        return true;
     }
 
     /** The original curse selects one actual affected actor after the
@@ -748,7 +823,7 @@ public class ElementalStrike extends ArmorAbility {
 		} else if (ench instanceof Pressurized){
 			for (int cell : cone.cells) {
 				if (Random.Float() < powerMulti / 2f && Dungeon.level != null) {
-					Splash.at(cell, 0x5bc1e3, 5);
+					if(CoopParty.active()==null)Splash.at(cell, 0x5bc1e3, 5);
 					Dungeon.level.setCellToWater(true, cell);
 				}
 			}
@@ -822,12 +897,10 @@ public class ElementalStrike extends ArmorAbility {
 
 				Ballistica aim = new Ballistica(hero.pos, ch.pos, Ballistica.WONT_STOP);
 				int knockback = Math.round(5*powerMulti);
-				WandOfBlastWave.throwChar(ch,
-						new Ballistica(ch.pos, aim.collisionPos, Ballistica.MAGIC_BOLT),
-						knockback,
-						true,
-						true,
-						ElementalStrike.this);
+                Ballistica trajectory=new Ballistica(ch.pos,aim.collisionPos,Ballistica.MAGIC_BOLT);
+                if(CoopParty.active()!=null)
+                    WandOfBlastWave.throwCharForEnchantment(hero,ch,trajectory,knockback,true,ElementalStrike.this);
+                else WandOfBlastWave.throwChar(ch,trajectory,knockback,true,true,ElementalStrike.this);
 			}
 
 		//*** Lucky ***
@@ -933,12 +1006,10 @@ public class ElementalStrike extends ArmorAbility {
 				if (ch == primaryTarget && oldEnemyPos != primaryTarget.pos) continue;
 				Ballistica aim = new Ballistica(hero.pos, ch.pos, Ballistica.WONT_STOP);
 				int knockback = Math.round(2f*powerMulti);
-				WandOfBlastWave.throwChar(ch,
-						new Ballistica(ch.pos, aim.collisionPos, Ballistica.MAGIC_BOLT),
-						knockback,
-						true,
-						true,
-						ElementalStrike.this);
+                Ballistica trajectory=new Ballistica(ch.pos,aim.collisionPos,Ballistica.MAGIC_BOLT);
+                if(CoopParty.active()!=null)
+                    WandOfBlastWave.throwCharForEnchantment(hero,ch,trajectory,knockback,true,ElementalStrike.this);
+                else WandOfBlastWave.throwChar(ch,trajectory,knockback,true,true,ElementalStrike.this);
 			}
 
 		//*** Corrupting ***

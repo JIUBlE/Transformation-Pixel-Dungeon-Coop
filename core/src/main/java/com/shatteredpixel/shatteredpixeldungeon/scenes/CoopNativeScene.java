@@ -266,6 +266,7 @@ public final class CoopNativeScene extends PixelScene {
             @Override protected void onPointerUp(){super.onPointerUp();if(holding){holding=false;send(Kind.STANDBY_OFF,-1,0);}}
             @Override protected void onClick(){send(Kind.WAIT,-1,0);}
         };
+        wait.agentMinControlId("coop.wait");
         placeTool(wait,mainX,mainY,20,26);
         placeTool(new CoopTool("搜索",44,20,192){@Override protected void onClick(){send(Kind.SEARCH,-1,0);}},mainX+20,mainY,20,26);
         for(int i=0;i<quickTools.length;i++){

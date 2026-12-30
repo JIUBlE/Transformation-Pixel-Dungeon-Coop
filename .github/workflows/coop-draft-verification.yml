@@ -292,3 +292,41 @@ jobs:
             COOP-CANDIDATE-SHA256.txt
           if-no-files-found: error
           retention-days: 7
+
+  ci-diagnostic-index:
+    name: Exact candidate job and step result index
+    if: ${{ always() }}
+    needs: [source-input, economy, late-game, full-regressions, friar-admission, princess-admission, combined-native-integration, candidate-build]
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    steps:
+      - name: Record all current attempt results without raw process logs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p ci-result-index
+          gh api --paginate \
+            "/repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/attempts/${GITHUB_RUN_ATTEMPT}/jobs?per_page=100" \
+            --jq '.jobs[] | {id, name, status, conclusion, steps: [.steps[]? | {number, name, status, conclusion}]}' \
+            > ci-result-index/jobs.jsonl
+          test -s ci-result-index/jobs.jsonl
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          jobs = [json.loads(line) for line in Path("ci-result-index/jobs.jsonl").read_text().splitlines()]
+          assert jobs and len({j["id"] for j in jobs}) == len(jobs)
+          print("Indexed", len(jobs), "jobs including paginated matrix entries.")
+          for j in jobs:
+              if j["conclusion"] in ("failure", "timed_out", "cancelled"):
+                  print(j["id"], j["name"], j["conclusion"], [(s["number"], s["name"], s["conclusion"]) for s in j["steps"] if s["conclusion"] in ("failure", "timed_out", "cancelled")])
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: exact-ci-result-index-${{ github.sha }}-attempt-${{ github.run_attempt }}
+          path: ci-result-index/jobs.jsonl
+          if-no-files-found: error
+          retention-days: 14

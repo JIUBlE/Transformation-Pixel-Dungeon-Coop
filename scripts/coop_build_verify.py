@@ -55,8 +55,8 @@ COMBINED_NATIVE_TASKS = (
     "runCoopAnkhSmoke", "runCoopTowerConstructionSmoke", "runCoopObscuraRevivalSmoke",
     "runCoopMagicFeatherSmoke", "runCoopTattekiEnchantSmoke", "runCoopConnectionCodeSmoke",
     "runCoopElementalFatalSmoke", "runCoopShadowCloneBurstCurseSmoke", "runCoopOrdinaryTowerMigrationSmoke",
-    "runCoopLostPackSmoke", "runCoopKeptItemsSmoke", "runCoopUnblessedSmoke", "runCoopUnblessedCustodySmoke", "runCoopUnblessedArenaSmoke", "runCoopLostPackCliGateSmoke", "runCoopUnblessedPrisonSmoke",
-    "runCoopElementalLootSmoke", "runCoopElementalWitnessSmoke", "runCoopElementalExplosiveSmoke", "runCoopElementalDisplacementSmoke", "runCoopElementalSweepingSmoke", "runCoopTowerSpecialSmoke", "runCoopChaosTowerLifecycleSmoke", "runCoopTowerPotionCustodySmoke", "runCoopTowerFuryBurnFreezeSmoke", "runCoopTowerFuryPuritySmoke", "runCoopTowerFuryGasSmoke",
+    "runCoopLostPackSmoke", "runCoopKeptItemsSmoke", "runCoopUnblessedSmoke", "runCoopUnblessedCustodySmoke", "runCoopUnblessedArenaSmoke", "runCoopLostPackCliGateSmoke", "runCoopUnblessedPrisonSmoke", "runCoopUnblessedCavesSmoke",
+    "runCoopElementalLootSmoke", "runCoopElementalWitnessSmoke", "runCoopElementalExplosiveSmoke", "runCoopElementalDisplacementSmoke", "runCoopElementalSweepingSmoke", "runCoopElementalElasticSmoke", "runCoopElementalPressureSmoke", "runCoopTowerSpecialSmoke", "runCoopChaosTowerLifecycleSmoke", "runCoopTowerPotionCustodySmoke", "runCoopTowerFuryBurnFreezeSmoke", "runCoopTowerFuryPuritySmoke", "runCoopTowerFuryGasSmoke",
 )
 SPECIAL_GRAPHICAL_FIXTURES = (
     ("war-command", ("--war-fixture",)),

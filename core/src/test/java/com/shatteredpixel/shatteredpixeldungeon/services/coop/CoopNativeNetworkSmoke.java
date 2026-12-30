@@ -3426,17 +3426,20 @@ public final class CoopNativeNetworkSmoke {
         public static void main(String[] args)throws Exception{
             int seat=Integer.parseInt(args[0]);boolean arena=args[1].startsWith("arena-"),goo="arena-goo".equals(args[1]);
             boolean prison=args[1].startsWith("prison-"),rogue="prison-rogue".equals(args[1]);
-            boolean twin=arena||prison||"twin".equals(args[1]);
+            boolean caves=args[1].startsWith("caves-"),hunt="caves-huntress".equals(args[1]);
+            boolean twin=arena||prison||caves||"twin".equals(args[1]);
             String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
             CoopNativeServer server=new CoopNativeServer(0,t0,t1);AtomicReference<Throwable> failure=new AtomicReference<>();
             java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);int[] death={-1};
             Thread auth=new Thread(()->{try{
                 CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-unblessed-wire-"),"0.3.2fix1",1006);
-                try(CoopGeneratedRun run=CoopGeneratedRun.start(prison
-                        ?com.shatteredpixel.shatteredpixeldungeon.actors.CoopHuntressSmoke.UnblessedPrisonSmoke.seed(rogue)
+                try(CoopGeneratedRun run=CoopGeneratedRun.start(caves
+                        ?com.shatteredpixel.shatteredpixeldungeon.actors.CoopHuntressSmoke.UnblessedCavesSmoke.seed(hunt)
+                        :prison?com.shatteredpixel.shatteredpixeldungeon.actors.CoopHuntressSmoke.UnblessedPrisonSmoke.seed(rogue)
                         :goo?100L:123456789L,HeroClass.HUNTRESS,HeroClass.HUNTRESS)){
-                    death[0]=prison
-                            ?com.shatteredpixel.shatteredpixeldungeon.actors.CoopHuntressSmoke.UnblessedPrisonSmoke.fixture(run,seat,rogue,twin)
+                    death[0]=caves
+                            ?com.shatteredpixel.shatteredpixeldungeon.actors.CoopHuntressSmoke.UnblessedCavesSmoke.fixture(run,seat,hunt,twin)
+                            :prison?com.shatteredpixel.shatteredpixeldungeon.actors.CoopHuntressSmoke.UnblessedPrisonSmoke.fixture(run,seat,rogue,twin)
                             :arena
                             ?com.shatteredpixel.shatteredpixeldungeon.actors.CoopHuntressSmoke.UnblessedArenaSmoke.fixture(run,seat,twin,goo)
                             :com.shatteredpixel.shatteredpixeldungeon.actors.CoopHuntressSmoke.UnblessedSmoke.fixture(run,seat,true,twin);
@@ -3506,6 +3509,8 @@ public final class CoopNativeNetworkSmoke {
                                 "both actual TCP seats remain on same native original sealed arena");
                         if(prison)check(resumed.f().getInt("depth")==10&&p.f().getInt("depth")==10,
                                 "both actual TCP seats remain in actual original prison arena");
+                        if(caves)check(resumed.f().getInt("depth")==15&&p.f().getInt("depth")==15,
+                                "both actual TCP seats remain in original ordinary caves arena");
                         long stale=resumed.client.submit(Kind.ANKH_CONFIRM,0,0);check(stale>=0,"stale confirmed request transmitted");
                         await(()->resumed.ack(stale,false),resumed,p);
                     }

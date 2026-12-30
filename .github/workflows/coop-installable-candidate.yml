@@ -136,6 +136,10 @@ jobs:
           # reliably export that directory on PATH. Pin the SDK binary.
           emulator_bin="${ANDROID_SDK_ROOT:-$ANDROID_HOME}/emulator/emulator"
           test -x "$emulator_bin" || { echo 'Android SDK emulator executable missing'; exit 1; }
+          # The exact SDK emulator's QEMU binary dynamically requires
+          # libpulse.so.0 even with -no-audio (hosted runner failure observed).
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libpulse0
           adb start-server
           "$emulator_bin" -version
           "$emulator_bin" -accel-check
