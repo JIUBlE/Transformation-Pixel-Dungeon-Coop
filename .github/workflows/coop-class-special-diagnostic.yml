@@ -22,4 +22,4 @@ jobs:
       - name: Privacy check
         run: python3 scripts/privacy_guard.py --revision HEAD
       - name: Actual Java compile, encoding, and dual-seat class ability smoke
-        run: bash ./gradlew :core:verifyMessageEncoding :core:test --tests '*MessageEncodingRegressionTest' :core:runCoopNativeWarEntrySmoke --configure-on-demand --no-problems-report --console=plain --no-daemon
+        run: bash ./gradlew :core:verifyMessageEncoding :core:test --tests '*MessageEncodingRegressionTest' :core:runCoopNaturesPowerSmoke --configure-on-demand --no-problems-report --console=plain --no-daemon
