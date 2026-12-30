@@ -339,10 +339,10 @@ public class ElementalStrike extends ArmorAbility {
             Char ch=Actor.findChar(cell);
             if(ch!=null&&ch.isAlive()&&(ch instanceof NPC||ch instanceof Mimic
                     ||Char.hasProp(ch,Char.Property.BOSS)||Char.hasProp(ch,Char.Property.BOSS_MINION)))return false;
-            if(cold&&ch!=null&&!CoopParty.active().blocksFriendlyEffect(owner,ch)&&!Freezing.coopFullFreezeAllowed(ch))return false;
+            if(cold&&ch!=null&&!CoopParty.active().blocksFriendlyEffect(owner,ch)&&!Freezing.coopFullFreezeAllowed(ch,owner))return false;
             Heap heap=floor.heaps.get(cell);
             if(heap!=null){
-                if(cold&&!heap.coopFreezeAllowed())return false;
+                if(cold&&!heap.coopFreezeAllowed(owner))return false;
                 if(fire)for(Item item:heap.items)if(item instanceof Bomb)return false;
             }
             if(fire||electric)for(int step:PathFinder.NEIGHBOURS4){

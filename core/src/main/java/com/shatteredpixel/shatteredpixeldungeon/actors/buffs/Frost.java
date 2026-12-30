@@ -25,6 +25,8 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.levels.VaultLevel;
 
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.BronzeWatch;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Thief;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
@@ -49,6 +51,37 @@ public class Frost extends FlavourBuff {
 		announced = true;
 	}
 	
+    // A fresh native attachment may synchronously break exactly one
+    // physical inventory item; the context is never retained on the Actor.
+    private transient Hero shatterSource;
+    private transient boolean shatterContext;
+    public static Frost applyFromCoop(Char target,Hero source,float duration,boolean prolong){
+        if(CoopParty.active()==null)return prolong?Buff.prolong(target,Frost.class,duration):Buff.affect(target,Frost.class,duration);
+        float adjusted=BronzeWatch.adjustDuration(target,duration);
+        Frost frost=target.buff(Frost.class);
+        if(frost==null){
+            frost=new Frost();
+            frost.shatterSource=source;frost.shatterContext=true;
+            try{frost.attachTo(target);}
+            finally{frost.shatterSource=null;frost.shatterContext=false;}
+        }
+        float effective=adjusted*target.resist(Frost.class);
+        if(prolong)frost.postpone(effective);else frost.spend(effective);
+        return frost;
+    }
+
+    public static boolean coopInventoryFreezeAllowed(Char target,Hero source,boolean provenContext){
+        if(target instanceof Hero&&!VaultLevel.isActive()&&!((Hero)target).belongings.lostInventory()){
+            for(Item item:((Hero)target).belongings.backpack.items)
+                if(!item.unique&&item instanceof Potion&&!((Potion)item).canFreezeShatterForCoop(target.pos,source,provenContext))return false;
+        }
+        if(target instanceof Thief){
+            Item item=((Thief)target).item;
+            if(item instanceof Potion&&!item.unique&&!((Potion)item).canFreezeShatterForCoop(target.pos,source,provenContext))return false;
+        }
+        return true;
+    }
+
 	@Override
 	public boolean attachTo( Char target ) {
 		Buff.detach( target, Burning.class );
@@ -58,6 +91,12 @@ public class Frost extends FlavourBuff {
 			target.paralysed++;
 			target.onActionBlockStateChanged();
 			Buff.detach( target, Chill.class );
+
+			// Never let an unreviewed bottle enter a native solo-only callback
+            // merely because another Frost source used generic Buff.affect.
+            // A real direct Frost remains meaningful; only this incidental
+            // item effect is deferred if its complete random pool is unsafe.
+            if(CoopParty.active()!=null&&!coopInventoryFreezeAllowed(target,shatterSource,shatterContext))return true;
 
 			if (target instanceof Hero && !VaultLevel.isActive()) {
 
@@ -76,11 +115,13 @@ public class Frost extends FlavourBuff {
 					Item toFreeze = Random.element(freezable).detach( hero.belongings.backpack );
 					GLog.w( Messages.capitalize(Messages.get(this, "freezes", toFreeze.title())) );
 					if (toFreeze instanceof Potion){
-						((Potion) toFreeze).shatter(hero.pos);
+						if(CoopParty.active()==null)((Potion) toFreeze).shatter(hero.pos);
+                        else ((Potion)toFreeze).freezeShatterForCoop(hero.pos,shatterSource,shatterContext);
 					} else if (toFreeze instanceof MysteryMeat){
 						FrozenCarpaccio carpaccio = new FrozenCarpaccio();
 						if (!carpaccio.collect( hero.belongings.backpack )) {
-							Dungeon.level.dropAndAnimate( carpaccio, target.pos );
+							if(CoopParty.active()==null)Dungeon.level.dropAndAnimate( carpaccio, target.pos );
+                            else Dungeon.level.drop(carpaccio,target.pos);
 						}
 					}
 				}
@@ -90,8 +131,13 @@ public class Frost extends FlavourBuff {
 				Item item = ((Thief) target).item;
 
 				if (item instanceof Potion && !item.unique) {
-					((Potion) ((Thief) target).item).shatter(target.pos);
-					((Thief) target).item = null;
+					if(CoopParty.active()==null){
+                        ((Potion) ((Thief) target).item).shatter(target.pos);
+                        ((Thief) target).item = null;
+                    }else{
+                        ((Thief)target).item=null;
+                        ((Potion)item).freezeShatterForCoop(target.pos,shatterSource,shatterContext);
+                    }
 				} else if (item instanceof MysteryMeat){
 					((Thief) target).item = new FrozenCarpaccio();
 				}

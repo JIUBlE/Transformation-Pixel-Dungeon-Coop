@@ -359,16 +359,17 @@ public class Heap implements Bundlable {
 		}
 	}
 	
-    /** Delayed co-op cold can safely preserve the native meat and fuse
-     * paths, but may not invoke an unreviewed potion's shatter callback. */
-    public boolean coopFreezeAllowed(){
-        if(type==Type.HEAP)for(Item item:items)if(item instanceof Potion&&!item.unique)return false;
+    /** Native cold removes a complete ground potion stack once, and
+     * invokes its original shatter callback once. Revalidate the actual
+     * mutable stack before removing it; preserve unsupported bottles. */
+    public boolean coopFreezeAllowed(Hero source){
+        if(type==Type.HEAP)for(Item item:items)
+            if(item instanceof Potion&&!item.unique&&!((Potion)item).canFreezeShatterForCoop(pos,source,true))return false;
         return true;
     }
-    public void freezeForCoop(){freeze(true);}
-	public void freeze() {freeze(false);}
-    private void freeze(boolean cooperative) {
-
+    public void freezeForCoop(Hero source){freeze(true,source);}
+	public void freeze() {freeze(false,null);}
+    private void freeze(boolean cooperative,Hero source) {
 		if (type != Type.HEAP) {
 			return;
 		}
@@ -378,11 +379,14 @@ public class Heap implements Bundlable {
 			if (item instanceof MysteryMeat) {
 				replace( item, FrozenCarpaccio.cook( (MysteryMeat)item ) );
 				frozen = true;
-			} else if (item instanceof Potion && !item.unique && !cooperative) {
-				items.remove(item);
-				((Potion) item).shatter(pos);
+			} else if (item instanceof Potion && !item.unique
+                    &&(!cooperative||((Potion)item).canFreezeShatterForCoop(pos,source,true))) {
+                items.remove(item);
+                if(cooperative)((Potion)item).freezeShatterForCoop(pos,source,true);
+                else ((Potion) item).shatter(pos);
 				frozen = true;
-			} else if (item instanceof Bomb && ((Bomb) item).fuse != null && !(item instanceof SpiderJar.Spider)){
+			} else if (item instanceof Bomb && ((Bomb) item).fuse != null && !(item instanceof SpiderJar.Spider)
+                    &&(!cooperative||item.getClass()==Bomb.class&&((Bomb)item).fuse instanceof Bomb.CoopFuse)){
 				frozen = frozen || ((Bomb) item).fuse.freeze();
 			}
 		}

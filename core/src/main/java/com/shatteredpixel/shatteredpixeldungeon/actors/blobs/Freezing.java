@@ -34,10 +34,6 @@ import com.shatteredpixel.shatteredpixeldungeon.effects.BlobEmitter;
 import com.shatteredpixel.shatteredpixeldungeon.effects.CellEmitter;
 import com.shatteredpixel.shatteredpixeldungeon.effects.particles.SnowParticle;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
-import com.shatteredpixel.shatteredpixeldungeon.items.Item;
-import com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion;
-import com.shatteredpixel.shatteredpixeldungeon.items.food.MysteryMeat;
-import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Thief;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.MagicalFireRoom;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
@@ -101,20 +97,10 @@ public class Freezing extends OwnedFlame {
 		}
 	}
 	
-    /** Original Frost attachment may shatter a random physical potion
-     * in luggage or a thief's held loot, including solo-only callbacks.
-     * A delayed co-op blob must revalidate the current occupant on every
-     * pulse. Ordinary Chill, existing Frost extension and solo are intact. */
-    public static boolean coopFullFreezeAllowed(Char ch){
-        if(ch instanceof Hero&&!((Hero)ch).belongings.lostInventory()){
-            for(Item item:((Hero)ch).belongings.backpack.items)
-                if(!item.unique&&(item instanceof Potion||item instanceof MysteryMeat))return false;
-        }
-        if(ch instanceof Thief){
-            Item item=((Thief)ch).item;
-            if(item!=null&&!item.unique&&(item instanceof Potion||item instanceof MysteryMeat))return false;
-        }
-        return true;
+    /** Validate the complete original random pool before a scheduled
+     * cooperative Chill may become Frost. Late arrivals are rechecked. */
+    public static boolean coopFullFreezeAllowed(Char ch,Hero source){
+        return Frost.coopInventoryFreezeAllowed(ch,source,true);
     }
 	public static void freeze(int cell){freeze(cell,null);}
     public static void freeze(int cell,Hero caster){
@@ -140,14 +126,15 @@ public class Freezing extends OwnedFlame {
 				}
 				if (chill != null
 						&& chill.cooldown() >= Chill.DURATION &&
-						!ch.isImmune(Frost.class)&&(party==null||coopFullFreezeAllowed(ch))){
-					Buff.affect(ch, Frost.class, Frost.DURATION);
+						!ch.isImmune(Frost.class)&&(party==null||coopFullFreezeAllowed(ch,caster))){
+					if(party==null)Buff.affect(ch, Frost.class, Frost.DURATION);
+                    else Frost.applyFromCoop(ch,caster,Frost.DURATION,false);
 				}
 			}
 		}
 		
 		Heap heap = Dungeon.level.heaps.get( cell );
-		if (heap != null) { if(party==null)heap.freeze();else heap.freezeForCoop(); }
+		if (heap != null) { if(party==null)heap.freeze();else heap.freezeForCoop(caster); }
 	}
 	
 	@Override
@@ -172,9 +159,11 @@ public class Freezing extends OwnedFlame {
 		if (ch != null&&(party==null||!party.blocksFriendlyEffect(caster,ch))) {
             if(party!=null)party.noteFriendlyAction(caster,ch);
 			if (Dungeon.level.water[ch.pos]){
-				Buff.prolong(ch, Frost.class, Frost.DURATION * 3);
+				if(party==null)Buff.prolong(ch, Frost.class, Frost.DURATION * 3);
+                else Frost.applyFromCoop(ch,caster,Frost.DURATION*3,true);
 			} else {
-				Buff.prolong(ch, Frost.class, Frost.DURATION);
+				if(party==null)Buff.prolong(ch, Frost.class, Frost.DURATION);
+                else Frost.applyFromCoop(ch,caster,Frost.DURATION,true);
 			}
 		}
 
@@ -194,7 +183,7 @@ public class Freezing extends OwnedFlame {
 		
 		Heap heap = Dungeon.level.heaps.get( cell );
 		if (heap != null) {
-			heap.freeze();
+			if(party==null)heap.freeze();else heap.freezeForCoop(caster);
 		}
 		
 		if (Dungeon.level.heroFOV[cell]) {
