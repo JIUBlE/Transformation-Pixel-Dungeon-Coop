@@ -5219,6 +5219,12 @@ tasks.register('runCoopRatkingStarterSmoke') {
                     run(true,'actors.CoopGeneratedRunSmoke$RatkingWisdomSmoke',[seat,mode,wisdom.absolutePath])
                 }
                 run(true,'services.coop.CoopFreemanContractNetworkSmoke$RatkingWisdomNetworkSmoke',[seat])
+                def noble = new File(scratch, "noble-${seat}")
+                noble.mkdirs()
+                ['write','read'].each { mode ->
+                    run(true,'actors.CoopGeneratedRunSmoke$RatkingNobleSmoke',[seat,mode,noble.absolutePath])
+                }
+                run(true,'services.coop.CoopFreemanContractNetworkSmoke$RatkingNobleNetworkSmoke',[seat])
             }
         } finally { scratch.deleteDir() }
     }

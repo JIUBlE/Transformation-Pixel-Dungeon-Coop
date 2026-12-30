@@ -566,4 +566,96 @@ public final class CoopGeneratedRunSmoke {
             System.out.println("PASS original Rat King Kings Wisdom seat="+seat+" "+mode);
         }
     }
+    /** All five original grouped defensive effects, original class gate closed. */
+    public static final class RatkingNobleSmoke {
+        static final Talent NOBLE=Talent.NOBLE_CAUSE;
+        static final Talent[] GROUP={Talent.IRON_WILL,Talent.BACKUP_BARRIER,Talent.PROTECTIVE_SHADOWS,Talent.NATURES_AID,Talent.AGGRESSIVE_BARRIER};
+        static com.shatteredpixel.shatteredpixeldungeon.items.BrokenSeal.WarriorShield seal(Hero h){
+            return h.buff(com.shatteredpixel.shatteredpixeldungeon.items.BrokenSeal.WarriorShield.class);
+        }
+        static int barrier(Hero h){Barrier b=h.buff(Barrier.class);return b==null?0:b.shielding();}
+        static void action(CoopGeneratedRun r,Hero h,Kind k,int source,int value){RatkingStarterSmoke.act(r,h,k,source,value,true);}
+        static void train(CoopGeneratedRun r,Hero h){
+            for(int n=0;n<2;n++)action(r,h,Kind.UPGRADE_TALENT,NOBLE.ordinal()+1,n);
+            for(Talent t:GROUP)require(h.pointsInTalent(t)==2&&h.rawTalentPoints(t)==0,"native grouped defensive talent "+t);
+        }
+        static void waitTicks(CoopGeneratedRun r,Hero h,int count){for(int n=0;n<count;n++)action(r,h,Kind.WAIT,-1,0);}
+        static void clearBarrierWithActualDamage(Hero h,Rat source){
+            h.damage(20,source,DamageTag.PHYSICAL);require(barrier(h)==0&&h.isAlive(),"actual shield depletion, not synthetic cooldown reset");
+        }
+        static com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfMagicMissile wand(Hero h,int level){
+            com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfMagicMissile w=new com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfMagicMissile();
+            w.level(level);w.identify(false);require(w.collect(h.belongings.backpack),"real owned known wand");return w;
+        }
+        static Bundle exercise(CoopGeneratedRun r,int seat){
+            Rat rat=RatkingWisdomSmoke.geometry(r,seat);Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            int oldOwn=seal(h).maxShield(),oldPeer=seal(p).maxShield();train(r,h);
+            // Native talent investment recalculates HT; preserve the controlled high-health test fixture only afterward.
+            h.HP=h.HT=500;p.HP=p.HT=500;
+            require(seal(h).maxShield()==oldOwn+2&&seal(p).maxShield()==oldPeer,"native actual Iron Will independent seal capacity");
+            int initial=seal(h).shielding();waitTicks(r,h,32);
+            require(seal(h).target==h&&seal(h).shielding()>initial&&seal(p).target==p,"actual scheduled original physical seal recovery");
+            h.HP=h.HT/3;p.HP=p.HT/3;
+            require(barrier(h)==0&&barrier(p)==0,"initial native low HP shielding fixture");
+            action(r,h,Kind.ATTACK,rat.id(),0);
+            require(barrier(h)==5&&h.buff(Talent.AggressiveBarrierCooldown.class)!=null&&barrier(p)==0,"original non-Duelist low-health actual attack shield+cooldown");
+            action(r,p,Kind.ATTACK,rat.id(),0);
+            require(barrier(p)==0&&p.buff(Talent.AggressiveBarrierCooldown.class)==null,"unranked other player gets no barrier");
+            clearBarrierWithActualDamage(h,rat);action(r,h,Kind.ATTACK,rat.id(),0);
+            require(barrier(h)==0&&h.buff(Talent.AggressiveBarrierCooldown.class)!=null,"actual native fifty-turn cooldown rejects free shielding repeat");
+            action(r,h,Kind.TOGGLE_CLOAK,RatkingStarterSmoke.handle(r,h,RatkingStarterSmoke.cloak(h)),0);
+            require(h.invisible>0&&h.buff(Talent.ProtectiveShadowsTracker.class)!=null&&p.buff(Talent.ProtectiveShadowsTracker.class)==null,
+                    "actual personal cloak activates original protective shadows");
+            waitTicks(r,h,6);
+            require(barrier(h)==5&&barrier(p)==0,"actual scheduled original protective barrier reaches cap5, not peer");
+            action(r,h,Kind.TOGGLE_CLOAK,RatkingStarterSmoke.handle(r,h,RatkingStarterSmoke.cloak(h)),0);
+            clearBarrierWithActualDamage(h,rat);
+            // Controlled physical final charge fixtures exercise the original
+            // non-Mage highest-level criterion and its real native depletion.
+            com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfMagicMissile high=wand(h,2),mateHigh=wand(p,10);
+            com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand embedded=RatkingStarterSmoke.staff(h).wand();embedded.curCharges=1;
+            action(r,h,Kind.ZAP_WAND,RatkingStarterSmoke.handle(r,h,RatkingStarterSmoke.staff(h)),rat.pos);
+            require(embedded.curCharges==0&&barrier(h)==0,"actual lowest owned wand final charge does not give backup shielding");
+            high.curCharges=1;action(r,h,Kind.ZAP_WAND,RatkingStarterSmoke.handle(r,h,high),rat.pos);
+            require(high.curCharges==0&&barrier(h)==5&&barrier(p)==0&&mateHigh.level()==10,
+                    "actual own highest-level last charge gives shield despite peer's higher independent wand");
+            // The original Nature's Aid belongs to the observer, not the
+            // planter. Peer plants/steps; only ranked visible owner receives
+            // native Barkskin while the peer obtains the plant's Earthroot Armor.
+            com.shatteredpixel.shatteredpixeldungeon.plants.Earthroot.Seed seed=new com.shatteredpixel.shatteredpixeldungeon.plants.Earthroot.Seed();
+            require(seed.collect(p.belongings.backpack),"real physical Earthroot seed");
+            int planted=p.pos;action(r,p,Kind.SEED_PLANT,RatkingStarterSmoke.handle(r,p,seed),0);
+            require(r.floor.plants.get(planted)!=null&&!p.belongings.contains(seed),"actual physical planted seed spent");
+            int step=CoopTransitionSmoke.adjacent(r.floor,planted);action(r,p,Kind.CELL,step,0);
+            require(p.pos==step,"actual peer step off seed");
+            action(r,p,Kind.CELL,planted,0);
+            require(p.pos==planted&&r.floor.plants.get(planted)==null
+                    &&h.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Barkskin.class)!=null
+                    &&h.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Barkskin.class).level()==2
+                    &&p.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Barkskin.class)==null
+                    &&p.buff(com.shatteredpixel.shatteredpixeldungeon.plants.Earthroot.Armor.class)!=null,"actual visible peer plant triggers only ranked observer Barkskin");
+            Bundle b=new Bundle();b.put("cap",seal(h).maxShield());b.put("peerCap",seal(p).maxShield());b.put("barrier",barrier(h));return b;
+        }
+        public static void main(String[] args)throws Exception {
+            int seat=Integer.parseInt(args[0]);String mode=args[1],path=args[2];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-ratking-noble-"),"0.3.2fix1",1006);
+            if(mode.equals("read")){
+                try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore st=new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(Paths.get(path));CoopGeneratedRun r=CoopGeneratedRun.restore(st.read())){
+                    Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];Bundle b=st.read().getBundle("noble");
+                    require(h.rawTalentPoints(NOBLE)==2&&p.rawTalentPoints(NOBLE)==0&&seal(h).maxShield()==b.getInt("cap")
+                            &&seal(p).maxShield()==b.getInt("peerCap")&&barrier(h)==b.getInt("barrier")
+                            &&h.buff(Talent.AggressiveBarrierCooldown.class)!=null
+                            &&h.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Barkskin.class)!=null
+                            &&p.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Barkskin.class)==null
+                            &&p.buff(com.shatteredpixel.shatteredpixeldungeon.plants.Earthroot.Armor.class)!=null,"fresh native defensive owner effects and grouped rank");
+                }
+            } else {
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.RATKING,HeroClass.RATKING)){
+                    Bundle b=exercise(r,seat),checkpoint=r.checkpoint();checkpoint.put("noble",b);
+                    try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore st=new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(Paths.get(path))){st.write(checkpoint);}
+                }
+            }
+            System.out.println("PASS original Rat King Noble Cause seat="+seat+" "+mode);
+        }
+    }
 }
