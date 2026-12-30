@@ -6,6 +6,7 @@ on:
       - coop/ci-economy
       - coop/ci-release-candidate
       - coop/development
+      - coop/android-pair-full-regression
       - coop/v80-remote-integration-ci
   workflow_dispatch:
 
@@ -17,6 +18,25 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  natural-journey:
+    name: Natural two real graphical clients D1 through D6
+    if: github.ref_name == 'coop/android-pair-full-regression'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Build the real standalone authority and graphical runtime
+        run: |
+          python3 scripts/privacy_guard.py --revision HEAD
+          bash ./gradlew :core:verifyMessageEncoding :core:coopNativeServerDist :desktop:writeCoopGraphicsClasspath --no-problems-report --console=plain --no-daemon
+      - name: Natural live graphical clients without changing health or granting items
+        run: xvfb-run -a --server-args="-screen 0 1920x1080x24" python3 scripts/coop_graphical_smoke.py --journey --journey-depth 6 --allow-recall --server core/build/distributions/tpd-coop-native-*.zip --classpath desktop/build/coop-graphics/classpath.txt
   source-input:
     name: Exact-source local Agent input (NOT built)
     runs-on: ubuntu-22.04
