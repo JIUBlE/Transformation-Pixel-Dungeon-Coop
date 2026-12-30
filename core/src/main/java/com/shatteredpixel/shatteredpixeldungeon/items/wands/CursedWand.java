@@ -347,11 +347,17 @@ public class CursedWand {
             Ballistica bolt=new Ballistica(owner.pos,victim.pos,Ballistica.STOP_TARGET);
             if(Actor.findChar(bolt.collisionPos)!=victim)return false;
             CursedEffect effect=randomValidEffect(null,owner,bolt,positive,owner.randomMode);
-            return supportedElementalWondrous(effect,positive);
+            return supportedElementalWondrous(effect,positive,bolt);
         });
     }
 
-    private static boolean supportedElementalWondrous(CursedEffect effect,boolean positive){
+    private static boolean supportedElementalWondrous(CursedEffect effect,boolean positive,Ballistica bolt){
+        // These are the same native blast and neutral flock pressure
+        // callbacks already audited for ordinary cooperative casts. Null
+        // origin selects exactly this native effect, without wand proc.
+        if(effect instanceof Explosion)return Bomb.coopBlastAllowed(bolt.collisionPos);
+        if(effect instanceof SummonSheep)return FlockTrap.coopCastAllowed(bolt.collisionPos);
+        if(effect instanceof LightningBolt)return true;
         return effect instanceof Bubbles||effect instanceof SpawnRegrowth||effect instanceof RandomGas
                 ||effect instanceof RandomTeleport||effect instanceof SelfOoze||effect instanceof HealthTransfer
                 ||effect instanceof Levitate||effect instanceof MassInvuln||effect instanceof Alarm&&!positive
@@ -370,12 +376,22 @@ public class CursedWand {
         if(Actor.findChar(bolt.collisionPos)!=victim)
             throw new IllegalStateException("Unsettled elemental curse aim");
         CursedEffect effect=randomValidEffect(null,owner,bolt,positive,owner.randomMode);
-        if(!supportedElementalWondrous(effect,positive))
+        if(!supportedElementalWondrous(effect,positive,bolt))
             throw new IllegalStateException("Unadapted elemental curse selection");
         if(effect instanceof Bubbles){
             // Original occupied-cell bubbles are cosmetic; null origin
             // has no wand proc and does not press an occupied cell.
             return true;
+        }else if(effect instanceof Explosion){
+            if(!new Bomb.ConjuredBomb().explodeForCoop(owner,bolt.collisionPos))
+                throw new IllegalStateException("Unsettled elemental curse explosion");
+        }else if(effect instanceof LightningBolt){
+            // The native null-origin call has no Wand proc. The existing
+            // authority implementation preserves the two neighborhoods,
+            // positive recharge, original ally exclusion and damage tags.
+            ((LightningBolt)effect).cooperativeEffect(null,owner,bolt,positive);
+        }else if(effect instanceof SummonSheep){
+            new FlockTrap().set(bolt.collisionPos).activate();
         }else if(effect instanceof SpawnRegrowth){
             GameScene.add(Regrowth.seedFromCast(victim.pos,30,owner));
         }else if(effect instanceof RandomGas){

@@ -12,6 +12,69 @@ public final class CoopNativeClient implements AutoCloseable {
     private long sentSequence=-1;
     private boolean welcome,resyncPending,closed;
     private JsonValue latest;
+    /** A bounded, immutable receipt for the latest locally submitted action.
+     * Queue acknowledgements, snapshots and other actors are not commits. */
+    public static final class OwnActionReceipt {
+        public final String stream;
+        public final long epoch,generation,revision,sequence;
+        public final int actorId;
+        public final CoopActorInputs.Kind kind;
+        public final float nextTime;
+        private OwnActionReceipt(JsonValue frame,long sequence,CoopActorInputs.Kind kind,JsonValue actor){
+            stream=frame.getString("stream");epoch=frame.getLong("inputEpoch");generation=frame.getLong("floorGeneration");
+            revision=frame.getLong("revision");this.sequence=sequence;actorId=actor.getInt("id");this.kind=kind;
+            nextTime=actor.getFloat("nextTime");
+        }
+        private boolean sameContext(JsonValue frame,int id){
+            return actorId==id&&stream.equals(frame.getString("stream"))
+                    &&epoch==frame.getLong("inputEpoch")&&generation==frame.getLong("floorGeneration");
+        }
+    }
+    // At most one local request and its final commit. No growing event history.
+    private OwnActionReceipt awaitingOwnAction,ownActionReceipt;
+    public OwnActionReceipt ownActionReceipt(){return ready()?ownActionReceipt:null;}
+    private void clearOwnAction(){awaitingOwnAction=ownActionReceipt=null;}
+    private JsonValue ownHero(JsonValue frame){
+        JsonValue own=null;
+        for(JsonValue row:frame.get("entities")){
+            JsonValue who=row.get("slot"),id=row.get("id"),clock=row.get("nextTime");
+            if(who==null||!who.isLong()||who.asLong()!=slot)continue;
+            if(own!=null||id==null||!id.isLong()||id.asLong()<=0||id.asLong()>Integer.MAX_VALUE
+                    ||clock==null||!clock.isNumber()||!Float.isFinite(clock.asFloat()))return null;
+            own=row;
+        }
+        if(own!=null)for(JsonValue row:frame.get("entities")){
+            JsonValue id=row.get("id");
+            if(row!=own&&id!=null&&id.isLong()&&id.asLong()==own.getInt("id"))return null;
+        }
+        return own;
+    }
+    /** Called only for frames already admitted by receiver validation and the
+     * stream/revision continuity checks below. Never mutate accepted frames. */
+    private void observeOwnAction(JsonValue frame,boolean full){
+        if(awaitingOwnAction==null&&ownActionReceipt==null)return;
+        JsonValue own=ownHero(frame);
+        if(own==null||frame.getBoolean("paused")||frame.getBoolean("spectator")
+                ||awaitingOwnAction!=null&&!awaitingOwnAction.sameContext(frame,own.getInt("id"))
+                ||ownActionReceipt!=null&&!ownActionReceipt.sameContext(frame,own.getInt("id"))){
+            clearOwnAction();return;
+        }
+        OwnActionReceipt submitted=awaitingOwnAction;
+        if(full||submitted==null||frame.getLong("revision")<=submitted.revision
+                ||frame.getLong("lastSequence")!=submitted.sequence)return;
+        JsonValue e=frame.get("event"),type=e.get("type"),kind=e.get("kind"),actor=e.get("actorId"),sequence=e.get("inputSequence");
+        if(type==null||!type.isString()||actor==null||!actor.isLong()||actor.asLong()!=submitted.actorId
+                ||sequence==null||!sequence.isLong()||sequence.asLong()!=submitted.sequence)return;
+        if("REJECTED_BOUNDARY".equals(type.asString())){clearOwnAction();return;}
+        if(!"HERO".equals(type.asString())||kind==null||!kind.isString()||!submitted.kind.name().equals(kind.asString()))return;
+        ownActionReceipt=new OwnActionReceipt(frame,submitted.sequence,submitted.kind,own);
+        awaitingOwnAction=null;
+    }
+    private void rejectOwnAction(JsonValue packet){
+        JsonValue seq=packet.get("sequence");
+        if(seq!=null&&seq.isLong()&&((awaitingOwnAction!=null&&seq.asLong()==awaitingOwnAction.sequence)
+                ||(ownActionReceipt!=null&&seq.asLong()==ownActionReceipt.sequence)))clearOwnAction();
+    }
     public CoopNativeClient(String host,int port,String pin,int slot,String token){
         if(slot<0||slot>1||token==null||!token.matches("[0-9a-f]{64}"))throw new IllegalArgumentException("Invalid room credential");
         this.slot=slot;
@@ -35,11 +98,15 @@ public final class CoopNativeClient implements AutoCloseable {
                 "kind",kind.name(),"cell",cell,"quantity",quantity));
         if(!wire.send(request))return -1;
         sentSequence=next;
+        clearOwnAction();
+        JsonValue actor=ownHero(latest);
+        if(actor!=null)awaitingOwnAction=new OwnActionReceipt(latest,next,kind,actor);
         return next;
     }
     public boolean requestResync(){
         if(closed||!welcome||resyncPending)return false;
         resyncPending=wire.send("{\"type\":\"resync\"}");
+        clearOwnAction();
         return resyncPending;
     }
     /** Returns accepted packets, including acks and status. Discards duplicate
@@ -50,7 +117,7 @@ public final class CoopNativeClient implements AutoCloseable {
             try{
                 JsonValue p=reader.parse(raw);
                 String type=p.getString("type","");
-                if("transport_error".equals(type)){closed=true;return p;}
+                if("transport_error".equals(type)){closed=true;clearOwnAction();return p;}
                 if("welcome".equals(type)){
                     if(welcome||p.getInt("protocol")!=CoopNativeProtocol.VERSION||p.getInt("slot")!=slot)throw new IllegalStateException("Bad welcome");
                     welcome=true;return p;
@@ -74,12 +141,17 @@ public final class CoopNativeClient implements AutoCloseable {
                             }
                         }
                     }else if(!full){requestResync();continue;}
+                    observeOwnAction(p,full);
                     latest=p;
                     sentSequence=Math.max(sentSequence,p.getLong("lastSequence"));
                     if(full)resyncPending=false;
                     return p;
                 }
-                if("input_ack".equals(type)||"action_rejected".equals(type)||"status".equals(type))return p;
+                if("input_ack".equals(type)||"action_rejected".equals(type)||"status".equals(type)){
+                    JsonValue queued=p.get("queued");
+                    if("action_rejected".equals(type)||"input_ack".equals(type)&&queued!=null&&queued.isBoolean()&&!queued.asBoolean())rejectOwnAction(p);
+                    return p;
+                }
                 throw new IllegalStateException("Unknown packet");
             }catch(RuntimeException e){
                 close();return CoopNativeProtocol.object("type","transport_error","code","BAD_NATIVE_FRAME");
@@ -985,5 +1057,5 @@ public final class CoopNativeClient implements AutoCloseable {
             }
         }
     }
-    @Override public void close(){closed=true;wire.close();}
+    @Override public void close(){closed=true;clearOwnAction();wire.close();}
 }

@@ -55,8 +55,8 @@ COMBINED_NATIVE_TASKS = (
     "runCoopAnkhSmoke", "runCoopTowerConstructionSmoke", "runCoopObscuraRevivalSmoke",
     "runCoopMagicFeatherSmoke", "runCoopTattekiEnchantSmoke", "runCoopConnectionCodeSmoke",
     "runCoopElementalFatalSmoke", "runCoopShadowCloneBurstCurseSmoke", "runCoopOrdinaryTowerMigrationSmoke",
-    "runCoopLostPackSmoke", "runCoopKeptItemsSmoke", "runCoopUnblessedSmoke", "runCoopUnblessedCustodySmoke", "runCoopUnblessedArenaSmoke", "runCoopLostPackCliGateSmoke", "runCoopUnblessedPrisonSmoke", "runCoopUnblessedCavesSmoke", "runCoopUnblessedCitySmoke",
-    "runCoopElementalLootSmoke", "runCoopElementalWitnessSmoke", "runCoopElementalExplosiveSmoke", "runCoopElementalDisplacementSmoke", "runCoopElementalSweepingSmoke", "runCoopElementalElasticSmoke", "runCoopElementalPressureSmoke", "runCoopElementalUnstablePoolSmoke", "runCoopElementalWondrousAreaSmoke", "runCoopElementalWondrousPoolAuditSmoke", "runCoopTowerSpecialSmoke", "runCoopChaosTowerLifecycleSmoke", "runCoopTowerPotionCustodySmoke", "runCoopTowerFuryBurnFreezeSmoke", "runCoopTowerFuryPuritySmoke", "runCoopTowerFuryGasSmoke",
+    "runCoopLostPackSmoke", "runCoopKeptItemsSmoke", "runCoopUnblessedSmoke", "runCoopUnblessedCustodySmoke", "runCoopUnblessedArenaSmoke", "runCoopLostPackCliGateSmoke", "runCoopUnblessedPrisonSmoke", "runCoopUnblessedCavesSmoke", "runCoopUnblessedCitySmoke", "runCoopUnblessedLandingSmoke", "runCoopUnblessedHallsSmoke",
+    "runCoopElementalLootSmoke", "runCoopElementalWitnessSmoke", "runCoopElementalExplosiveSmoke", "runCoopElementalDisplacementSmoke", "runCoopElementalSweepingSmoke", "runCoopElementalElasticSmoke", "runCoopElementalPressureSmoke", "runCoopElementalUnstablePoolSmoke", "runCoopElementalWondrousAreaSmoke", "runCoopElementalWondrousPoolAuditSmoke", "runCoopElementalWondrousImpactSmoke", "runCoopTowerSpecialSmoke", "runCoopChaosTowerLifecycleSmoke", "runCoopTowerPotionCustodySmoke", "runCoopTowerFuryBurnFreezeSmoke", "runCoopTowerFuryPuritySmoke", "runCoopTowerFuryGasSmoke",
 )
 SPECIAL_GRAPHICAL_FIXTURES = (
     ("war-command", ("--war-fixture",)),

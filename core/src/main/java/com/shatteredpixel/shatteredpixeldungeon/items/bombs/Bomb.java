@@ -460,6 +460,10 @@ public class Bomb extends Item {
      * native bomb hazards. Neither identity nor fogged cells are published. */
     public static int[] coopWarningCells(Level level){
         java.util.BitSet warning=new java.util.BitSet(level.length());
+        // This query also runs during native defeat/Ankh eligibility. A
+        // caller's active blast or path search may be using the global
+        // PathFinder.distance; use identical geometry with private scratch.
+        int[] distance=new int[level.length()],queue=new int[level.length()];
         for(Actor a:Actor.all())if(a instanceof CoopFuse){
             Heap heap=coopHeap((CoopFuse)a,level);
             if(heap==null)continue;
@@ -467,8 +471,8 @@ public class Bomb extends Item {
             BArray.or(level.flamable,explodable,explodable);
             Actor origin=Actor.findById(((CoopFuse)a).ownerId);
             int range=origin instanceof Hero?((CoopFuse)a).bomb.coopRange((Hero)origin):1;
-            PathFinder.buildDistanceMap(heap.pos,explodable,range);
-            for(int c=0;c<level.length();c++)if(level.insideMap(c)&&PathFinder.distance[c]!=Integer.MAX_VALUE)warning.set(c);
+            PathFinder.buildDistanceMap(heap.pos,explodable,level.width(),distance,queue,range);
+            for(int c=0;c<level.length();c++)if(level.insideMap(c)&&distance[c]!=Integer.MAX_VALUE)warning.set(c);
         }
         return warning.stream().toArray();
     }

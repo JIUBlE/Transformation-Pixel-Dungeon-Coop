@@ -325,6 +325,18 @@ public class Eye extends Mob implements MagicalRangedAttack {
 		return beam.subPath(1, beam.dist);
 	}
 
+	/** Existing committed native gaze, recomputed against current terrain as
+	 * doAttack does. No AI advance, cached beam mutation, time or RNG. */
+	public int[] coopWarningCells() {
+		if (!isAlive() || !beamCharged || beamTarget < 0
+				|| beamTarget >= Dungeon.level.length()) return new int[0];
+		Ballistica warning = new Ballistica(pos, beamTarget, Ballistica.STOP_SOLID);
+		java.util.List<Integer> cells = warning.subPath(1, warning.dist);
+		int[] mapped = new int[cells.size()];
+		for (int i = 0; i < mapped.length; i++) mapped[i] = cells.get(i);
+		return mapped;
+	}
+
 	//generates an average of 1 dew, 0.25 seeds, and 0.25 stones
 	@Override
 	public Item createLoot() {

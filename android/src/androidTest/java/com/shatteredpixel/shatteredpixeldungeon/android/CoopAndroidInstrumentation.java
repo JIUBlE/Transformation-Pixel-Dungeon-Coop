@@ -135,18 +135,28 @@ public final class CoopAndroidInstrumentation extends Instrumentation {
             Frame after=awaitValue(() -> gl(() -> {
                 Frame f=readFrame(false);
                 if(f==null)return null;
-                require(f.stream.equals(before.stream)&&f.generation==before.generation&&f.actor==before.actor,"same-world");
-                // Fail closed if the exact authoritative HERO/WAIT event
-                // was not visible: a receipt cannot be merely queue admission.
+                require(f.stream.equals(before.stream)&&f.generation==before.generation&&f.epoch==before.epoch&&f.actor==before.actor,"same-world");
+                // The client retains one exact validated own HERO commit even
+                // when several accepted actor events are rendered in one update.
+                // Still require the current scene's settled actor clock/sequence.
                 if(f.sequence==before.sequence+1&&f.revision>before.revision&&f.nextTime>before.nextTime+0.0001f
-                        &&f.pending<0&&f.waitEvent)return f;
+                        &&f.pending<0&&f.exactWaitReceipt(before))return f;
                 return null;
             }),UI_TIMEOUT_MS);
             JSONObject done=after.toJson("wait-committed");
             done.put("beforeSequence",before.sequence);
             done.put("beforeRevision",before.revision);
             done.put("beforeNextTime",before.nextTime);
-            done.put("waitEventVisible",after.waitEvent);
+            CoopNativeClient.OwnActionReceipt commit=after.receipt;
+            done.put("commitStream",commit.stream);
+            done.put("commitGeneration",commit.generation);
+            done.put("commitEpoch",commit.epoch);
+            done.put("commitRevision",commit.revision);
+            done.put("commitSequence",commit.sequence);
+            done.put("commitActor",commit.actorId);
+            done.put("commitKind",commit.kind.name());
+            done.put("commitNextTime",commit.nextTime);
+            done.put("exactAuthorityWaitReceipt",true);
             writeReceipt("committed",done);
             phase="peer-stays-connected";
             // Stay active while the host checks both receipts. Do not fail if
@@ -155,7 +165,8 @@ public final class CoopAndroidInstrumentation extends Instrumentation {
                 if(probeFile("release").isFile())return true;
                 require(gl(() -> {
                     Frame f=readFrame(false);
-                    return f!=null&&f.stream.equals(after.stream)&&f.sequence==after.sequence;
+                    return f!=null&&f.stream.equals(after.stream)&&f.generation==after.generation&&f.epoch==after.epoch
+                            &&f.actor==after.actor&&f.peer==after.peer&&f.sequence==after.sequence&&f.receipt==after.receipt;
                 }),"pair-remained-connected");
                 return false;
             },150000);
@@ -271,8 +282,7 @@ public final class CoopAndroidInstrumentation extends Instrumentation {
         if(joinedScene!=null)require(scene==joinedScene&&client==joinedClient
                 &&!field("disconnected").getBoolean(scene),"joined-connection-replaced");
         JsonValue shown=scene.frame();
-        if(client==null||shown==null||!client.ready()||client.latest()==null
-                ||shown.getLong("revision")!=client.latest().getLong("revision")
+        if(client==null||shown==null||!client.ready()||client.latest()!=shown
                 ||shown.getBoolean("paused")||shown.getBoolean("spectator"))return null;
         require(client.slot()==slot&&shown.getInt("slot")==slot&&shown.getInt("protocol")==CoopNativeProtocol.VERSION
                 &&shown.getInt("depth")==1&&!shown.getBoolean("partyFailed")&&!shown.getBoolean("partyWon"),"active-correct-seat");
@@ -286,7 +296,7 @@ public final class CoopAndroidInstrumentation extends Instrumentation {
         long pending=field("pending").getLong(scene);
         if(actionable&&(pending>=0||shown.getInt("dueSlot")<0))return null;
         if(joinedScene==null){joinedScene=scene;joinedClient=client;}
-        return new Frame(shown,own,peer,pending);
+        return new Frame(shown,own,peer,pending,client.ownActionReceipt());
     }
     private void writeReceipt(String name,JSONObject object) throws Exception {
         File file=probeFile(name), temp=probeFile(name+".tmp");
@@ -298,21 +308,26 @@ public final class CoopAndroidInstrumentation extends Instrumentation {
         require(temp.renameTo(file),"receipt-atomic");
     }
     private final class Frame {
-        final String stream;final long revision,generation,sequence,pending;
-        final int dueSlot,actor,peer,depth,branch;final float nextTime;final boolean waitEvent;
-        Frame(JsonValue f,JsonValue own,JsonValue other,long pending) {
-            stream=f.getString("stream");revision=f.getLong("revision");generation=f.getLong("floorGeneration");
+        final String stream;final long revision,generation,epoch,sequence,pending;
+        final int dueSlot,actor,peer,depth,branch;final float nextTime;
+        final CoopNativeClient.OwnActionReceipt receipt;
+        Frame(JsonValue f,JsonValue own,JsonValue other,long pending,CoopNativeClient.OwnActionReceipt receipt) {
+            stream=f.getString("stream");revision=f.getLong("revision");generation=f.getLong("floorGeneration");epoch=f.getLong("inputEpoch");
             sequence=f.getLong("lastSequence");this.pending=pending;dueSlot=f.getInt("dueSlot");
             depth=f.getInt("depth");branch=f.getInt("branch");actor=own.getInt("id");peer=other.getInt("id");
             nextTime=own.getFloat("nextTime");
-            JsonValue event=f.get("event");
-            waitEvent=event!=null&&"frame".equals(f.getString("type"))&&"HERO".equals(event.getString("type",""))
-                    &&"WAIT".equals(event.getString("kind",""))&&event.getInt("actorId",-1)==actor
-                    &&event.getLong("inputSequence",-2)==sequence;
+            this.receipt=receipt;
+        }
+        boolean exactWaitReceipt(Frame before){
+            return receipt!=null&&receipt.kind==com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopActorInputs.Kind.WAIT
+                    &&receipt.stream.equals(stream)&&receipt.generation==generation&&receipt.epoch==epoch
+                    &&receipt.actorId==actor&&receipt.sequence==sequence&&receipt.sequence==before.sequence+1
+                    &&receipt.revision>before.revision&&receipt.revision<=revision
+                    &&receipt.nextTime>before.nextTime+0.0001f&&nextTime>=receipt.nextTime;
         }
         JSONObject toJson(String state) throws Exception {
             return new JSONObject().put("state",state).put("slot",slot).put("protocol",CoopNativeProtocol.VERSION)
-                    .put("stream",stream).put("revision",revision).put("generation",generation)
+                    .put("stream",stream).put("revision",revision).put("generation",generation).put("epoch",epoch)
                     .put("sequence",sequence).put("pending",pending).put("depth",depth).put("branch",branch)
                     .put("dueSlot",dueSlot).put("actor",actor).put("peer",peer).put("nextTime",nextTime);
         }

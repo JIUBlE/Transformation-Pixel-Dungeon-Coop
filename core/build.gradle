@@ -4435,7 +4435,8 @@ tasks.register('runCoopConnectionCodeSmoke', JavaExec) {
     'Elastic':['Elastic','ElasticDoor','ElasticPrimary','ElasticPeer','ElasticPrimaryPeer','ElasticUnsafe'],
     'Pressure':['Pressurized','PressurizedWaterMiss','PressurizedPrimary','PressurizedPeer','PressurizedPrimaryPeer','PressurizedUnsafe','PressurizedUnsafePrimary','PressurizedFieryPrimary'],
     'UnstablePool':['Blazing','Blocking','Blooming','Chilling','Kinetic','Corrupting','Elastic','Grim','Lucky','Shocking','Vampiric','Sweeping','Venomous','Vorpal','Eldritch','Crystal','Primary','PeerCrystal'],
-    'WondrousArea':['Miss','Bubbles','SpawnRegrowth','GasConfusion','GasToxic','GasParalytic','TeleportTarget','TeleportOwner','SelfOoze','PositiveSelfOoze','HealthTarget','HealthOwner','Levitate','PositiveLevitate','MassInvuln','Alarm','PositiveHex','PositivePeerHex','Unsupported','PositiveUnsupported']
+    'WondrousArea':['Miss','Bubbles','SpawnRegrowth','GasConfusion','GasToxic','GasParalytic','TeleportTarget','TeleportOwner','SelfOoze','PositiveSelfOoze','HealthTarget','HealthOwner','Levitate','PositiveLevitate','MassInvuln','Alarm','PositiveHex','PositivePeerHex','Unsupported','PositiveUnsupported'],
+    'WondrousImpact':['Explosion','PositiveExplosion','ExplosionPeer','ExplosionUnsafe','LightningBolt','PositiveLightningBolt','LightningPeer','SummonSheep','PositiveSummonSheep','SummonSheepUnsafe']
 ].each { family, kinds ->
     tasks.register("runCoopElemental${family}Smoke") {
         group = 'verification'
@@ -4871,7 +4872,7 @@ tasks.register('runCoopLostPackCliGateSmoke') {
     group = 'verification'
     dependsOn testClasses, configurations.testRuntimeClasspath
     doLast {
-        ['diagnostic','legacy'].each { mode ->
+        ['diagnostic','stripped','stray-token','stray-offer','legacy'].each { mode ->
             javaexec {
                 classpath = sourceSets.test.runtimeClasspath
                 mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopLostPackCliGateSmoke'
@@ -5001,5 +5002,75 @@ tasks.register('runCoopElementalWondrousPoolAuditSmoke') {
                 }
             }
         }
+    }
+}
+
+// Actual native committed hazards on ordinary generated D1, D7, and D24;
+// both seats' private resurrection must avoid the old unsafe landing.
+tasks.register('runCoopUnblessedLandingSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        def room = java.nio.file.Files.createTempDirectory('tpd-ankh-landing-d24-').toFile()
+        def run = { String main, List argv ->
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = main
+                workingDir = rootProject.projectDir
+                args argv
+                systemProperty 'file.encoding','UTF-8'
+            }
+        }
+        try {
+            run('com.shatteredpixel.shatteredpixeldungeon.actors.CoopDwarfKingRecoverySmoke',['write-d24',room.absolutePath])
+            ['0','1'].each { seat ->
+                ['bomb','pit','necro','eye','ripper'].each { mode ->
+                    run('com.shatteredpixel.shatteredpixeldungeon.actors.CoopUnblessedLandingSmoke',
+                        [seat,mode]+(['eye','ripper'].contains(mode)?[room.absolutePath]:[]))
+                }
+            }
+        } finally { delete room }
+    }
+}
+
+
+// Native original D25 Yog and the exact pre-Amulet final floor; actual
+// warnings, all fist phases, owner packs, terminal consent and persistent
+// native spectator/active recovery boundaries.
+tasks.register('runCoopUnblessedHallsSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        def actor = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopHuntressSmoke$UnblessedHallsSmoke'
+        def run = { String main, List argv ->
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = main
+                workingDir = rootProject.projectDir
+                args argv
+                systemProperty 'file.encoding','UTF-8'
+            }
+        }
+        def root = java.nio.file.Files.createTempDirectory('tpd-ankh-halls-').toFile()
+        try {
+            def d24=new File(root,'actual-d24')
+            d24.mkdirs()
+            run('com.shatteredpixel.shatteredpixeldungeon.actors.CoopDwarfKingRecoverySmoke',['write-d24',d24.absolutePath])
+            ['0','1'].each { seat ->
+                ['direct0','direct1','direct2','direct3','direct4','direct5','strong2','strong3','strong4',
+                 'eye-warning','ripper-warning','victory','pending','two-markers',
+                 'recover-finish','lost-finish','lost-ascent','final-active','final-lost'].each { mode ->
+                    run(actor,[seat,mode,d24.absolutePath])
+                }
+                [['write2','read2'],['write-pack','read-pack'],['write-pending','read-pending'],
+                 ['write-terminal','read-terminal'],['write-final','read-final']].each { pair ->
+                    def room=new File(root,seat+'-'+pair[0])
+                    room.mkdirs()
+                    run(actor,[seat,pair[0],d24.absolutePath,room.absolutePath])
+                    run(actor,[seat,pair[1],room.absolutePath])
+                }
+                run('com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke$UnblessedNetworkSmoke',[seat,'halls',d24.absolutePath])
+            }
+        } finally { delete root }
     }
 }

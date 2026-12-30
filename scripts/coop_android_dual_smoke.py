@@ -27,18 +27,66 @@ RUNNER = "com.shatteredpixel.shatteredpixeldungeon.android.CoopAndroidInstrument
 ENTRY = "com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeServer"
 PREFIX = "tpd-android-probe-"
 DEVICE_PORT = 27182
+PROBE_PHASE = "argument-parse"
+# Fixed categories only; no raw command arguments, outputs, paths or secrets.
+COMMAND_ERRORS = (
+    (b"INSTALL_FAILED_INSUFFICIENT_STORAGE", "install-storage"),
+    (b"INSTALL_FAILED_UPDATE_INCOMPATIBLE", "install-signature-conflict"),
+    (b"INSTALL_FAILED_VERSION_DOWNGRADE", "install-version"),
+    (b"INSTALL_FAILED_NO_MATCHING_ABIS", "install-abi"),
+    (b"INSTALL_FAILED_TEST_ONLY", "install-test-only"),
+    (b"INSTALL_FAILED_INVALID_APK", "install-invalid-apk"),
+    (b"INSTALL_FAILED_MISSING_SHARED_LIBRARY", "install-missing-library"),
+    (b"INSTALL_FAILED_USER_RESTRICTED", "install-restricted"),
+    (b"INSTALL_PARSE_FAILED_NO_CERTIFICATES", "install-certificates"),
+    (b"INSTALL_PARSE_FAILED_MANIFEST_MALFORMED", "install-manifest"),
+    (b"device offline", "adb-offline"),
+    (b"device not found", "adb-device-missing"),
+    (b"package not debuggable", "run-as-not-debuggable"),
+    (b"unknown package", "package-missing"),
+    (b"no devices/emulators found", "adb-no-devices"),
+    (b"SecurityException", "android-security-rejection"),
+)
+
+
+def phase(name):
+    global PROBE_PHASE
+    if not re.fullmatch(r"[a-z0-9-]{1,64}",name):
+        raise ValueError("Unsafe phase identifier")
+    PROBE_PHASE=name
+    print("Android probe phase:",name,flush=True)
+
+
+def command_error(stdout,stderr):
+    for marker,code in COMMAND_ERRORS:
+        if marker in stdout or marker in stderr:return code
+    return "command-failed"
 
 
 def checked(cmd, *, env=None, input=None, cwd=None, timeout=60, allow_failure=False):
     p = subprocess.run([str(x) for x in cmd], input=input, stdout=subprocess.PIPE,
                        stderr=subprocess.PIPE, env=env, cwd=cwd, timeout=timeout)
     if not allow_failure and p.returncode:
+        print("Android probe command failure:",command_error(p.stdout,p.stderr),flush=True)
         raise RuntimeError("A required Android/native probe command failed")
     return p
 
 
 def adb(serial, *args, **kwargs):
     return checked(["adb", "-s", serial, *args], **kwargs)
+
+
+def verify_emulator_identity(serial):
+    # Require the real host emulator console's exact disposable AVD identity.
+    expected="tpd-pair-"+serial.removeprefix("emulator-")
+    names=adb(serial,"emu","avd","name").stdout.decode("ascii").strip().splitlines()
+    if [n.strip() for n in names] not in ([expected],[expected,"OK"]):
+        raise RuntimeError("Wrong disposable AVD console identity")
+    # Some emulator images moved the legacy property to the boot namespace.
+    legacy=adb(serial,"shell","getprop","ro.kernel.qemu").stdout.strip()
+    boot=adb(serial,"shell","getprop","ro.boot.qemu").stdout.strip()
+    if b"1" not in (legacy,boot):
+        raise RuntimeError("Physical device or missing emulator system property")
 
 
 def cleanup_adb(serial, *args, timeout=10):
@@ -76,14 +124,16 @@ def read_receipt(serial, name):
 
 def validate(data, slot, protocol, state):
     exact = {"state", "slot", "protocol", "stream", "revision", "generation", "sequence", "pending",
-             "depth", "branch", "dueSlot", "actor", "peer", "nextTime"}
+             "depth", "branch", "dueSlot", "actor", "peer", "nextTime", "epoch"}
     if state == "wait-committed":
-        exact |= {"beforeSequence", "beforeRevision", "beforeNextTime", "waitEventVisible"}
+        exact |= {"beforeSequence", "beforeRevision", "beforeNextTime", "commitStream", "commitGeneration",
+                  "commitEpoch", "commitRevision", "commitSequence", "commitActor", "commitKind", "commitNextTime",
+                  "exactAuthorityWaitReceipt"}
     if (set(data) != exact or data["slot"] != slot or data["protocol"] != protocol or data["state"] != state
             or data["depth"] != 1 or data["branch"] != 0 or not isinstance(data["stream"], str)
             or not re.fullmatch(r"[A-Za-z0-9_.:-]{1,64}", data["stream"])
-            or any(type(data[k]) is not int for k in ("revision", "generation", "sequence", "pending", "dueSlot", "actor", "peer"))
-            or data["revision"] < 0 or data["generation"] < 0 or data["sequence"] < -1
+            or any(type(data[k]) is not int for k in ("slot", "protocol", "depth", "branch", "revision", "generation", "epoch", "sequence", "pending", "dueSlot", "actor", "peer"))
+            or data["revision"] < 0 or data["generation"] < 0 or data["epoch"] < 0 or data["sequence"] < -1
             or data["pending"] != -1 or data["dueSlot"] not in (-1, 0, 1)
             or data["actor"] <= 0 or data["peer"] <= 0 or data["actor"] == data["peer"]):
         raise RuntimeError("Invalid native Android frame receipt")
@@ -92,16 +142,22 @@ def validate(data, slot, protocol, state):
     if state == "wait-committed":
         if (type(data["beforeNextTime"]) not in (int,float) or not math.isfinite(data["beforeNextTime"])
                 or type(data["beforeSequence"]) is not int or type(data["beforeRevision"]) is not int
-                or data["waitEventVisible"] is not True or data["sequence"] != data["beforeSequence"] + 1
-                or data["revision"] <= data["beforeRevision"]
-                or not data["nextTime"] > data["beforeNextTime"] + .0001):
+                or data["beforeSequence"] < -1 or data["beforeRevision"] < 0
+                or data["exactAuthorityWaitReceipt"] is not True or data["sequence"] != data["beforeSequence"] + 1
+                or any(type(data[k]) is not int for k in ("commitGeneration", "commitEpoch", "commitSequence", "commitRevision", "commitActor"))
+                or data["commitKind"] != "WAIT" or data["commitStream"] != data["stream"]
+                or data["commitGeneration"] != data["generation"] or data["commitEpoch"] != data["epoch"]
+                or data["commitSequence"] != data["sequence"] or data["commitActor"] != data["actor"]
+                or not data["beforeRevision"] < data["commitRevision"] <= data["revision"]
+                or type(data["commitNextTime"]) not in (int,float) or not math.isfinite(data["commitNextTime"])
+                or not data["beforeNextTime"] + .0001 < data["commitNextTime"] <= data["nextTime"]):
             raise RuntimeError("Wait was not committed by the authority")
     return data
 
 
 def paired(a, b):
     if not (a["stream"] == b["stream"] and a["depth"] == b["depth"] and a["branch"] == b["branch"]
-            and a["generation"] == b["generation"] and a["actor"] == b["peer"] and b["actor"] == a["peer"]):
+            and a["generation"] == b["generation"] and a["epoch"] == b["epoch"] and a["actor"] == b["peer"] and b["actor"] == a["peer"]):
         raise RuntimeError("Android clients did not observe the same actual room and both actors")
 
 
@@ -126,37 +182,51 @@ def main():
     args.add_argument("--devices", nargs=2, required=True)
     args.add_argument("--receipt", type=Path, required=True)
     a = args.parse_args()
+    phase("fixed-source-identity")
     if not re.fullmatch(r"[0-9a-f]{40}",a.commit) or checked(["git","rev-parse","HEAD"],cwd=ROOT).stdout.decode().strip()!=a.commit:
         raise ValueError("Probe source is not the exact requested commit")
     if a.receipt.exists() or len(set(a.devices))!=2 or any(not re.fullmatch(r"emulator-\d+", s) for s in a.devices):
         raise ValueError("Use two distinct disposable Android emulators and a new receipt")
+    phase("resolve-exact-build")
     apk, test, server=(p.resolve(strict=True) for p in (a.apk,a.test_apk,a.server))
+    phase("verify-app-apk")
     verify_archive(apk, False)
+    phase("verify-test-apk")
     with zipfile.ZipFile(test) as z:
         if not {"AndroidManifest.xml","classes.dex"}.issubset(z.namelist()):
             raise RuntimeError("Instrumentation APK missing")
+    phase("verify-server-zip")
     verify_archive(server,True)
     aapt=a.sdk/"build-tools"/"33.0.1"/"aapt"
+    phase("aapt-app-badging")
     app_badge=checked([aapt,"dump","badging",apk]).stdout.decode()
+    phase("aapt-test-badging")
     test_badge=checked([aapt,"dump","badging",test]).stdout.decode()
-    if (f"package: name='{PACKAGE}'" not in app_badge or "application-debuggable" not in app_badge
-            or f"package: name='{TEST_PACKAGE}'" not in test_badge
-            or f"instrumentation: name='{RUNNER}'" not in test_badge
-            or f"targetPackage='{PACKAGE}'" not in test_badge):
-        raise RuntimeError("Wrong build variant or instrumentation target")
+    for label,valid in (
+            ("aapt-main-package",f"package: name='{PACKAGE}'" in app_badge),
+            ("aapt-main-debuggable","application-debuggable" in app_badge),
+            ("aapt-test-package",f"package: name='{TEST_PACKAGE}'" in test_badge),
+            ("aapt-test-runner",f"instrumentation: name='{RUNNER}'" in test_badge),
+            ("aapt-test-target",f"targetPackage='{PACKAGE}'" in test_badge)):
+        phase(label)
+        if not valid:raise RuntimeError("Wrong build variant or instrumentation target")
+    phase("native-protocol-source")
     protocol=native_protocol_version()
     processes=[]; authority=None; serials=list(a.devices); installed=[]
     with tempfile.TemporaryDirectory(prefix="tpd-dual-android-private-") as directory:
         root=Path(directory)
         runtime=root/"runtime";runtime.mkdir()
+        phase("extract-private-runtime")
         extract_runtime(server,runtime)
         password=secrets.token_urlsafe(48)
         tokens=[secrets.token_hex(32),secrets.token_hex(32)]
         key=root/"probe.p12"
         keyenv=dict(os.environ,TPD_ANDROID_PROBE_KEY_PASS=password)
+        phase("create-disposable-tls-key")
         checked(["keytool","-genkeypair","-alias","probe","-keyalg","RSA","-keysize","2048","-validity","2",
                  "-dname","CN=TPD Android Local Probe","-storetype","PKCS12","-keystore",key,
                  "-storepass:env","TPD_ANDROID_PROBE_KEY_PASS","-keypass:env","TPD_ANDROID_PROBE_KEY_PASS"],env=keyenv)
+        phase("derive-disposable-cert-pin")
         cert=checked(["keytool","-exportcert","-alias","probe","-keystore",key,"-storetype","PKCS12",
                       "-storepass:env","TPD_ANDROID_PROBE_KEY_PASS"],env=keyenv).stdout
         pin=hashlib.sha256(cert).hexdigest()
@@ -165,6 +235,7 @@ def main():
                    TPD_NATIVE_SLOT0_TOKEN=tokens[0],TPD_NATIVE_SLOT1_TOKEN=tokens[1])
         log=root/"server.log"
         try:
+            phase("start-loopback-tls-authority")
             with log.open("wb") as f:
                 authority=subprocess.Popen(["java","-Dfile.encoding=UTF-8","-cp","lib/*",ENTRY,"assets",
                         str(root/"room"),"0","123456789","WARRIOR","MAGE"],cwd=runtime,env=env,stdout=f,stderr=subprocess.STDOUT)
@@ -178,26 +249,33 @@ def main():
                 time.sleep(.1)
             if port is None or not 1<=port<=65535:raise RuntimeError("TLS authority did not start")
             for slot,serial in enumerate(serials):
-                if adb(serial,"shell","getprop","ro.kernel.qemu").stdout.strip()!=b"1":
-                    raise RuntimeError("Physical devices are not this diagnostic's disposable target")
+                phase(f"seat{slot}-avd-console-and-props")
+                verify_emulator_identity(serial)
+                phase(f"seat{slot}-api33")
                 if adb(serial,"shell","getprop","ro.build.version.sdk").stdout.strip()!=b"33":
                     raise RuntimeError("Expected Android API 33 emulator")
+                phase(f"seat{slot}-app-install")
                 if b"Success" not in adb(serial,"install",apk,timeout=120).stdout:
                     raise RuntimeError("App APK did not install")
                 installed.append(serial)
                 # AGP androidTest APK is testOnly; install it only on these
                 # disposable emulator targets with adb's explicit test flag.
+                phase(f"seat{slot}-instrument-apk-install")
                 if b"Success" not in adb(serial,"install","-t",test,timeout=120).stdout:
                     raise RuntimeError("Instrumentation APK did not install")
                 # Clean only freshly installed disposable emulator app state.
+                phase(f"seat{slot}-fresh-app-state")
                 if b"Success" not in adb(serial,"shell","pm","clear",PACKAGE).stdout:
                     raise RuntimeError("Fresh app state could not be created")
+                phase(f"seat{slot}-adb-reverse")
                 adb(serial,"reverse","tcp:"+str(DEVICE_PORT),"tcp:"+str(port))
+                phase(f"seat{slot}-private-invite")
                 invite=f"TPD1|{protocol}|127.0.0.1|{DEVICE_PORT}|{slot}|{pin}|{tokens[slot]}\n".encode()
                 app_file(serial,"invite",invite)
                 print(f"Android emulator seat {slot+1}: actual app + test APK installed, TLS reverse configured",flush=True)
             for slot,serial in enumerate(serials):
                 # Output stays inside disposable tempfile, no invitation/token on argv.
+                phase(f"seat{slot}-instrument-start")
                 capture=(root/f"seat-{slot}.log").open("wb")
                 try:
                     p=subprocess.Popen(["adb","-s",serial,"shell","am","instrument","-w","-e","slot",str(slot),TEST_PACKAGE+"/"+RUNNER],
@@ -205,24 +283,36 @@ def main():
                     processes.append(p)
                 finally:capture.close()
             deadline=time.monotonic()+230
-            ready=[wait_receipt(s,i,protocol,"ready","ready",processes,authority,deadline) for i,s in enumerate(serials)]
+            ready=[]
+            for i,s in enumerate(serials):
+                phase(f"seat{i}-native-menu-tls-ready")
+                ready.append(wait_receipt(s,i,protocol,"ready","ready",processes,authority,deadline))
+            phase("paired-initial-turn")
             paired(ready[0],ready[1])
             first=ready[0]["dueSlot"]
             if first not in (0,1) or ready[1]["dueSlot"]!=first:
                 raise RuntimeError("Native initial turn boundary not agreed")
             committed=[None,None]
             for slot in (first,1-first):
+                phase(f"seat{slot}-real-wait-click")
                 app_file(serials[slot],"go",b"go\n")
                 c=wait_receipt(serials[slot],slot,protocol,"committed","wait-committed",processes,authority,time.monotonic()+100)
-                if c["beforeSequence"]!=ready[slot]["sequence"] or c["stream"]!=ready[slot]["stream"]:
+                if (c["beforeSequence"]!=ready[slot]["sequence"] or c["stream"]!=ready[slot]["stream"]
+                        or c["epoch"]!=ready[slot]["epoch"] or c["generation"]!=ready[slot]["generation"]
+                        or c["actor"]!=ready[slot]["actor"] or c["peer"]!=ready[slot]["peer"]
+                        or c["beforeRevision"]<ready[slot]["revision"] or c["beforeNextTime"]<ready[slot]["nextTime"]):
                     raise RuntimeError("Unexpected action before real Wait click")
                 committed[slot]=c
                 print(f"Android emulator seat {slot+1}: menu clipboard TLS join and native Wait committed",flush=True)
+            phase("paired-committed-authority-receipts")
             paired(committed[0],committed[1])
-            if committed[1-first]["revision"]<=committed[first]["revision"]:
+            if committed[1-first]["commitRevision"]<=committed[first]["commitRevision"]:
                 raise RuntimeError("Wait commits were not in authoritative order")
-            for s in serials:app_file(s,"release",b"release\n")
+            for i,s in enumerate(serials):
+                phase(f"seat{i}-release-barrier")
+                app_file(s,"release",b"release\n")
             for i,p in enumerate(processes):
+                phase(f"seat{i}-instrument-result")
                 p.wait(timeout=45)
                 report=(root/f"seat-{i}.log").read_bytes()
                 if p.returncode or b"INSTRUMENTATION_CODE: -1" not in report or f"TPD_ANDROID_COOP_PASS=seat-{i}".encode() not in report:
@@ -230,7 +320,8 @@ def main():
                     safe=re.search(rb"TPD_ANDROID_COOP_FAILURE=([A-Za-z0-9_:-]{1,96})",report)
                     if safe: print("Android seat failure stage:",safe[1].decode("ascii"),flush=True)
                     raise RuntimeError("Instrumentation did not finish successfully")
-            receipt={"schema":1,"commit":a.commit,"protocol":protocol,"apkSha256":digest(apk),
+            phase("write-two-seat-receipt")
+            receipt={"schema":2,"commit":a.commit,"protocol":protocol,"apkSha256":digest(apk),
                      "testApkSha256":digest(test),"serverSha256":digest(server),"androidApi":33,
                      "status":"passed-two-android-emulator-native-tls-wait","realAndroidEmulators":2,
                      "twoPhysicalAndroidDeviceAcceptance":False,"releaseReady":False,"deploymentAllowed":False,
@@ -265,5 +356,5 @@ if __name__=="__main__":
     except (OSError,ValueError,RuntimeError,subprocess.SubprocessError) as e:
         # The allowed exception classes may include command arguments. Give only
         # a generic type; no secrets, private server logs or clipboard contents.
-        print("Dual Android probe did not pass:",type(e).__name__)
+        print("Dual Android probe did not pass:",PROBE_PHASE,type(e).__name__,flush=True)
         raise SystemExit(1)

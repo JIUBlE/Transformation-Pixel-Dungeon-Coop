@@ -152,6 +152,12 @@ jobs:
             tasks: ":core:runCoopElementalUnstablePoolSmoke"
           - scope: elemental-wondrous-area
             tasks: ":core:runCoopElementalWondrousAreaSmoke :core:runCoopElementalWondrousPoolAuditSmoke"
+          - scope: wand-wondrous-impact
+            tasks: ":core:runCoopElementalWondrousImpactSmoke"
+          - scope: unblessed-landing
+            tasks: ":core:runCoopUnblessedLandingSmoke"
+          - scope: unblessed-halls
+            tasks: ":core:runCoopUnblessedHallsSmoke"
           - scope: invitation
             tasks: ":core:runCoopConnectionCodeSmoke"
     steps:
