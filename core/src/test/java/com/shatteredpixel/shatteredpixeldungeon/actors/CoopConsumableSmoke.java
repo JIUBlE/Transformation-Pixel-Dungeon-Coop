@@ -1638,7 +1638,7 @@ public final class CoopConsumableSmoke {
                 });
                 check(deferredPool(boss)-pool==nativeUntyped,
                         "contribution alone cannot amplify non-eligible native packet baseline="+nativeUntyped+" actual="+(deferredPool(boss)-pool));
-                for(ShieldBuff shield:owner.buffs(ShieldBuff.class))shield.detach();
+                for(ShieldBuff shield:owner.buffs(ShieldBuff.class))if(shield.shielding()>0)shield.absorbDamage(shield.shielding());
                 owner.HT=1000;owner.HP=1000;
                 owner.damage(20,boss,DamageTag.PHYSICAL,DamageTag.NO_ARMOR);
                 check(1000-owner.HP==(win?10:30),"real native damage received factor seat "+party.slotOf(owner)+" delta="+(1000-owner.HP));
