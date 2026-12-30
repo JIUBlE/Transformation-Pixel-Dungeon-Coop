@@ -300,7 +300,8 @@ public class ElementalStrike extends ArmorAbility {
                 ||ench.getClass()==Heavy.class||ench.getClass()==Wayward.class||ench.getClass()==Polarized.class
                 ||ench.getClass()==Grim.class||ench.getClass()==Sacrificial.class||ench.getClass()==Friendly.class
                 ||ench.getClass()==Lucky.class||ench.getClass()==Corrupting.class
-                ||ench.getClass()==Eldritch.class||ench.getClass()==Dazzling.class||ench.getClass()==Annoying.class;
+                ||ench.getClass()==Eldritch.class||ench.getClass()==Dazzling.class||ench.getClass()==Annoying.class
+                ||ench.getClass()==Elastic.class||ench.getClass()==Displacing.class;
     }
     private static boolean safeCoopVictim(Hero owner,Char ch){
         CoopParty party=CoopParty.active();
@@ -327,7 +328,33 @@ public class ElementalStrike extends ArmorAbility {
         if(weapon.enchantment instanceof Blooming&&!safeCoopBlooming(owner,dst,cone))return null;
         if((weapon.enchantment instanceof Lucky||weapon.enchantment instanceof Corrupting)&&!safeCoopLootEffects(owner,dst,cone))return null;
         if(!safeCoopWitnessEffects(owner,dst,weapon.enchantment))return null;
+        if(weapon.enchantment instanceof Elastic&&!safeCoopElastic(owner,dst,cone))return null;
         return cone;
+    }
+
+    /** Native Elastic resolves the primary proc first, then traverses the
+     * cone in distance order. Preflight ignores the movable bodies that can
+     * disappear from a later ray; it must still stop at native terrain.
+     * The primary proc strength depends on its actual consumed enchantment
+     * boosts. Read none of those buffs here: conservatively inspect its
+     * entire terrain-limited ray rather than consume a proc or roll RNG. */
+    private static boolean safeCoopElastic(Hero owner,int dst,ConeAOE cone){
+        int knockback=Math.round(5*(1f+.30f*owner.pointsInTalent(Talent.STRIKING_FORCE)));
+        for(Char ch:Actor.chars()){
+            if(!safeCoopVictim(owner,ch)||ch.rooted||Char.hasProp(ch,Char.Property.IMMOVABLE))continue;
+            if(!cone.cells.contains(ch.pos))continue;
+            Ballistica aim=new Ballistica(owner.pos,ch.pos,Ballistica.WONT_STOP);
+            if(!WandOfBlastWave.coopElementalPathAllowed(ch,
+                    new Ballistica(ch.pos,aim.collisionPos,Ballistica.STOP_SOLID),knockback))return false;
+        }
+        Char primary=Actor.findChar(dst);
+        if(safeCoopVictim(owner,primary)&&!primary.rooted&&!Char.hasProp(primary,Char.Property.IMMOVABLE)
+                &&!owner.isCharmedBy(primary)&&owner.canAttackWithAbility(primary)){
+            Ballistica original=new Ballistica(owner.pos,primary.pos,Ballistica.STOP_TARGET);
+            return WandOfBlastWave.coopElementalPathAllowed(primary,new Ballistica(original.collisionPos,
+                    original.path.get(original.path.size()-1),Ballistica.STOP_TARGET|Ballistica.STOP_SOLID),Integer.MAX_VALUE);
+        }
+        return true;
     }
 
     // Native Fire can propagate to flammable neighbours and Electricity
@@ -727,12 +754,10 @@ public class ElementalStrike extends ArmorAbility {
 
 				Ballistica aim = new Ballistica(hero.pos, ch.pos, Ballistica.WONT_STOP);
 				int knockback = Math.round(5*powerMulti);
-				WandOfBlastWave.throwChar(ch,
-						new Ballistica(ch.pos, aim.collisionPos, Ballistica.MAGIC_BOLT),
-						knockback,
-						true,
-						true,
-						ElementalStrike.this);
+                Ballistica trajectory=new Ballistica(ch.pos,aim.collisionPos,Ballistica.MAGIC_BOLT);
+                if(CoopParty.active()!=null)
+                    WandOfBlastWave.throwCharForEnchantment(hero,ch,trajectory,knockback,true,ElementalStrike.this);
+                else WandOfBlastWave.throwChar(ch,trajectory,knockback,true,true,ElementalStrike.this);
 			}
 
 		//*** Lucky ***
@@ -838,12 +863,10 @@ public class ElementalStrike extends ArmorAbility {
 				if (ch == primaryTarget && oldEnemyPos != primaryTarget.pos) continue;
 				Ballistica aim = new Ballistica(hero.pos, ch.pos, Ballistica.WONT_STOP);
 				int knockback = Math.round(2f*powerMulti);
-				WandOfBlastWave.throwChar(ch,
-						new Ballistica(ch.pos, aim.collisionPos, Ballistica.MAGIC_BOLT),
-						knockback,
-						true,
-						true,
-						ElementalStrike.this);
+                Ballistica trajectory=new Ballistica(ch.pos,aim.collisionPos,Ballistica.MAGIC_BOLT);
+                if(CoopParty.active()!=null)
+                    WandOfBlastWave.throwCharForEnchantment(hero,ch,trajectory,knockback,true,ElementalStrike.this);
+                else WandOfBlastWave.throwChar(ch,trajectory,knockback,true,true,ElementalStrike.this);
 			}
 
 		//*** Corrupting ***
@@ -891,8 +914,10 @@ public class ElementalStrike extends ArmorAbility {
 			for (Char ch : affected){
 				if (Random.Float() < 0.5f*powerMulti){
 					int oldpos = ch.pos;
-					if (ScrollOfTeleportation.teleportChar(ch)){
-						if (Dungeon.level.heroFOV[oldpos]) {
+                    boolean moved=CoopParty.active()==null?ScrollOfTeleportation.teleportChar(ch):
+                            ScrollOfTeleportation.teleportDisplacedForCoop(hero,ch);
+                    if (moved){
+						if (CoopParty.active()==null&&Dungeon.level.heroFOV[oldpos]) {
 							CellEmitter.get( oldpos ).start( Speck.factory( Speck.LIGHT ), 0.2f, 3 );
 						}
 

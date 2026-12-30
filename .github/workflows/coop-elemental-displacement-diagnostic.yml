@@ -1,0 +1,24 @@
+name: Native Elastic and Displacing ElementalStrike (closed gate)
+on:
+  push:
+    branches:
+      - coop/v80-elemental-displacement-ci
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  elemental-displacement-smokes:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Privacy scan
+        run: python3 scripts/privacy_guard.py --revision HEAD
+      - name: Native movement, terrain, collisions and prior diagnostics
+        run: bash ./gradlew :core:verifyMessageEncoding :core:test --tests '*MessageEncodingRegressionTest' :core:runCoopElementalDisplacementSmoke :core:runCoopElementalWitnessSmoke :core:runCoopElementalLootSmoke :core:runCoopElementalFatalSmoke :core:runCoopElementalBasicCurseSmoke :core:runCoopElementalBloomSmoke :core:runCoopElementalPhysicalSmoke :core:runCoopElementalDotSmoke :core:runCoopElementalIceSmoke :core:runCoopElementalFlameSmoke :core:runCoopElementalStrikeSmoke :core:runCoopChallengeSmoke --configure-on-demand --no-problems-report --console=plain --no-daemon
