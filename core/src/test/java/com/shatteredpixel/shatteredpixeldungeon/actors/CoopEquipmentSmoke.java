@@ -9431,6 +9431,8 @@ public final class CoopEquipmentSmoke {
                 case "PotionOfToxicGas":return ToxicGas.class;
                 case "PotionOfParalyticGas":return com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ParalyticGas.class;
                 case "PotionOfLevitation":return ConfusionGas.class;
+                case "exotic.PotionOfCorrosiveGas":return CorrosiveGas.class;
+                case "exotic.PotionOfShroudingFog":return com.shatteredpixel.shatteredpixeldungeon.actors.blobs.SmokeScreen.class;
                 default:throw new AssertionError("unsupported test bottle");
             }
         }
@@ -9438,14 +9440,21 @@ public final class CoopEquipmentSmoke {
             if(b instanceof Fire)return ((Fire)b).provenOwnerAt(cell);
             if(b instanceof ToxicGas)return ((ToxicGas)b).provenOwnerAt(cell);
             if(b instanceof ConfusionGas)return ((ConfusionGas)b).provenOwnerAt(cell);
+            if(b instanceof CorrosiveGas)return ((CorrosiveGas)b).provenOwnerAt(cell);
+            if(b instanceof com.shatteredpixel.shatteredpixeldungeon.actors.blobs.SmokeScreen)
+                return ((com.shatteredpixel.shatteredpixeldungeon.actors.blobs.SmokeScreen)b).provenOwnerAt(cell);
             return ((com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ParalyticGas)b).provenOwnerAt(cell);
         }
         static Blob seed(String family,int cell,Hero h){
             if(type(family)==Fire.class)return Fire.seedFromCast(cell,MIX,h);
             if(type(family)==ToxicGas.class)return ToxicGas.seedFromCast(cell,MIX,h);
             if(type(family)==ConfusionGas.class)return ConfusionGas.seedFromCast(cell,MIX,h);
+            if(type(family)==CorrosiveGas.class)return CorrosiveGas.seedFromCast(cell,MIX,h).setStrength(1);
+            if(fog(family))return com.shatteredpixel.shatteredpixeldungeon.actors.blobs.SmokeScreen.seedFromCast(cell,MIX,h);
             return com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ParalyticGas.seedFromCast(cell,MIX,h);
         }
+        static boolean fog(String family){return type(family)==com.shatteredpixel.shatteredpixeldungeon.actors.blobs.SmokeScreen.class;}
+        static boolean ring(String family){return type(family)==CorrosiveGas.class||fog(family);}
         static boolean legal(Level f,int cell){return f.insideMap(cell)&&(f.passable[cell]||cell==f.entrance());}
         static void delay(Blob b){
             if(!Actor.all().contains(b))com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene.add(b);
@@ -9455,7 +9464,8 @@ public final class CoopEquipmentSmoke {
             ChasmDeliverySmoke.leave(r,LevelTransition.Type.REGULAR_EXIT,2);CoopTransitionSmoke.clearThreats(r);
             LevelTransition t=CoopTransitionSmoke.stair(r.floor,LevelTransition.Type.REGULAR_ENTRANCE);CoopTransitionSmoke.place(r,t);CoopTransitionSmoke.untilHero(r);
             for(Class<? extends Blob> k:java.util.Arrays.<Class<? extends Blob>>asList(Fire.class,CursedFlame.class,Freezing.class,ToxicGas.class,
-                    ConfusionGas.class,com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ParalyticGas.class)){
+                    ConfusionGas.class,com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ParalyticGas.class,
+                    CorrosiveGas.class,com.shatteredpixel.shatteredpixeldungeon.actors.blobs.SmokeScreen.class)){
                 Blob field=r.floor.blobs.get(k);if(field!=null)field.fullyClear();
             }
             CursedFlame marker=null;Blob previous=null;Hero source=r.party.heroes()[seat];
@@ -9482,7 +9492,7 @@ public final class CoopEquipmentSmoke {
         }
         static java.util.BitSet geometry(CoopGeneratedRun r,String family,int cell){
             java.util.BitSet affected=new java.util.BitSet(r.floor.length());
-            if(type(family)==Fire.class){
+            if(type(family)==Fire.class||ring(family)){
                 for(int offset:com.watabou.utils.PathFinder.NEIGHBOURS9){int n=cell+offset;
                     if(r.floor.insideMap(n)&&!r.floor.solid[n])affected.set(n);}
             }else affected.set(cell);
@@ -9497,7 +9507,14 @@ public final class CoopEquipmentSmoke {
             for(int i=0;i<r.floor.length();i++){
                 int expected=mixed&&legal(r.floor,i)?MIX:0;
                 if(type(family)==Fire.class&&i==cell)expected=0; // native splash clears prior center fire
-                if(affected.get(i))expected+=type(family)==Fire.class?2:1000;
+                if(affected.get(i)){
+                    if(ring(family)){
+                        int amount=fog(family)?180:25;
+                        // Native exotic ring moves each walled-neighbour
+                        // contribution back to its non-solid center.
+                        expected+=i==cell?amount*(10-affected.cardinality()):amount;
+                    }else expected+=type(family)==Fire.class?2:1000;
+                }
                 check(field.cur[i]==expected,"exact original native field amount/radius "+family+" cell="+i);
                 if(expected>0)check(owner(field,i)==(mixed&&!affected.get(i)?prior:null),"exact native environmental source/mixing per cell "+i);
                 total+=expected;
@@ -9521,6 +9538,20 @@ public final class CoopEquipmentSmoke {
         }
         public static int networkStair(CoopGeneratedRun r,int seat,String family,boolean mixed)throws Exception{
             prepare(r,seat,family,mixed);LevelTransition t=CoopTransitionSmoke.stair(r.floor,LevelTransition.Type.REGULAR_EXIT);CoopTransitionSmoke.place(r,t);return t.cell();
+        }
+        static void verifyFogVisibility(CoopGeneratedRun r,Blob fog){
+            // Real original vision algorithm: enemy vision is blocked by the
+            // same environmental SmokeScreen, allies see through it. Locate
+            // a legitimate native comparison cell on this generated floor.
+            Rat witness=new Rat();witness.viewDistance=r.floor.viewDistance;
+            boolean compared=false;
+            for(int i=0;i<r.floor.length()&&!compared;i++)if(legal(r.floor,i)&&Actor.findChar(i)==null){
+                witness.pos=i;boolean[] ally=new boolean[r.floor.length()],enemy=new boolean[r.floor.length()];
+                witness.alignment=Char.Alignment.ALLY;r.floor.updateFieldOfView(witness,ally);
+                witness.alignment=Char.Alignment.ENEMY;r.floor.updateFieldOfView(witness,enemy);
+                for(int j=0;j<ally.length;j++)if(ally[j]&&!enemy[j]){compared=true;break;}
+            }
+            check(compared&&fog.volume>0,"actual native SmokeScreen blocks enemy vision but not ally vision");
         }
         static void tick(CoopGeneratedRun r,int seat,String family,boolean mixed)throws Exception{tick(r,seat,family,mixed,false);}
         static void tick(CoopGeneratedRun r,int seat,String family,boolean mixed,boolean downed)throws Exception{
@@ -9557,14 +9588,22 @@ public final class CoopEquipmentSmoke {
                 }
             }else ReclaimDartSmoke.next(r,field); // real native delayed evolution, no additional resource
             if(downed)check(r.party.life(seat)==CoopParty.Life.DOWNED&&h.HP==hp&&h.buff(Burning.class)==null
-                    &&h.buff(Vertigo.class)==null&&h.buff(Paralysis.class)==null,"actual new native field cannot harm or control the downed body");
+                    &&h.buff(Vertigo.class)==null&&h.buff(Paralysis.class)==null&&h.buff(Corrosion.class)==null,"actual new native field cannot harm or control the downed body");
             else if(type(family)==Fire.class){
                 Burning burn=h.buff(Burning.class);
                 check(burn!=null&&burn.responsibleChar(h)==null&&peer.buff(Burning.class)==null,"actual natural native burn source");
                 ReclaimDartSmoke.next(r,burn);
                 check(h.HP<hp,"actual real environmental burn tick");
             }else if(type(family)==ToxicGas.class)check(h.HP<hp,"actual real native environmental gas damage");
-            else if(type(family)==ConfusionGas.class)check(h.buff(Vertigo.class)!=null&&peer.buff(Vertigo.class)==null,"actual real native confusion effect");
+            else if(type(family)==CorrosiveGas.class){
+                Corrosion corrosion=h.buff(Corrosion.class);
+                check(corrosion!=null&&corrosion.responsibleChar(h)==null&&peer.buff(Corrosion.class)==null,
+                        "actual natural native corrosion, no unrelated signed source");
+                ReclaimDartSmoke.next(r,corrosion);check(h.HP==hp-(2+Dungeon.scalingDepth()/5),"exact native starting corrosion strength");
+            }else if(fog(family)){
+                check(h.HP==hp&&h.buff(Vertigo.class)==null&&h.buff(Paralysis.class)==null,"actual original non-damaging shrouding fog");
+                verifyFogVisibility(r,field);
+            }else if(type(family)==ConfusionGas.class)check(h.buff(Vertigo.class)!=null&&peer.buff(Vertigo.class)==null,"actual real native confusion effect");
             else check(h.buff(Paralysis.class)!=null&&peer.buff(Paralysis.class)==null,"actual real native paralytic effect");
             check(peer.HP==other&&!r.party.friendlyFire()&&r.party.combatStats().run(0).dealt==a&&r.party.combatStats().run(1).dealt==b,"actual natural environment neither borrows player source nor leaks status to distant peer");
         }
@@ -9616,15 +9655,41 @@ public final class CoopEquipmentSmoke {
                         check(party.inputs().submit(party.slotOf((Hero)due),++sequence,party.inputs().epoch(),Kind.WAIT,-1,0),"actual native arena wait accepted");
                     check(driver.advanceOne()==CoopFloorDriver.Result.ADVANCED,"actual protected arena typed field scheduler advances");
                     for(int j=0;j<protectedActors.length;j++)check(protectedActors[j].HP==hp[j]&&protectedActors[j].buff(Burning.class)==null
-                            &&protectedActors[j].buff(Vertigo.class)==null&&protectedActors[j].buff(Paralysis.class)==null
+                            &&protectedActors[j].buff(Vertigo.class)==null&&protectedActors[j].buff(Paralysis.class)==null&&protectedActors[j].buff(Corrosion.class)==null
                             &&com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(protectedActors[j]),
                             "actual War protected live actor and boss not damaged or controlled by native bottle field");
                 }
             }
         }
+        static void privateWitness(int seat,String family)throws Exception{
+            // The existing private-vision diagnostic is intentionally closed
+            // to ordinary party creation; this is a controlled native room.
+            java.lang.reflect.Method start=CoopGeneratedRun.class.getDeclaredMethod("startVisionDiagnostic",long.class,HeroClass.class,HeroClass.class);
+            start.setAccessible(true);
+            try(CoopGeneratedRun r=(CoopGeneratedRun)start.invoke(null,123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                check(r.party.privateVision(),"actual private native vision fixture");
+                CoopTransitionSmoke.clearThreats(r);Hero owner=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+                Potion unit=ChasmDeliverySmoke.bottle(family);
+                check(!r.party.knowsType(owner,unit.getClass())&&!r.party.knowsType(peer,unit.getClass()),"actual both initially unknown canonical bottle type");
+                int c=-1,far=-1;
+                for(int i=0;i<r.floor.length()&&c<0;i++)if(legal(r.floor,i)&&Actor.findChar(i)==null&&r.floor.traps.get(i)==null){
+                    for(int j=0;j<r.floor.length();j++)if(legal(r.floor,j)&&Actor.findChar(j)==null&&r.floor.traps.get(j)==null&&r.floor.distance(i,j)>owner.viewDistance+peer.viewDistance){
+                        c=i;far=j;break;
+                    }
+                }
+                check(c>=0,"actual separated private observer fixture");CoopFirstShopSmoke.moveFixture(r,owner,c);CoopFirstShopSmoke.moveFixture(r,peer,far);
+                final int cell=c;
+                check(owner.fieldOfView[cell]&&!peer.fieldOfView[cell]&&r.floor.heroFOV[cell],"actual sole witness, not global primary or borrowed peer FOV");
+                CoopDM300Smoke.event(r,()->unit.shatterForCoopChasmArrival(cell));
+                check(r.party.knowsType(owner,unit.getClass())&&!r.party.knowsType(peer,unit.getClass()),
+                        "native environment visible identification only for genuine private witness");
+                check(owner(r.floor.blobs.get(type(family)),cell)==null&&peer.pos==far,"actual hazard source remains ownerless despite witness");
+            }
+        }
         public static void main(String[] args)throws Exception{
             int seat=Integer.parseInt(args[0]);String family=args[1],mode=args[2];boolean mixed=Boolean.parseBoolean(args[3]);
             CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-typed-chasm-bottle-"),"0.3.2fix1",1006);
+            if(mode.equals("private")){privateWitness(seat,family);System.out.println("PASS native actual private chasm bottle witness seat="+seat+" family="+family);return;}
             if(mode.equals("war")){warProtection(family);System.out.println("PASS native actual War typed Chasm bottle field "+family);return;}
             if(mode.startsWith("read-"))try(CoopRoomStore room=new CoopRoomStore(Paths.get(args[4]))){
                 com.watabou.utils.Bundle saved=room.read();

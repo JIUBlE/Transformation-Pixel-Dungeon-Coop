@@ -7505,3 +7505,41 @@ tasks.register('runCoopChasmFadeleafSmoke') {
     }
 }
 tasks.named('runCoopChasmSeedSmoke') { dependsOn tasks.named('runCoopChasmFadeleafSmoke') }
+
+// Native ownerless exotic gas/fog arrivals: exact ring volumes, delayed
+// status/FOV, individual witnesses and carried original queue.
+tasks.register('runCoopChasmExoticCloudSmoke') {
+    group='verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        def root=java.nio.file.Files.createTempDirectory('tpd-chasm-exotic-cloud-').toFile()
+        def run={ name, argv ->
+            javaexec {
+                classpath=sourceSets.test.runtimeClasspath
+                mainClass='com.shatteredpixel.shatteredpixeldungeon.'+name
+                workingDir=rootProject.projectDir
+                args argv
+                systemProperty 'file.encoding','UTF-8'
+            }
+        }
+        try {
+            ['0','1'].each { seat ->
+                def actor='actors.CoopEquipmentSmoke$ChasmTypedBottleSmoke'
+                ['exotic.PotionOfCorrosiveGas','exotic.PotionOfShroudingFog'].each { family ->
+                    run(actor,[seat,family,'private','false'])
+                    run(actor,[seat,family,'downed','false'])
+                    if(seat=='0')run(actor,[seat,family,'war','false'])
+                    ['false','true'].each { mixed ->
+                        run(actor,[seat,family,'normal',mixed])
+                        ['queue','arrival'].each { sample ->
+                            def room=new File(root,"seat-${seat}-${family}-${mixed}-${sample}")
+                            ['write','read'].each { mode -> run(actor,[seat,family,"${mode}-${sample}",mixed,room.absolutePath]) }
+                        }
+                        run('services.coop.CoopNativeNetworkSmoke$ChasmTypedBottleNetworkSmoke',[seat,family,mixed])
+                    }
+                }
+            }
+        } finally { delete root }
+    }
+}
+tasks.named('runCoopChasmTypedBottleSmoke') { dependsOn tasks.named('runCoopChasmExoticCloudSmoke') }
