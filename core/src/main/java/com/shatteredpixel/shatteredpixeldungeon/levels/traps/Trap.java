@@ -62,7 +62,7 @@ public abstract class Trap implements Bundlable {
                 ||type==CursedFlameTrap.class||type==SoulScorchTrap.class||type==GrimTrap.class||type==DisintegrationTrap.class
                 ||type==InfernalTrap.class||type==GeyserTrap.class||type==CursingTrap.class||type==MaliceTrap.class
                 ||type==AlarmTrap.class||type==FlockTrap.class||type==ExplosiveTrap.class
-                ||type==TeleportationTrap.class||type==GatewayTrap.class;
+                ||type==TeleportationTrap.class||type==GatewayTrap.class||type==GnollRockfallTrap.class;
     }
 
     /** Refuse an unaudited native heap explosion before the spell spends

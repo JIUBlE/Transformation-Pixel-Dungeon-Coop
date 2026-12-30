@@ -7011,3 +7011,32 @@ tasks.register('runCoopNativeColdLandingSmoke') {
         } finally { delete root }
     }
 }
+
+// Actual original Gnoll rockfall radius/damage and role-specific durations.
+// This does not admit the mining branch or arbitrary natural pressure.
+tasks.register('runCoopReclaimGnollRockSmoke') {
+    group='verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        def root=java.nio.file.Files.createTempDirectory('tpd-reclaim-gnollrock-smoke-').toFile()
+        def run={ name, argv ->
+            javaexec {
+                classpath=sourceSets.test.runtimeClasspath
+                mainClass='com.shatteredpixel.shatteredpixeldungeon.'+name
+                workingDir=rootProject.projectDir
+                args argv
+                systemProperty 'file.encoding','UTF-8'
+            }
+        }
+        try {
+            ['0','1'].each { seat ->
+                def actor='actors.CoopEquipmentSmoke$ReclaimGnollRockSmoke'
+                ['direct','ff','downed','natural'].each { mode -> run(actor,[seat,mode]) }
+                def room=new File(root,"seat-${seat}")
+                ['write','read'].each { mode -> run(actor,[seat,mode,room.absolutePath]) }
+                ['false','true'].each { ff -> run('services.coop.CoopNativeNetworkSmoke$ReclaimGnollRockNetworkSmoke',[seat,ff]) }
+            }
+        } finally { delete root }
+    }
+}
+tasks.named('runCoopReclaimSpellSmoke') { dependsOn tasks.named('runCoopReclaimGnollRockSmoke') }

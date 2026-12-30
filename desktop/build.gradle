@@ -208,3 +208,6 @@ tasks.register('writeCoopGraphicsClasspath') {
         output.setText(sourceSets.test.runtimeClasspath.asPath,'UTF-8')
     }
 }
+
+// Shared smoke probe is test-only on both Android and desktop.
+sourceSets.test.java.srcDir new File(rootProject.projectDir, 'test-support/src/main/java')

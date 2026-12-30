@@ -178,7 +178,8 @@ public final class CoopGraphicalSeatSmoke {
     static boolean both(Path root,String phase){return java.nio.file.Files.exists(root.resolve(phase+"-0"))&&java.nio.file.Files.exists(root.resolve(phase+"-1"));}
     static String receipt(Path root,String name)throws Exception{return java.nio.file.Files.readString(root.resolve(name),StandardCharsets.UTF_8);}
     public static void main(String[] args)throws Exception{
-        if(args.length!=3)throw new IllegalArgumentException("port slot private-test-directory");
+        boolean androidPeer=args.length==4&&args[3].equals("android-peer");
+        if(args.length!=3&&!androidPeer)throw new IllegalArgumentException("port slot private-test-directory [android-peer]");
         int port=Integer.parseInt(args[0]),slot=Integer.parseInt(args[1]);
         Path root=Paths.get(args[2]).toAbsolutePath();Files.FileType fileType=Files.FileType.Absolute;
         Path profile=root.resolve("profile-"+slot);java.nio.file.Files.createDirectories(profile);
@@ -195,7 +196,8 @@ public final class CoopGraphicalSeatSmoke {
         config.setInitialVisible(true);
         Field shown=field("shown"),drawn=field("drawn"),pending=field("pending"),client=field("client");
         Method tap=CoopNativeScene.class.getDeclaredMethod("tap",int.class);tap.setAccessible(true);
-        final long deadline=System.nanoTime()+120_000_000_000L;
+        final com.shatteredpixel.shatteredpixeldungeon.testing.CoopDeviceFrameProbe mobilePeer=androidPeer?new com.shatteredpixel.shatteredpixeldungeon.testing.CoopDeviceFrameProbe(slot,root.toFile()):null;
+        final long deadline=System.nanoTime()+(androidPeer?180_000_000_000L:120_000_000_000L);
         new Lwjgl3Application(new ShatteredPixelDungeon(new DesktopPlatformSupport(){
             @Override public void updateSystemUI(){}
         }){
@@ -488,6 +490,7 @@ public final class CoopGraphicalSeatSmoke {
                 super.render();
                 try{
                     check(System.nanoTime()<deadline,"graphical seat timeout at phase "+phase);
+                    if(mobilePeer!=null){mobilePeer.tick();if(mobilePeer.released())Gdx.app.exit();return;}
                     if(complete){
                         if(java.nio.file.Files.exists(root.resolve("stop")))finish();
                         return;
@@ -544,6 +547,7 @@ public final class CoopGraphicalSeatSmoke {
                 }catch(Throwable failure){failure.printStackTrace(System.err);System.exit(1);}
             }
         },config);
-        check(java.nio.file.Files.exists(root.resolve("seat-"+slot+".done")),"graphical client exited before acceptance");
+        if(mobilePeer!=null){check(mobilePeer.released(),"Android peer exited before acceptance");System.out.println("PASS real desktop graphical peer");}
+        else check(java.nio.file.Files.exists(root.resolve("seat-"+slot+".done")),"graphical client exited before acceptance");
     }
 }

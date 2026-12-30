@@ -1,5 +1,6 @@
 package com.shatteredpixel.shatteredpixeldungeon.actors;
 
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Fire;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.CursedFlame;
@@ -8020,6 +8021,108 @@ public final class CoopEquipmentSmoke {
                 else release(r,seat,gate,mode.equals("ff"),c);
             }
             System.out.println("PASS actual published Reclaim teleport seat="+seat+" gateway="+gate+" mode="+mode);
+        }
+    }
+
+    /** Exact original Gnoll variant: radius two through nonsolid cells,
+     * fixed 6–12 no-armor damage, guard ten/others three tick paralysis,
+     * and Geomancer immunity. No admission of the unverified mining branch. */
+    public static final class ReclaimGnollRockSmoke {
+        private static final Class<? extends Trap> TYPE=com.shatteredpixel.shatteredpixeldungeon.levels.traps.GnollRockfallTrap.class;
+        public static int captureFixture(CoopGeneratedRun r,int seat){
+            CoopTransitionSmoke.clearThreats(r);int c=CoopWandAreaSmoke.blastCenter(r),w=r.floor.width();
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            CoopFirstShopSmoke.moveFixture(r,h,c-3);CoopFirstShopSmoke.moveFixture(r,p,c+w);
+            h.HP=h.HT=p.HP=p.HT=1000;
+            ReclaimTrap item=new ReclaimTrap();item.quantity(2);check(item.collect(h.belongings.backpack),"native physical reclaim stack");
+            Trap t=com.watabou.utils.Reflection.newInstance(TYPE);Level.set(c-2,Terrain.TRAP);r.floor.setTrap(t,c-2).reveal();r.party.refreshVision();
+            return c;
+        }
+        static void capture(CoopGeneratedRun r,int seat,int c){
+            Hero h=r.party.heroes()[seat];ReclaimTrap i=ReclaimSpellActorSmoke.spell(h);
+            ReclaimSpellActorSmoke.cast(r,h,handle(r,h,i),c-2,true,2);
+            check(i.quantity()==2&&i.coopStoredFor(h)==TYPE&&!r.floor.traps.get(c-2).active,"original physical Gnoll trap disarmed");
+        }
+        static int fixture(CoopGeneratedRun r,int seat){
+            CoopTransitionSmoke.clearThreats(r);int c=CoopWandAreaSmoke.blastCenter(r),w=r.floor.width();
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            CoopFirstShopSmoke.moveFixture(r,h,c-3);CoopFirstShopSmoke.moveFixture(r,p,c+w);
+            h.HP=h.HT=p.HP=p.HT=1000;r.party.refreshVision();return c;
+        }
+        static Mob[] targets(CoopGeneratedRun r,int seat,int c){
+            int w=r.floor.width();Hero p=r.party.heroes()[1-seat];
+            for(int dy=-2;dy<=2;dy++)Level.set(c+1+dy*w,Terrain.WALL);
+            Mob rat=CoopWandAreaSmoke.rat(r,c,1000,1000),outside=CoopWandAreaSmoke.rat(r,c+2,1000,1000);
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollGuard guard=new com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollGuard();
+            guard.pos=c-w;guard.HP=guard.HT=1000;guard.state=guard.PASSIVE;r.floor.mobs.add(guard);Actor.addDelayed(guard,100);
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollGeomancer geomancer=new com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollGeomancer();
+            geomancer.pos=c-1+w;geomancer.HP=geomancer.HT=1000;r.floor.mobs.add(geomancer);Actor.addDelayed(geomancer,100);
+            PlateArmor armor=new PlateArmor();armor.level(100);armor.identify(false);p.belongings.armor=armor;
+            check(p.drRoll()>12,"controlled real high-defense armor fixture");
+            r.party.refreshVision();
+            return new Mob[]{rat,guard,geomancer,outside};
+        }
+        public static int[] networkTargets(CoopGeneratedRun r,int seat,int c){
+            Mob[] mobs=targets(r,seat,c);return new int[]{mobs[0].id(),mobs[1].id(),mobs[2].id(),mobs[3].id()};
+        }
+        static void effect(Char x,int ticks){
+            Paralysis paralysis=x.buff(Paralysis.class);
+            check(1000-x.HP>=6&&1000-x.HP<=12&&paralysis!=null&&Math.abs(paralysis.cooldown()-ticks)<.001f,
+                    "native fixed 6–12 ignoring armor and exact "+ticks+" tick paralysis, hp="+x.HP+" duration="+(paralysis==null?-1:paralysis.cooldown()));
+        }
+        static void release(CoopGeneratedRun r,int seat,int c,String mode){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];ReclaimTrap i=ReclaimSpellActorSmoke.spell(h);
+            ReclaimSpellActorSmoke.privacy(r,seat,TYPE);
+            Mob[] mobs=targets(r,seat,c);
+            boolean ff=mode.equals("ff")||mode.equals("downed"),downed=mode.equals("downed");
+            if(ff){for(int s=0;s<2;s++)check(r.party.inputs().submit(s,++CoopTransitionSmoke.seq,r.party.inputs().epoch(),Kind.FRIENDLY_FIRE_ON,-1,0),"consent");}
+            if(downed){p.HP=1;CoopTransitionSmoke.kill(r,1-seat);}
+            long old=r.party.combatStats().run(seat).dealt,peer=r.party.combatStats().run(1-seat).dealt;
+            ReclaimSpellActorSmoke.cast(r,h,handle(r,h,i),0,false,0);
+            check(i.quantity()==2&&i.coopStoredFor(h)==TYPE,"invalid target does not consume");
+            ReclaimSpellActorSmoke.cast(r,h,handle(r,h,i),c,true,1);
+            effect(mobs[0],3);effect(mobs[1],10);
+            for(int j=2;j<4;j++)check(mobs[j].HP==1000&&mobs[j].buff(Paralysis.class)==null,
+                    "original Geomancer immunity and rock wall occlusion");
+            check(h.HP==1000&&h.buff(Paralysis.class)==null,"outside original 5x5 unaffected");
+            if(downed)check(r.party.life(1-seat)==CoopParty.Life.DOWNED&&p.buff(Paralysis.class)==null,"downed body protected even with FF");
+            else if(ff)effect(p,3);
+            else check(p.HP==1000&&p.buff(Paralysis.class)==null,"default protected teammate");
+            check(r.party.combatStats().run(seat).dealt-old==2000-mobs[0].HP-mobs[1].HP
+                    &&r.party.combatStats().run(1-seat).dealt==peer,"only real owner credited both native hostile losses");
+            check(i.quantity()==1&&i.coopStoredFor(h)==null,"one exact consumed spell");
+        }
+        static void natural(CoopGeneratedRun r,int seat){
+            int c=fixture(r,seat),w=r.floor.width();Mob[] mobs=targets(r,seat,c);Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            // The mining branch and natural player walk admission remain
+            // separately closed. Real world Actor invokes original trap.trigger.
+            Trap t=com.watabou.utils.Reflection.newInstance(TYPE);Level.set(c,Terrain.TRAP);r.floor.setTrap(t,c).reveal();
+            Actor event=new Actor(){{actPriority=VFX_PRIO;}@Override protected boolean act(){t.trigger();Actor.remove(this);return true;}};
+            Actor.addDelayed(event,0);CoopTransitionSmoke.advance(r);
+            check(!t.active,"native registered terrain trap disarms");
+            effect(mobs[0],3);effect(mobs[1],10);effect(p,3);
+            check(h.HP==1000&&mobs[2].HP==1000&&mobs[3].HP==1000
+                    &&r.party.combatStats().run(0).dealt==0&&r.party.combatStats().run(1).dealt==0,
+                    "original natural ownerless rock area, no party credit");
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String mode=args[1];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-reclaim-gnollrock-"),"0.3.2fix1",1006);
+            if(mode.equals("read")){
+                try(CoopRoomStore room=new CoopRoomStore(Paths.get(args[2]));CoopGeneratedRun r=CoopGeneratedRun.restore(room.read())){
+                    r.party.inputs().setConnected(0,true);r.party.inputs().setConnected(1,true);
+                    CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                    release(r,seat,fixture(r,seat),"direct");
+                }
+            }else try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                if(mode.equals("natural"))natural(r,seat);
+                else{
+                    int c=captureFixture(r,seat);capture(r,seat,c);
+                    if(mode.equals("write"))try(CoopRoomStore room=new CoopRoomStore(Paths.get(args[2]))){room.write(r.checkpoint());}
+                    else release(r,seat,c,mode);
+                }
+            }
+            System.out.println("PASS original GnollRockfall "+seat+" "+mode);
         }
     }
 

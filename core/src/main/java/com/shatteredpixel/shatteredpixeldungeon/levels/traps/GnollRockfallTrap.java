@@ -28,6 +28,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Paralysis;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollGeomancer;
@@ -54,6 +55,7 @@ public class GnollRockfallTrap extends RockfallTrap {
 	@Override
 	public void activate() {
 
+        CoopParty party=CoopParty.active();
 		ArrayList<Integer> rockCells = new ArrayList<>();
 
 		//drop rocks in a 5x5 grid, ignoring cells next to barricades
@@ -63,7 +65,7 @@ public class GnollRockfallTrap extends RockfallTrap {
 				if (Dungeon.level instanceof MiningLevel){
 					boolean barricade = false;
 					for (int j : PathFinder.NEIGHBOURS9){
-						if (Dungeon.level.map[i+j] == Terrain.BARRICADE){
+						if ((party==null||i+j>=0&&i+j<Dungeon.level.length())&&Dungeon.level.map[i+j] == Terrain.BARRICADE){
 							barricade = true;
 						}
 					}
@@ -77,25 +79,30 @@ public class GnollRockfallTrap extends RockfallTrap {
 		for (int cell : rockCells){
 
 			if (Dungeon.level.heroFOV[ cell ]){
-				CellEmitter.get( cell - Dungeon.level.width() ).start(Speck.factory(Speck.ROCK), 0.07f, 10);
+				if(party==null)CellEmitter.get( cell - Dungeon.level.width() ).start(Speck.factory(Speck.ROCK), 0.07f, 10);
 				seen = true;
 			}
 
 			Char ch = Actor.findChar( cell );
 
-			if (ch != null && ch.isAlive() && !(ch instanceof GnollGeomancer)){
+			if (ch != null && ch.isAlive() && !(ch instanceof GnollGeomancer)
+                    &&!coopNaturalTargetBlocked(ch)&&!coopReclaimBlocks(ch)){
 				if (ch instanceof Mob){
 					Buff.prolong(ch, Trap.HazardAssistTracker.class, HazardAssistTracker.DURATION);
 				}
 
 				//deals notably less damage than a regular rockfall trap, but ignores armor
 				int damage = Random.NormalIntRange(6, 12);
-				ch.damage( Math.max(damage, 0) , this, DamageTag.PHYSICAL, DamageTag.NO_ARMOR);
+                if(coopReclaimOwner()!=null){
+                    party.noteFriendlyAction(coopReclaimOwner(),ch);
+                    party.combatStats().withActorEffect(coopReclaimOwner(),ch,this,
+                        ()->ch.damage(Math.max(damage,0),this,DamageTag.PHYSICAL,DamageTag.NO_ARMOR));
+                }else ch.damage( Math.max(damage, 0) , this, DamageTag.PHYSICAL, DamageTag.NO_ARMOR);
 
 				//guards take full paralysis, otherwise just a little
-				Buff.prolong(ch, Paralysis.class, ch instanceof GnollGuard ? 10 : 3);
+				if(party==null||ch.isActive())Buff.prolong(ch, Paralysis.class, ch instanceof GnollGuard ? 10 : 3);
 
-				if (!ch.isAlive() && ch == Dungeon.hero){
+				if (party==null&&!ch.isAlive() && ch == Dungeon.hero){
 					Dungeon.fail( this );
 					GLog.n( Messages.get(this, "ondeath") );
 					if (reclaimed) Badges.validateDeathFromFriendlyMagic();
@@ -106,12 +113,12 @@ public class GnollRockfallTrap extends RockfallTrap {
 					&& Dungeon.level.plants.get(cell) == null
 					&& Random.Int(2) == 0){
 				Level.set( cell, Terrain.MINE_BOULDER );
-				GameScene.updateMap(cell);
+				if(party==null)GameScene.updateMap(cell);
 			}
 		}
 
 		if (seen){
-			PixelScene.shake(3, 0.7f);
+			if(party==null)PixelScene.shake(3, 0.7f);
 			Sample.INSTANCE.play(Assets.Sounds.ROCKS);
 		}
 

@@ -5685,4 +5685,50 @@ public final class CoopNativeNetworkSmoke {
         }
     }
 
+    public static final class ReclaimGnollRockNetworkSmoke {
+        private static JsonValue entity(JsonValue f,int id){
+            for(JsonValue e:f.get("entities"))if(e.getInt("id")==id)return e;return null;
+        }
+        private static void hit(JsonValue f,int id){
+            JsonValue e=entity(f,id);check(e!=null&&e.getInt("hp")<=994&&e.getInt("hp")>=988
+                    &&TowerCrocodileNetworkSmoke.buff(e,"Paralysis"),"original native 6–12 damage and paralysis in TCP");
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);boolean ff=Boolean.parseBoolean(args[1]);
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);AtomicReference<Throwable> failure=new AtomicReference<>();
+            int[] proof=new int[5];
+            Thread authority=new Thread(()->{try{
+                CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-reclaim-gnollrock-wire-"),"0.3.2fix1",1006);
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                    proof[0]=com.shatteredpixel.shatteredpixeldungeon.actors.CoopEquipmentSmoke.ReclaimGnollRockSmoke.captureFixture(r,seat);
+                    int[] ids=com.shatteredpixel.shatteredpixeldungeon.actors.CoopEquipmentSmoke.ReclaimGnollRockSmoke.networkTargets(r,seat,proof[0]);
+                    System.arraycopy(ids,0,proof,1,4);server.serve(r);
+                }
+            }catch(Throwable e){failure.set(e);server.close();}},"native-gnollrock-wire-auth");authority.start();
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                Remote h=seat==0?a:b,p=seat==0?b:a;
+                FreemanStarterNetworkSmoke.due(a,b,seat);ReclaimSpellNetworkSmoke.privacy(h,null,2);
+                int c=proof[0];ReclaimSpellNetworkSmoke.commit(a,b,seat,c-2,2);ReclaimSpellNetworkSmoke.privacy(h,"capture",2);
+                if(ff){
+                    long q=a.client.submit(Kind.FRIENDLY_FIRE_ON,-1,0);await(()->a.ack(q,true),a,b);
+                    check(!a.f().getBoolean("friendlyFire"),"one seat insufficient");
+                    long t=b.client.submit(Kind.FRIENDLY_FIRE_ON,-1,0);
+                    await(()->b.ack(t,true)&&a.f().getBoolean("friendlyFire")&&b.f().getBoolean("friendlyFire"),a,b);
+                }
+                JsonValue f=ReclaimSpellNetworkSmoke.commit(a,b,seat,c,1);ReclaimSpellNetworkSmoke.privacy(h,null,1);
+                hit(f,proof[1]);hit(f,proof[2]);
+                for(int j=3;j<=4;j++){JsonValue e=entity(f,proof[j]);check(e==null||e.getInt("hp")==1000&&!TowerCrocodileNetworkSmoke.buff(e,"Paralysis"),
+                        "original Geomancer immunity / occluded actor in received view");}
+                JsonValue teammate=player(f,1-seat);
+                check((teammate.getInt("hp")<1000)==ff&&TowerCrocodileNetworkSmoke.buff(teammate,"Paralysis")==ff
+                        &&player(f,seat).getInt("hp")==1000,"real native damage and movement block only for consenting peer within original radius");
+                System.out.println("PASS dual authenticated GnollRockfall seat="+seat+" FF="+ff);
+            }finally{
+                server.close();authority.join(10000);check(!authority.isAlive(),"native GnollRockfall authority stopped");
+                if(failure.get()!=null)throw new AssertionError("actual native GnollRockfall authority",failure.get());
+            }
+        }
+    }
+
 }

@@ -1,0 +1,82 @@
+name: v111 actual Android APK and desktop peer (provisional)
+on:
+  push:
+    branches:
+      - coop/v111-integrated-staging
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  device:
+    name: Real Android seat ${{ matrix.seat }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 65
+    strategy:
+      fail-fast: false
+      matrix:
+        seat: [0, 1]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Current candidate privacy
+        run: python3 scripts/privacy_guard.py --revision HEAD
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platforms;android-33 build-tools;33.0.1 platform-tools emulator system-images;android-33;google_apis;x86_64
+      - name: Build actual client, separate test APK and Java authority
+        run: |
+          bash ./gradlew :android:assembleDebug :android:assembleDebugAndroidTest :core:coopNativeServerDist :desktop:writeCoopGraphicsClasspath --no-problems-report --console=plain --no-daemon
+          python3 scripts/coop_build_verify.py --commit "$GITHUB_SHA" --probe-native-archive core/build/distributions/tpd-coop-native-*.zip
+          bash ./gradlew --stop
+      - name: Create isolated CI emulator
+        run: |
+          test -c /dev/kvm
+          sudo chmod a+rw /dev/kvm
+          echo no | avdmanager create avd --force --name tpd-device-ci --package 'system-images;android-33;google_apis;x86_64' --device pixel_2
+          emulator -avd tpd-device-ci -port 5554 -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -memory 2048 -cores 2 -accel on > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          timeout 360 bash -c 'until adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | grep -q "^1"; do sleep 5; done'
+          adb -s emulator-5554 shell input keyevent 82
+      - name: Actual installed debug APK versus independent real desktop
+        run: |
+          xvfb-run -a --server-args="-screen 0 1920x1080x24" python3 scripts/coop_android_device_smoke.py \
+            --apk android/build/outputs/apk/debug/*.apk \
+            --test-apk android/build/outputs/apk/androidTest/debug/*.apk \
+            --server core/build/distributions/tpd-coop-native-*.zip \
+            --classpath desktop/build/coop-graphics/classpath.txt \
+            --serial emulator-5554 --seat "${{ matrix.seat }}" --package com.Transform.Transformpixeldungeon.indev \
+            --output build/coop-device-proof
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Android-device-seat-${{ matrix.seat }}-${{ github.sha }}
+          path: build/coop-device-proof
+          if-no-files-found: error
+          retention-days: 14
+      - name: Stop isolated emulator
+        if: always()
+        run: adb -s emulator-5554 emu kill || true
+  native:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        tasks:
+          - ':core:runCoopReclaimSpellSmoke :core:runCoopNativeColdLandingSmoke'
+          - ':core:runCoopFractionalClockSmoke :core:runCoopNativeNetworkSmoke :core:runCoopNativeRestartSmoke'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Exact candidate privacy
+        run: python3 scripts/privacy_guard.py --revision HEAD
+      - name: Native original authority regression
+        run: bash ./gradlew :core:verifyMessageEncoding ${{ matrix.tasks }} --configure-on-demand --no-problems-report --console=plain --no-daemon
