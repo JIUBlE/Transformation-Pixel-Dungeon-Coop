@@ -636,4 +636,269 @@ public final class CoopGraphicalBrawlerSmoke {
         }
     }
 
+
+    /** Two real GL windows, one original physically claimed Crown in the
+     * controlled D1 geometry. Neither authority nor test client pre-selects
+     * the ability or constructs a HawkAlly. The native scene menu and map
+     * pointer are the only activation/command entrances. */
+    public static final class SpiritHawkGraphicalSmoke {
+        static JsonValue hawk(JsonValue frame,int owner){
+            JsonValue found=null;
+            for(JsonValue e:frame.get("entities"))if("HawkAlly".equals(e.getString("type"))&&e.getInt("summonOwnerSlot",-1)==owner){
+                check(found==null,"only one actual owned native hawk");found=e;
+            }
+            return found;
+        }
+        static boolean third(JsonValue frame){
+            for(JsonValue e:frame.get("availableArmorChoices"))if(e.asInt()==3)return true;
+            return false;
+        }
+        static void nearTime(float a,float b,String msg){check(Math.abs(a-b)<.001f,msg+" "+a+" vs "+b);}
+        static void authority(Path room,int owner)throws Exception{
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),room,"0.3.2fix1",1006);
+            try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.HUNTRESS,HeroClass.HUNTRESS);
+                CoopNativeServer server=new CoopNativeServer(0,System.getenv("TPD_NATIVE_SLOT0_TOKEN"),System.getenv("TPD_NATIVE_SLOT1_TOKEN"))){
+                int c=com.shatteredpixel.shatteredpixeldungeon.actors.CoopHuntressSmoke.SpiritHawkSmoke.socketFixture(r,owner),
+                        w=r.floor.width();
+                // The existing physical-crown fixture has a safe 8x7 patch.
+                // A real wall breaks sight but leaves a southern route for
+                // native flying/pathing. The controlled target is on-screen
+                // beside the wall, not a hidden enemy or a fabricated actor.
+                for(int dy=-3;dy<=2;dy++)com.shatteredpixel.shatteredpixeldungeon.levels.Level.set(c+1+dy*w,
+                        com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.WALL);
+                for(int cell:new int[]{c+3*w,c+1+3*w,c+2+3*w,c+2+2*w,c+2+w,c+2})
+                    com.shatteredpixel.shatteredpixeldungeon.levels.Level.set(cell,com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.EMPTY);
+                Hero h=r.party.heroes()[owner],p=r.party.heroes()[1-owner];
+                h.pos=c-w;p.pos=c+w;int scout=c+2;
+                check(com.shatteredpixel.shatteredpixeldungeon.actors.Actor.findChar(scout)==null
+                        &&r.floor.passable[scout]&&r.floor.passable[h.pos]&&r.floor.passable[p.pos],"safe physical test route");
+                r.party.refreshVision();
+                check(!h.fieldOfView[scout]&&!p.fieldOfView[scout],"fixture real wall blocks both heroes' native sight");
+                // This single diagnostic tile is explicitly unexplored at
+                // test start; neither projection receives its terrain.
+                r.floor.visited[scout]=false;r.floor.mapped[scout]=false;r.party.refreshVision();
+                check(!r.floor.visited[scout]&&!r.floor.mapped[scout]&&h.armorAbility==null&&p.armorAbility==null
+                        &&r.party.crownUnlocked(),"actual physical crown, no preselected armor skill, unexplored scout target");
+                marker(room.toAbsolutePath().getParent(),"hawk-fixture-target",String.valueOf(scout));
+                System.out.println("native authority listening on 127.0.0.1:"+server.port()+" (loopback plaintext)");
+                server.serve(r);
+            }
+        }
+        static void openArmor(CoopNativeScene scene,JsonValue f,Method status)throws Exception{
+            status.invoke(scene,10f,12f);
+            choose(scene,"天赋与能力");
+            int ability=f.getInt("armorAbility");
+            choose(scene,ability==0?"个人护甲能力":"护甲能力 · "+(int)f.getFloat("armorCharge")+"%");
+        }
+        static void pointer(CoopNativeScene scene,int cell,JsonValue f)throws Exception{
+            int w=f.getInt("width"),x=cell%w-field("left").getInt(scene),y=cell/w-field("top").getInt(scene);
+            check(x>=0&&x<field("cols").getInt(scene)&&y>=0&&y<field("rows").getInt(scene),"actual target lies in displayed native map");
+            com.watabou.noosa.Group map=(com.watabou.noosa.Group)field("map").get(scene);
+            com.watabou.utils.Point point=map.camera().cameraToScreen(field("originX").getInt(scene)+16*x+8,
+                    field("originY").getInt(scene)+16*y+8);
+            check(point.x>=0&&point.x<Game.width&&point.y>=0&&point.y<Game.height,"actual rendered map pointer center within display");
+            com.watabou.input.PointerEvent.addPointerEvent(new com.watabou.input.PointerEvent(point.x,point.y,43,
+                    com.watabou.input.PointerEvent.Type.DOWN,com.watabou.input.PointerEvent.LEFT));
+            com.watabou.input.PointerEvent.addPointerEvent(new com.watabou.input.PointerEvent(point.x,point.y,43,
+                    com.watabou.input.PointerEvent.Type.UP,com.watabou.input.PointerEvent.LEFT));
+        }
+        static void sprite(CoopNativeScene scene,JsonValue ally)throws Exception{
+            check(ally!=null&&"HawkSprite".equals(ally.getString("spriteType"))&&ally.getInt("maxHp")==10
+                    &&ally.getInt("hp")==10,"original native HawkAlly and original HawkSprite identity");
+            java.util.Map<?,?> drawn=(java.util.Map<?,?>)field("drawn").get(scene);
+            Object image=drawn.get(ally.getInt("id"));
+            check(image instanceof com.watabou.noosa.Image&&((com.watabou.noosa.Image)image).width==15f
+                    &&((com.watabou.noosa.Image)image).height==15f&&((com.watabou.noosa.Image)image).visible,
+                    "live rendered original hawk sprite, not fallback rectangle");
+            check(rendered(),"actual GL framebuffer rendered");
+        }
+        public static void main(String[] args)throws Exception{
+            if("authority".equals(args[0])){authority(Paths.get(args[1]),Integer.parseInt(args[2]));return;}
+            int port=Integer.parseInt(args[0]),slot=Integer.parseInt(args[1]),owner=Integer.parseInt(args[3]);
+            Path root=Paths.get(args[2]),profile=root.resolve("profile-"+slot);
+            java.nio.file.Files.createDirectories(profile);
+            final int scout=Integer.parseInt(receipt(root,"hawk-fixture-target").trim());
+            String token=System.getenv("TPD_GRAPHICAL_TEST_TOKEN");check(token!=null&&token.matches("[0-9a-f]{64}"),"ephemeral test token");
+            String base=profile.toAbsolutePath()+File.separator;
+            Game.version="0.3.2fix1";Game.versionCode=1006;
+            SPDSettings.set(new Lwjgl3Preferences(new Lwjgl3FileHandle(base+SPDSettings.DEFAULT_PREFS_FILE,Files.FileType.Absolute)));
+            FileUtils.setDefaultFileProperties(Files.FileType.Absolute,base);
+            Lwjgl3ApplicationConfiguration config=new Lwjgl3ApplicationConfiguration();
+            config.setTitle("Coop native Spirit Hawk seat "+slot);
+            if("1".equals(System.getenv("TPD_GRAPHICAL_PORTRAIT")))config.setWindowedMode(360,720);else config.setWindowedMode(900,600);
+            config.setPreferencesConfig(base,Files.FileType.Absolute);config.disableAudio(true);config.setForegroundFPS(30);
+            Method status=CoopNativeScene.class.getDeclaredMethod("statusTap",float.class,float.class);status.setAccessible(true);
+            Field pending=field("pending");
+            new Lwjgl3Application(new ShatteredPixelDungeon(new DesktopPlatformSupport(){@Override public void updateSystemUI(){}}){
+                final long deadline=System.nanoTime()+115_000_000_000L;
+                int phase=0,frames=0,a=-1,b=-1,hawkId=-1,spawnCell=-1;
+                long rev;float ownTime,mateTime,clock,charge;
+                String prefix="game-D1-hawk-"+owner+"-";
+                @Override public void create(){super.create();CoopNativeScene.connect("127.0.0.1",port,"",slot,token);}
+                void before(JsonValue f){
+                    rev=f.getLong("revision");ownTime=hero(f,owner).getFloat("nextTime");
+                    mateTime=hero(f,1-owner).getFloat("nextTime");clock=f.getFloat("decisionTime");charge=f.getFloat("armorCharge");
+                }
+                void instant(JsonValue f,String action){
+                    check(f.getLong("revision")>rev&&action.equals(f.get("event").getString("kind",""))
+                            &&f.get("event").getInt("actorId")==hero(f,owner).getInt("id"),"native actual owner receipt "+action);
+                    nearTime(hero(f,owner).getFloat("nextTime"),ownTime,"original zero own time");
+                    nearTime(hero(f,1-owner).getFloat("nextTime"),mateTime,"original zero peer time");
+                    nearTime(f.getFloat("decisionTime"),clock,"original zero decision time");
+                }
+                void waitTurn(CoopNativeScene scene,boolean ready)throws Exception{
+                    if(ready)gesture(button(scene,"等待"),"onClick");
+                }
+                void done(JsonValue f,CoopNativeClient client)throws Exception{
+                    if(both(root,"hawk-returned")&&client.rttMillis()>=0){
+                        marker(root,"seat-"+slot+".done",f.getString("stream")+" "+a+" "+b+" "+slot+" "+f.getLong("revision")+" "+client.rttMillis());
+                        phase=99;System.out.println("PASS actual Spirit Hawk GL native Crown menu, summon, unseen scout pointer, own recall pointer and rendered sprite seat="+slot+" owner="+owner);
+                    }
+                }
+                @Override public void render(){
+                    super.render();
+                    try{
+                        check(System.nanoTime()<deadline,"Spirit Hawk GL timeout phase="+phase+" owner="+owner+" seat="+slot);
+                        if(phase==99){if(java.nio.file.Files.exists(root.resolve("stop")))com.badlogic.gdx.Gdx.app.exit();return;}
+                        if(!(Game.scene() instanceof CoopNativeScene))return;
+                        CoopNativeScene scene=(CoopNativeScene)Game.scene();JsonValue f=scene.frame();
+                        if(f==null||f.getBoolean("paused"))return;
+                        CoopNativeClient client=(CoopNativeClient)field("client").get(scene);
+                        boolean ready=f.getInt("dueSlot")==slot&&pending.getLong(scene)<0&&client.ready()
+                                &&client.latest().getLong("revision")==f.getLong("revision")&&client.latest().getLong("inputEpoch")==f.getLong("inputEpoch");
+                        int pa=hero(f,0).getInt("cell"),pb=hero(f,1).getInt("cell");
+                        if(a<0){a=pa;b=pb;}
+                        check(a==pa&&b==pb,"summon/commands never move either original hero");
+                        JsonValue ally=hawk(f,owner);
+                        check(hawk(f,1-owner)==null,"no counterfeit peer hawk");
+                        if(slot!=owner)check(f.getInt("armorAbility")==0&&!f.getBoolean("armorTargeting"),"peer's independent crown remains unselected");
+                        if(phase==0){
+                            check(f.getBoolean("crownUnlocked")&&f.getInt("armorAbility")==0&&third(f)
+                                    &&f.getString("personalFov").charAt(scout)=='0'&&f.getInt("depth")==1,
+                                    "real physical Crown independently offers third ability; target not in personal vision");
+                            if(++frames<5)return;
+                            capture(root,prefix+"initial-seat-"+slot);marker(root,"hawk-initial-"+slot,"ok");frames=0;phase=1;return;
+                        }
+                        if(!both(root,"hawk-initial"))return;
+                        if(slot!=owner){
+                            if(phase==1){
+                                if(ally==null){
+                                    if(!java.nio.file.Files.exists(root.resolve("hawk-selecting"))||java.nio.file.Files.exists(root.resolve("hawk-chosen")))waitTurn(scene,ready);
+                                    return;
+                                }
+                                if(++frames<5)return;
+                                sprite(scene,ally);hawkId=ally.getInt("id");spawnCell=ally.getInt("cell");
+                                capture(root,prefix+"summoned-seat-"+slot);marker(root,"hawk-summoned-"+slot,"ok");
+                                phase=2;frames=0;return;
+                            }
+                            check(ally!=null&&ally.getInt("id")==hawkId,"same actual owner's native hawk persists");
+                            if(phase==2){
+                                if(both(root,"hawk-summoned"))waitTurn(scene,ready);
+                                if(!java.nio.file.Files.exists(root.resolve("hawk-scout-command"))||ally.getInt("cell")!=scout)return;
+                                check(f.getString("personalFov").charAt(scout)=='0'&&f.getString("teamFov").charAt(scout)=='1',
+                                        "shared native exploration, not forged peer personal sight");
+                                if(++frames<5)return;
+                                sprite(scene,ally);capture(root,prefix+"scouted-seat-"+slot);marker(root,"hawk-revealed-"+slot,"ok");
+                                phase=3;frames=0;return;
+                            }
+                            if(phase==3){
+                                if(!java.nio.file.Files.exists(root.resolve("hawk-recall-command"))||!near(ally.getInt("cell"),hero(f,owner).getInt("cell"),f.getInt("width"))){
+                                    if(both(root,"hawk-revealed"))waitTurn(scene,ready);return;
+                                }
+                                if(++frames<5)return;
+                                sprite(scene,ally);capture(root,prefix+"recalled-seat-"+slot);marker(root,"hawk-returned-"+slot,"ok");
+                                phase=4;return;
+                            }
+                            if(phase==4)done(f,client);
+                            return;
+                        }
+                        if(phase==1&&ready){
+                            openArmor(scene,f,status);
+                            WndOptions choices=window(scene,WndOptions.class);
+                            String expected=new com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.huntress.SpiritHawk().name();
+                            check(choices.agentMinCliOptionButtons().length==4&&expected.equals(choices.agentMinCliOptionButtons()[2].agentMinControlText()),
+                                    "actual third original Spirit Hawk menu option enabled");
+                            phase=2;frames=0;return;
+                        }
+                        if(phase==2){
+                            if(++frames<5)return;
+                            capture(root,prefix+"crown-choices-seat-"+slot);
+                            check(window(scene,WndOptions.class).agentMinSelectOption(2),"actual third crown selection control");
+                            phase=3;frames=0;return;
+                        }
+                        if(phase==3){
+                            if(++frames<5)return;
+                            capture(root,prefix+"crown-confirm-seat-"+slot);before(f);marker(root,"hawk-selecting","ok");
+                            choose(scene,"确认觉醒");phase=4;frames=0;return;
+                        }
+                        if(phase==4&&f.getInt("armorAbility")==3){
+                            check(f.getLong("revision")>rev,"native original Crown choice committed");
+                            nearTime(hero(f,owner).getFloat("nextTime"),ownTime+1,"native Crown awakening time");
+                            nearTime(hero(f,1-owner).getFloat("nextTime"),mateTime,"native Crown awakening never advances peer");
+                            nearTime(f.getFloat("armorCharge"),50f,"original physical class armor initial charge");
+                            check(!f.getBoolean("armorTargeting")&&ally==null,"actual chosen but unsummoned");
+                            marker(root,"hawk-chosen","ok");phase=40;return;
+                        }
+                        if(phase==40&&ready){
+                            check(f.getBoolean("armorActionAllowed"),"native activation available");
+                            openArmor(scene,f,status);phase=5;frames=0;return;
+                        }
+                        if(phase==5){
+                            if(++frames<5)return;
+                            capture(root,prefix+"summon-menu-seat-"+slot);before(f);choose(scene,"释放能力");phase=6;frames=0;return;
+                        }
+                        if(phase==6&&ally!=null){
+                            nearTime(hero(f,owner).getFloat("nextTime"),ownTime+1,"original one-turn summon");
+                            nearTime(hero(f,1-owner).getFloat("nextTime"),mateTime,"original summon doesn't advance peer");
+                            nearTime(f.getFloat("armorCharge"),charge-35f,"original 35 charge summon");
+                            check(f.getBoolean("armorTargeting")&&f.getFloat("armorChargeUse")==0,"original native hawk command remains zero charge");
+                            if(++frames<5)return;
+                            sprite(scene,ally);hawkId=ally.getInt("id");spawnCell=ally.getInt("cell");
+                            capture(root,prefix+"summoned-seat-"+slot);marker(root,"hawk-summoned-"+slot,"ok");phase=7;frames=0;return;
+                        }
+                        if(phase>=7&&phase<=15)check(ally!=null&&ally.getInt("id")==hawkId,"native original entity identity remains");
+                        if(phase==7&&both(root,"hawk-summoned")&&ready){
+                            check(f.getString("personalFov").charAt(scout)=='0'&&f.getString("teamFov").charAt(scout)=='0'
+                                    &&f.get("terrain").getInt(scout)<0,"unseen and undisclosed terrain in actual map before scout");
+                            openArmor(scene,f,status);choose(scene,"指挥飞鹰");phase=8;frames=0;return;
+                        }
+                        if(phase==8){
+                            if(++frames<5)return;
+                            check(field("aimedKind").get(scene)==Kind.TARGET_ARMOR_ABILITY,"actual native aim opened by menu");
+                            capture(root,prefix+"unknown-aim-seat-"+slot);before(f);pointer(scene,scout,f);phase=9;return;
+                        }
+                        if(phase==9&&ready&&f.getLong("revision")>rev){
+                            instant(f,"TARGET_ARMOR_ABILITY");nearTime(f.getFloat("armorCharge"),charge,"scout zero extra charge");
+                            marker(root,"hawk-scout-command","ok");phase=10;frames=0;return;
+                        }
+                        if(phase==10){
+                            if(ally.getInt("cell")!=scout){waitTurn(scene,ready);return;}
+                            check(spawnCell!=scout&&f.getString("personalFov").charAt(scout)=='1'
+                                    &&f.get("terrain").getInt(scout)>=0,"real native flying actor arrived and revealed previously unknown tile");
+                            if(++frames<5)return;
+                            sprite(scene,ally);capture(root,prefix+"scouted-seat-"+slot);marker(root,"hawk-revealed-"+slot,"ok");phase=11;frames=0;return;
+                        }
+                        if(phase==11&&both(root,"hawk-revealed")&&ready){
+                            openArmor(scene,f,status);choose(scene,"指挥飞鹰");phase=12;frames=0;return;
+                        }
+                        if(phase==12){
+                            if(++frames<5)return;
+                            capture(root,prefix+"recall-aim-seat-"+slot);before(f);pointer(scene,hero(f,owner).getInt("cell"),f);phase=13;return;
+                        }
+                        if(phase==13&&ready&&f.getLong("revision")>rev){
+                            instant(f,"TARGET_ARMOR_ABILITY");nearTime(f.getFloat("armorCharge"),charge,"recall zero extra charge");
+                            marker(root,"hawk-recall-command","ok");phase=14;frames=0;return;
+                        }
+                        if(phase==14){
+                            if(!near(ally.getInt("cell"),hero(f,owner).getInt("cell"),f.getInt("width"))){waitTurn(scene,ready);return;}
+                            if(++frames<5)return;
+                            sprite(scene,ally);capture(root,prefix+"recalled-seat-"+slot);marker(root,"hawk-returned-"+slot,"ok");
+                            phase=15;return;
+                        }
+                        if(phase==15)done(f,client);
+                    }catch(Throwable e){e.printStackTrace();System.exit(2);}
+                }
+            },config);
+        }
+    }
 }
