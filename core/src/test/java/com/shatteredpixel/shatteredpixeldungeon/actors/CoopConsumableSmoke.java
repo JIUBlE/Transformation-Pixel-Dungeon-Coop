@@ -11,6 +11,9 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.war.PrimordialH
 import com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleController;
 import com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleRules.OrderKind;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.LeatherArmor;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Artifact;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass;
+import com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarVictory;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfMagicMissile;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon;
@@ -1260,6 +1263,7 @@ public final class CoopConsumableSmoke {
             if(mode.equals("solo")){soloLoanRegression();return;}
             if(mode.equals("escrow-read")){restorePrivateEscrow(path);return;}
             boolean escrow=mode.equals("escrow-write");
+            boolean reward=mode.equals("reward-win")||mode.equals("reward-loss");
             boolean exit=mode.equals("exit");
             com.shatteredpixel.shatteredpixeldungeon.GamesInProgress.selectedClass=HeroClass.WARRIOR;
             Dungeon.seed=exit?987654321L:123456789L;Dungeon.daily=Dungeon.dailyReplay=false;Dungeon.customSeedText="";
@@ -1286,6 +1290,22 @@ public final class CoopConsumableSmoke {
             check(spawn>=0,"real entrance companion fixture cell");
             companion.viewDistance=tower.viewDistance;
             try(CoopParty party=CoopParty.attach(tower,primary,companion,spawn)){
+                Wand[] rewardWands=reward?new Wand[2]:null;
+                Artifact[] rewardArtifacts=reward?new Artifact[2]:null;
+                if(reward)for(int seat=0;seat<2;seat++){
+                    Hero h=party.heroes()[seat];
+                    Wand wand=new WandOfMagicMissile();wand.identify(false);wand.cursed=false;wand.cursedKnown=true;
+                    wand.curCharges=wand.maxCharges;wand.partialCharge=.375f;
+                    check(wand.collect(h.belongings.backpack),"native reward owner wand fixture");
+                    rewardWands[seat]=wand;
+                    Artifact artifact=new TimekeepersHourglass();artifact.identify(false);artifact.cursed=false;
+                    check(h.belongings.artifact==null,"controlled original artifact equipment slot");
+                    // Controlled equipment fixture only; the War charge clear/refill is the actual native action.
+                    h.belongings.artifact=artifact;artifact.activate(h);artifact.fillBattleCharge();
+                    check(artifact.getArtifactCharge()==5f,"native initial worn artifact charge");
+                    rewardArtifacts[seat]=artifact;
+                    Buff.affectUnadjusted(h,Recharging.class,80f);
+                }
                 if(!exit){
                     Buff.affect(primary,MagicImmune.class,100f);
                     Buff.affect(companion,MagicImmune.class,130f);
@@ -1318,6 +1338,7 @@ public final class CoopConsumableSmoke {
                 protectedBoth(party,battle);
                 check(battle.spectatorCells()[1]-battle.spectatorCells()[0]==6
                         &&tower.distance(primary.pos,companion.pos)<=2,"original native hero/Boss seat distance and nearby companion");
+                if(reward){exerciseNativeRewards(party,tower,battle,rewardWands,rewardArtifacts,mode.equals("reward-win"));return;}
                 WarEquipmentLoans loans=battle.loans();
                 long[] loanIds=exerciseLoans(party,battle);
                 long[] rangedIds=exerciseRangedLoans(party,battle);
@@ -1497,6 +1518,131 @@ public final class CoopConsumableSmoke {
             check(Actor.absoluteTime()==before,"native loan and return remain zero-time during preparation");
             System.out.println("PASS both real native command seats, crossed-bag/return and spectator rejection, physical shared-book loans and owner return");
             return result;
+        }
+        private static void exerciseNativeRewards(CoopParty party,
+                com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossLevel tower,WarBattleController battle,
+                Wand[] wands,Artifact[] artifacts,boolean win){
+            Hero a=party.heroes()[0],b=party.heroes()[1];WarEquipmentLoans book=battle.loans();
+            for(int seat=0;seat<2;seat++){
+                Hero owner=party.heroes()[seat];
+                check(party.ownerOf(wands[seat])==owner&&wands[seat].curCharges==0&&wands[seat].partialCharge==0f
+                        &&artifacts[seat].getArtifactCharge()==0f
+                        &&owner.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarSituation.class)!=null,
+                        "actual original arena entry clears each separate owner's charge and installs native status "+seat);
+            }
+            long wandLoan=-1;
+            if(win){
+                wandLoan=book.lend(b,nativeUnit(HeroClass.MAGE).id(),WarEquipmentLoans.Slot.WAND,wands[1]);
+                fillNativePack(b);
+                boolean specializedFull=false;
+                for(int i=0;i<200;i++){
+                    Wand filler=new WandOfMagicMissile();
+                    if(!filler.collect(b.belongings.backpack)){specializedFull=true;break;}
+                }
+                check(specializedFull,"controlled actual full wand storage for final reward");
+            }
+            CoopFloorDriver driver=new CoopFloorDriver(party);long sequence=0;
+            for(int wave=1;wave<=(win?3:1);wave++){
+                check(battle.startWave(party.heroes()[wave%2]),"actual reward native wave start "+wave);
+                com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.WarEye core=null;
+                com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob hostile=null;
+                java.util.ArrayList<PrimordialHero> units=new java.util.ArrayList<>();
+                for(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob mob:tower.mobs){
+                    if(mob instanceof PrimordialHero&&battle.controls((PrimordialHero)mob))units.add((PrimordialHero)mob);
+                    if(mob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.WarEye)core=(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.WarEye)mob;
+                }
+                check(core!=null&&units.size()==4,"actual four-role native reward wave roster");
+                for(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob mob:tower.mobs)
+                    if(Actor.isHostile(units.get(0),mob)&&!(mob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.WarKnight))hostile=mob;
+                check(hostile!=null,"actual hostile for controlled real army defeat");
+                final com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.WarEye objective=core;
+                final com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob enemy=hostile;
+                Actor.addDelayed(new Actor(){
+                    {actPriority=VFX_PRIO;}
+                    @Override protected boolean act(){
+                        if(win)objective.damage(10000,units.get(0),DamageTag.PHYSICAL);
+                        else for(PrimordialHero unit:units)for(int i=0;i<4&&unit.isAlive();i++)
+                            unit.damage(10000,enemy,DamageTag.PHYSICAL);
+                        Actor.remove(this);return true;
+                    }
+                },0);
+                for(int n=0;n<500&&battle.phase()==com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleRules.Phase.COMMAND;n++){
+                    Actor due=driver.due();check(due!=null,"actual original reward wave scheduler");
+                    if(due instanceof Hero&&driver.recovery(party.slotOf((Hero)due))==null)
+                        check(party.inputs().submit(party.slotOf((Hero)due),++sequence,party.inputs().epoch(),Kind.WAIT,-1),"actual duel reward WAIT");
+                    check(driver.advanceOne()==CoopFloorDriver.Result.ADVANCED,"real native reward resolution");
+                }
+                check(battle.wins()==(win?wave:0),"actual earned wave result, never assigned");
+                if(win&&wave<3)check(battle.phase()==com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleRules.Phase.WAVE_BREAK,
+                        "original native wave break before next reward wave");
+            }
+            check(battle.phase()==com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleRules.Phase.DUEL_READY,"actual original command outcome");
+            if(win){
+                for(HeroClass role:new HeroClass[]{HeroClass.WARRIOR,HeroClass.MAGE,HeroClass.ROGUE,HeroClass.HUNTRESS})
+                    check(WarVictory.rewards(battle,role),"actual surviving original reward role "+role);
+                check(book.loan(wandLoan).state()==WarEquipmentLoans.State.RETURNED&&party.warReturnIds(b).size()==1
+                        &&party.warReturnItem(b,party.warReturnIds(b).get(0))==wands[1]&&party.ownerOf(wands[1])==null
+                        &&party.warReturnIds(a).isEmpty(),"actual full-pack final command award wand remains original seat private escrow");
+            }
+            for(int seat=0;seat<2;seat++){
+                Hero h=party.heroes()[seat];
+                if(win){
+                    check(wands[seat].curCharges==wands[seat].maxCharges&&wands[seat].partialCharge==0f
+                            &&artifacts[seat].getArtifactCharge()==5f
+                            &&h.buff(WarVictory.WandRecharge.class)!=null&&h.buff(WarVictory.WornRecharge.class)!=null
+                            &&h.buff(WarVictory.BattleSight.class)!=null,"actual three-win owner charges and native sustained rewards "+seat);
+                }else{
+                    check(wands[seat].curCharges==0&&h.buff(WarVictory.WandRecharge.class)==null
+                            &&h.buff(WarVictory.WornRecharge.class)==null&&h.buff(WarVictory.BattleSight.class)==null,
+                            "actual zero-win owner has no victory charge/recharge/sight award "+seat);
+                }
+            }
+            if(win)check(a.buff(WarVictory.WandRecharge.class)!=b.buff(WarVictory.WandRecharge.class)
+                    &&a.buff(WarVictory.WornRecharge.class)!=b.buff(WarVictory.WornRecharge.class)
+                    &&a.buff(WarVictory.BattleSight.class)!=b.buff(WarVictory.BattleSight.class),"distinct native buff instances for true seats");
+            final com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.WarKnight boss=battle.liveOwner();
+            check(boss.interact(b)&&battle.phase()==com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleRules.Phase.DUEL,
+                    "original real duel start from actual companion");
+            for(Hero owner:party.heroes()){
+                check(WarVictory.heavenPunishment(owner)==!win&&WarVictory.heroSpeed(owner,4f)==(win?8f:3f)
+                        &&WarVictory.attackDelay(owner,.25f)==(win?.25f:.5f)
+                        &&WarVictory.incomingDamageFactor(owner,false)==(win?.5f:1.5f),"exact original participant speed/attack/damage factors");
+                int hp=boss.HP;boss.damage(4,owner,DamageTag.PHYSICAL,DamageTag.NO_ARMOR);
+                check(hp-boss.HP==(win?6:2),"real original boss physical packet for actual seat "+party.slotOf(owner)+" delta="+(hp-boss.HP));
+                hp=boss.HP;Object effect=new Object();
+                party.combatStats().withActorEffect(owner,boss,effect,()->boss.damage(4,effect,DamageTag.MAGICAL,DamageTag.HERO_CAST,DamageTag.NO_ARMOR));
+                check(hp-boss.HP==(win?8:2),"real original exact attributed cast damage seat "+party.slotOf(owner)+" delta="+(hp-boss.HP));
+                if(win){
+                    hp=boss.HP;boss.damage(4,owner,DamageTag.PHYSICAL,DamageTag.MISSILE_WEAPON,DamageTag.NO_ARMOR);
+                    check(hp-boss.HP==9,"real original combined physical and missile reward seat "+party.slotOf(owner));
+                }
+                for(ShieldBuff shield:owner.buffs(ShieldBuff.class))shield.detach();
+                owner.HT=1000;owner.HP=1000;
+                owner.damage(20,boss,DamageTag.PHYSICAL,DamageTag.NO_ARMOR);
+                check(1000-owner.HP==(win?10:30),"real native damage received factor seat "+party.slotOf(owner)+" delta="+(1000-owner.HP));
+            }
+            int hp=boss.HP;boss.damage(4,new Object(),DamageTag.MAGICAL,DamageTag.HERO_CAST,DamageTag.NO_ARMOR);
+            check(hp-boss.HP==4,"unknown source cannot gain either seat's combat reward or penalty");
+            check(WarVictory.outgoingDamage(b,10,a,DamageTag.PHYSICAL)==10
+                    &&WarVictory.outgoingDamage(a,10,b,DamageTag.PHYSICAL)==10,"War outgoing reward never amplifies teammate attacks");
+            if(!win){
+                // Actual attack path from the second Hero must install original target-side penalty.
+                b.attack(boss,1f,0f,1f,DamageTag.PHYSICAL);
+                WarVictory.TargetProtection marker=boss.buff(WarVictory.TargetProtection.class);
+                check(marker!=null,"actual companion native attack installs zero-win target protection");
+                a.attack(boss,1f,0f,1f,DamageTag.PHYSICAL);
+                check(boss.buff(WarVictory.TargetProtection.class)==marker,"both attacks share one original target-turn protection");
+            }
+            tower.onBeforeLevelLeave();
+            check(battle.cleanupComplete(),"actual native duel exit cleanup");
+            for(Hero h:party.heroes())check(h.buff(WarVictory.WandRecharge.class)==null&&h.buff(WarVictory.WornRecharge.class)==null
+                    &&h.buff(WarVictory.BattleSight.class)==null&&h.buff(Recharging.class)!=null
+                    &&h.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarSituation.class)==null,
+                    "original source-scoped reward/status cleanup leaves unrelated native recharge");
+            if(win)check(party.warReturnItem(b,party.warReturnIds(b).get(0))==wands[1]&&wands[1].curCharges==wands[1].maxCharges,
+                    "private escrow wand keeps earned original charge after duel exit");
+            System.out.println("PASS actual native War "+(win?"three-win all survivor roles":"zero-win defeat")
+                    +" both separate owners' entry resources, source-bound rewards/penalties, real damage and cleanup");
         }
         private static void fillNativePack(Hero owner){
             for(int i=0;i<200;i++){

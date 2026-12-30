@@ -601,7 +601,7 @@ public abstract class Char extends Actor {
 
 		}
 
-		if (this == Dungeon.hero) WarVictory.armAttackTarget(this, enemy);
+		if (this instanceof Hero) WarVictory.armAttackTarget(this, enemy);
 
 		if (attackAlwaysHits(enemy, attackTags.toArray(new DamageTag[0]))
 				|| hit(this, enemy, accMulti, attackTags.toArray(new DamageTag[0]))) {
