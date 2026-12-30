@@ -169,7 +169,7 @@ def cleanup_adb(serial, *args, timeout=10):
 
 
 def app_file(serial, name, contents):
-    if name not in {"invite", "go", "release"}:
+    if name not in {"invite", "go", "release", "finish"}:
         raise ValueError("Unsupported private test file")
     # No secret as a command argument; test-only file or private provider.
     if RELEASE_PROBE:
@@ -181,7 +181,7 @@ def app_file(serial, name, contents):
 
 
 def mailbox_uri(name):
-    if name not in {"invite","go","release","ready","committed"}:
+    if name not in {"invite","go","release","finish","ready","committed","released"}:
         raise ValueError("Unsupported mailbox entry")
     return "content://"+TEST_PACKAGE+".tpd-probe/"+name
 
@@ -197,7 +197,7 @@ def denied_mailbox_shell_access(serial):
 
 
 def read_receipt(serial, name, timeout=10):
-    if name not in {"ready", "committed"}:
+    if name not in {"ready", "committed", "released"}:
         raise ValueError("Unsupported receipt")
     p = (adb(serial,"exec-out","content","read","--uri",mailbox_uri(name),"--user","0",allow_failure=True,timeout=timeout)
          if RELEASE_PROBE else adb(serial,"exec-out","run-as",PACKAGE,"cat","files/"+PREFIX+name,allow_failure=True,timeout=timeout))
@@ -284,6 +284,30 @@ def wait_receipt(serial, slot, protocol, name, phase, processes, authority, dead
             return validate(value,slot,protocol,phase)
         time.sleep(min(.2,max(0,deadline-time.monotonic())))
     raise RuntimeError("Android paired receipt deadline exceeded")
+
+
+def paired_release_barrier(serials, protocol, committed, processes, authority):
+    # Phase 1: both acknowledgments must be written by still-connected
+    # instrumentation and exactly match their prior validated WAIT receipts.
+    # The host may not permit either process to finish before BOTH pass.
+    deadline=time.monotonic()+100
+    for i,s in enumerate(serials):
+        phase(f"seat{i}-release-barrier")
+        app_file(s,"release",b"release\n")
+    acknowledgments=[]
+    for i,s in enumerate(serials):
+        phase(f"seat{i}-connected-release-ack")
+        r=wait_receipt(s,i,protocol,"released","wait-committed",processes,authority,deadline)
+        if r!=committed[i]:raise RuntimeError("Release acknowledgment differs from exact WAIT receipt")
+        acknowledgments.append(r)
+    paired(*acknowledgments)
+    if authority.poll() is not None or any(p.poll() is not None for p in processes):
+        raise RuntimeError("Process exited before both connected release acknowledgments")
+    # Phase 2: acceptance boundary is now proven for both, so sequential
+    # finish transfers may intentionally let the other process disconnect.
+    for i,s in enumerate(serials):
+        phase(f"seat{i}-finish-barrier")
+        app_file(s,"finish",b"finish\n")
 
 
 def main():
@@ -462,9 +486,7 @@ def main():
             paired(committed[0],committed[1])
             if committed[1-first]["commitRevision"]<=committed[first]["commitRevision"]:
                 raise RuntimeError("Wait commits were not in authoritative order")
-            for i,s in enumerate(serials):
-                phase(f"seat{i}-release-barrier")
-                app_file(s,"release",b"release\n")
+            paired_release_barrier(serials,protocol,committed,processes,authority)
             for i,p in enumerate(processes):
                 phase(f"seat{i}-instrument-result")
                 p.wait(timeout=45)
@@ -483,6 +505,7 @@ def main():
                      "status":"passed-two-android-emulator-native-tls-wait","realAndroidEmulators":2,
                      "twoPhysicalAndroidDeviceAcceptance":False,"releaseReady":False,"deploymentAllowed":False,
                      "onboardingViaRealMenu":True,"tlsPinned":True,"bothNativeWaitCommitted":True,
+                     "pairedReleaseAcknowledged":True,
                      "seats":committed}
             with a.receipt.open("x",encoding="utf-8") as f:json.dump(receipt,f,indent=2);f.write("\n")
             print("PASS actual two Android emulators with same native authority (not physical acceptance)",flush=True)
