@@ -3548,4 +3548,66 @@ public final class CoopNativeNetworkSmoke {
             }
         }
     }
+
+    public static final class TowerFuryPurityNetworkSmoke {
+        private static JsonValue cleared(Remote r,int slot,int center,long after){
+            for(JsonValue f:r.packets)if("frame".equals(f.getString("type"))&&f.getLong("revision")>after
+                    &&CoopSlimeNetworkSmoke.buff(player(f,slot),"Frost")
+                    &&!CoopSlimeHazardsNetworkSmoke.hazard(f,center,4))return f;
+            return null;
+        }
+        private static JsonValue bottle(JsonValue f,int image){
+            for(JsonValue i:f.get("inventory"))if(i.getInt("image")==image)return i;
+            return null;
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);AtomicReference<Throwable> failure=new AtomicReference<>();
+            java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);
+            int[] proof=new int[3];
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-fury-purity-wire-"),"0.3.2fix1",1006);
+                    long seed=com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke.TowerFuryPuritySmoke.networkFixture(seat);
+                    proof[0]=com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke.TowerFuryPuritySmoke.center;
+                    proof[1]=com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke.TowerFuryPuritySmoke.potionImage;
+                    proof[2]=com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke.TowerFurySmoke.aim;
+                    com.watabou.utils.Random.restoreCoopBase(seed);
+                    java.lang.reflect.Constructor<CoopGeneratedRun> ctor=CoopGeneratedRun.class.getDeclaredConstructor(Level.class,CoopParty.class);ctor.setAccessible(true);
+                    try(CoopGeneratedRun run=ctor.newInstance(Dungeon.level,
+                            com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke.TowerFurySmoke.party)){ready.countDown();server.serve(run);}
+                }catch(Throwable e){failure.set(e);ready.countDown();server.close();}
+            },"native-fury-purity-auth");authority.start();
+            try{
+                check(ready.await(60,java.util.concurrent.TimeUnit.SECONDS)&&failure.get()==null,"actual controlled native hazard fixture ready");
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                    await(()->stable(a,b)&&a.client.ready()&&b.client.ready(),a,b);Remote own=seat==0?a:b,peer=seat==0?b:a;
+                    JsonValue held=bottle(own.f(),proof[1]);
+                    check(held!=null&&held.getInt("quantity")==2&&(held.get("knownType")==null||held.get("knownType").isNull())
+                            &&CoopSlimeHazardsNetworkSmoke.hazard(own.f(),proof[0],4),"actual unknown physical bottle and visible original toxic gas");
+                    boolean peerVisible=peer.f().getString("renderFov").charAt(proof[0])=='1';
+                    check(CoopSlimeHazardsNetworkSmoke.hazard(peer.f(),proof[0],4)==peerVisible,"native personal visibility boundary before clearance");
+                    int privateHandle=held.getInt("handle");
+                    check(!TowerFuryBurnFreezeNetworkSmoke.hasHandle(peer.f(),privateHandle),"no private physical owner capability on peer");
+                    JsonValue wand=TowerChaosNetworkSmoke.wand(own);int charges=wand.getInt("wandCharges"),actor=player(own.f(),seat).getInt("id");
+                    float time=player(own.f(),seat).getFloat("nextTime");long rev=own.f().getLong("revision");
+                    long seq=own.client.submit(Kind.ZAP_WAND,wand.getInt("handle"),proof[2]);check(seq>=0,"real physical authenticated wand input");
+                    await(()->own.event(actor,"ZAP_WAND",rev)!=null&&peer.event(actor,"ZAP_WAND",rev)!=null,a,b);
+                    await(()->cleared(a,seat,proof[0],rev)!=null&&cleared(b,seat,proof[0],rev)!=null,a,b);
+                    JsonValue x=cleared(own,seat,proof[0],rev),y=cleared(peer,seat,proof[0],rev);
+                    check(x.getLong("revision")==y.getLong("revision")&&x.getFloat("time")==time&&y.getFloat("time")==time,
+                            "actual same native environmental clearance + Frost event with exact clock");
+                    JsonValue remaining=bottle(x,proof[1]);
+                    check(remaining!=null&&remaining.getInt("quantity")==1&&"PotionOfPurity".equals(remaining.getString("knownType",""))
+                            &&!TowerFuryBurnFreezeNetworkSmoke.hasHandle(y,privateHandle),"native physical one bottle shatters, identifies and remains private");
+                    await(()->stable(a,b),a,b);
+                    check(TowerChaosNetworkSmoke.wand(own).getInt("wandCharges")==charges-1,"only one original physical charge");
+                    System.out.println("PASS real dual TCP native Purity clears actual disclosed gas, identifies one physical bottle, exact event/time seat="+seat);
+                }
+            }finally{
+                server.close();authority.join(10000);check(!authority.isAlive(),"actual Purity authority stopped");
+                if(failure.get()!=null)throw new AssertionError("native Fury Purity authority failure",failure.get());
+            }
+        }
+    }
 }

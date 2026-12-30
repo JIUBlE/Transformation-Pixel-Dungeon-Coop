@@ -4384,3 +4384,39 @@ tasks.register('runCoopTowerFuryBurnFreezeSmoke') {
     }
 }
 tasks.named('runCoopNativeWarEntrySmoke') { dependsOn tasks.named('runCoopTowerFuryBurnFreezeSmoke') }
+
+/** Native initial Fury Frost breaks the original Purity bottle and executes
+ * its exact connected area clear and special EternalFire whole-wall rule. */
+tasks.register('runCoopTowerFuryPuritySmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        def runActor = { String mode,String seat,String mob,String thief,File room ->
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke$TowerFuryPuritySmoke'
+                workingDir = rootProject.projectDir
+                args mode, seat, mob, thief, room.absolutePath
+                systemProperty 'file.encoding','UTF-8'
+            }
+        }
+        ['0','1'].each { seat ->
+            ['false','true'].each { mob ->
+                def room=java.nio.file.Files.createTempDirectory('tpd-fury-purity-room-').toFile()
+                try { ['write','read'].each { mode -> runActor(mode,seat,mob,'false',room) } }
+                finally { delete room }
+            }
+            def room=java.nio.file.Files.createTempDirectory('tpd-fury-purity-thief-').toFile()
+            try { runActor('run',seat,'false','true',room) }
+            finally { delete room }
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke$TowerFuryPurityNetworkSmoke'
+                workingDir = rootProject.projectDir
+                args seat
+                systemProperty 'file.encoding','UTF-8'
+            }
+        }
+    }
+}
+tasks.named('runCoopNativeWarEntrySmoke') { dependsOn tasks.named('runCoopTowerFuryPuritySmoke') }
