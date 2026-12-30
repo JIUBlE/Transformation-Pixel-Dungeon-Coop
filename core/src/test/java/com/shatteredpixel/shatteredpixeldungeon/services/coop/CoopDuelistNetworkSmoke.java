@@ -1745,4 +1745,78 @@ public final class CoopDuelistNetworkSmoke {
         }
     }
 
+    public static final class ElementalSweepingNetworkSmoke {
+        static boolean primary(String k){return !"Sweeping".equals(k);}
+        static boolean kill(String k){return k.contains("Kill");}
+        static boolean consent(String k){return k.endsWith("Peer");}
+        static int hp(JsonValue f,int cell){
+            JsonValue mob=ElementalFatalNetworkSmoke.enemy(f,cell);return mob==null?0:mob.getInt("hp");
+        }
+        static void cast(Remote a,Remote b,int seat,int target,String k,float delay)throws Exception{
+            Remote h=seat==0?a:b,p=seat==0?b:a;CoopMissileNetworkSmoke.due(a,b,seat);
+            int c=target+1,pHP=player(p.f(),1-seat).getInt("hp");
+            float charge=h.f().getFloat("armorCharge"),own=player(h.f(),seat).getFloat("nextTime"),peer=player(p.f(),1-seat).getFloat("nextTime");
+            if(kill(k))check(Math.abs(charge-25f)<.002f,"exact only one native cost before original kill replay");
+            long id=ElementalDotNetworkSmoke.cast(a,b,seat,target);
+            JsonValue hf=FeintNetworkSmoke.actionFrame(h,id),pf=FeintNetworkSmoke.actionFrame(p,id);
+            check(Math.abs(hf.getFloat("armorCharge")-charge+25f)<.002f,"one native charge for actual repeat");
+            for(JsonValue f:new JsonValue[]{hf,pf}){
+                check(Math.abs(player(f,seat).getFloat("nextTime")-own-delay)<.004f&&
+                        Math.abs(player(f,1-seat).getFloat("nextTime")-peer)<.002f,"actual one owner attack delay and independent peer deadline");
+                check(hp(f,c)==hp(hf,c)&&hp(f,c+3)==hp(hf,c+3)&&hp(f,c-3)==hp(hf,c-3)&&hp(f,target)==hp(hf,target),
+                        "same actual primary sweep and cone damage in both committed views");
+                check(hp(f,c)>0&&hp(f,c)<500&&hp(f,c+3)>0&&hp(f,c+3)<500,"native actual cone hits");
+                check(consent(k)?player(f,1-seat).getInt("hp")<pHP:player(f,1-seat).getInt("hp")==pHP,
+                        "actual native cone consent/default protection");
+                if(kill(k))check(hp(f,target)==0&&hp(f,c+3)<477&&hp(f,c-3)<500,
+                        "real physical primary kill, actual outside sweep, and second native cone");
+                else if(primary(k))check(hp(f,target)>0&&hp(f,target)<500&&hp(f,c+3)>=477&&hp(f,c-3)<500,
+                        "actual native primary survives, one cone only");
+                else check(hp(f,c+3)>=477&&hp(f,c-3)==500,"actual single area cone, no outside weapon attack");
+            }
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String k=args[1];String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();AtomicReference<Float> delay=new AtomicReference<>();
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-elemental-sweeping-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,seat==0?HeroClass.DUELIST:HeroClass.WARRIOR,seat==1?HeroClass.DUELIST:HeroClass.WARRIOR)){
+                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopDuelistSmoke.ElementalSweepingSmoke.fixture(r,seat,k);
+                        delay.set(com.shatteredpixel.shatteredpixeldungeon.actors.CoopDuelistSmoke.ElementalDisplacementSmoke.delay(r,seat));
+                        com.watabou.utils.Random.restoreCoopBase(0L);
+                        ready.countDown();server.serve(r);
+                    }
+                }catch(Throwable t){failure.set(t);server.close();}
+                finally{ready.countDown();}
+            },"elemental-sweeping-native-authority");authority.start();
+            try{
+                check(ready.await(60,java.util.concurrent.TimeUnit.SECONDS)&&failure.get()==null,"native fixture "+failure.get());
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                    Remote h=seat==0?a:b,p=seat==0?b:a;CoopMissileNetworkSmoke.due(a,b,seat);
+                    int target=player(h.f(),seat).getInt("cell")+1;
+                    if(consent(k)){
+                        await(()->stable(a,b),a,b);
+                        long first=h.client.submit(Kind.FRIENDLY_FIRE_ON,-1,0);await(()->h.ack(first,true),a,b);
+                        check(!h.f().getBoolean("friendlyFire"),"single vote cannot activate FF");
+                        long second=p.client.submit(Kind.FRIENDLY_FIRE_ON,-1,0);
+                        await(()->p.ack(second,true)&&h.f().getBoolean("friendlyFire")&&p.f().getBoolean("friendlyFire"),a,b);
+                    }
+                    cast(a,b,seat,target,k,delay.get());
+                    await(()->stable(a,b),a,b);
+                    int finalPeer=player(h.f(),1-seat).getInt("hp"),bHp=hp(h.f(),target+4),main=hp(h.f(),target);
+                    h.close();await(()->p.f().getBoolean("paused"),p);
+                    try(Remote back=new Remote(server.port(),seat,seat==0?t0:t1)){
+                        await(()->stable(seat==0?back:p,seat==0?p:back),back,p);
+                        check(back.f().getInt("armorAbility")==2&&player(back.f(),1-seat).getInt("hp")==finalPeer
+                                &&hp(back.f(),target+4)==bHp&&hp(back.f(),target)==main,"true primary death/actual cone damage after authenticated reconnect");
+                    }
+                }
+            }finally{server.close();authority.join(15000);}
+            check(!authority.isAlive()&&failure.get()==null,"authority stopped "+failure.get());
+            System.out.println("PASS real TCP ElementalStrike "+k+" actual native sweeping replay and independent clocks seat "+seat);
+        }
+    }
+
 }
