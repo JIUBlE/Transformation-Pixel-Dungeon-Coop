@@ -390,7 +390,9 @@ public final class CoopNativeClient implements AutoCloseable {
                 com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ArmorAbility nativeAbility=armorNative[ability.asInt()-1];
                 boolean decoy=nativeAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.Decoy;
                 boolean smoke=nativeAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.SmokeBomb;
-                if(decoy?(armorTarget.asBoolean()!=(cost.asFloat()==0))
+                boolean hawk=nativeAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.huntress.SpiritHawk;
+                if(hawk?(armorTarget.asBoolean()&&cost.asFloat()!=0||cost.asFloat()==0&&!armorTarget.asBoolean()&&armorAllowed.asBoolean())
+                        :decoy?(armorTarget.asBoolean()!=(cost.asFloat()==0))
                         :(cost.asFloat()<=0||armorTarget.asBoolean()!=(smoke||nativeAbility.useTargeting())))
                     throw new IllegalArgumentException("armor targeting permission");
             }
