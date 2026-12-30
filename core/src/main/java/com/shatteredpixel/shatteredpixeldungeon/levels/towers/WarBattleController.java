@@ -526,21 +526,30 @@ public class WarBattleController extends Actor {
     }
     public boolean issueOrder(Hero requester, int unitId, WarBattleRules.OrderKind kind, int targetCell, int targetId) {
         if (!canCommand(requester)) return false;
-        if (CoopParty.active() != null && kind != WarBattleRules.OrderKind.WANDER) {
-            for (Hero commander : CoopParty.active().heroes()) if (commander.pos == targetCell || commander.id() == targetId) return false;
-            WarKnight boss = liveOwner();
-            if (boss != null && (boss.pos == targetCell || boss.id() == targetId)) return false;
-        }
-        return issueOrderInternal(unitId, kind, targetCell, targetId);
+        return issueOrderInternal(requester, unitId, kind, targetCell, targetId);
     }
     public boolean issueOrder(int unitId, WarBattleRules.OrderKind kind, int targetCell, int targetId) {
-        return CoopParty.active() == null && issueOrderInternal(unitId, kind, targetCell, targetId);
+        return CoopParty.active() == null && issueOrderInternal(null, unitId, kind, targetCell, targetId);
     }
-    private boolean issueOrderInternal(int unitId, WarBattleRules.OrderKind kind, int targetCell, int targetId) {
+    private boolean issueOrderInternal(Hero requester, int unitId, WarBattleRules.OrderKind kind, int targetCell, int targetId) {
         if (!ready() || host.level() == null || host.level().mobs == null) return false;
-        for (Mob mob : host.level().mobs.toArray(new Mob[0]))
-            if (mob.id() == unitId && mob instanceof PrimordialHero && controls((PrimordialHero) mob))
-                return ((PrimordialHero) mob).acceptOrder(this, kind, targetCell, targetId);
+        for (Mob mob : host.level().mobs.toArray(new Mob[0])) {
+            if (mob.id() != unitId || !(mob instanceof PrimordialHero) || !controls((PrimordialHero) mob)) continue;
+            PrimordialHero unit = (PrimordialHero) mob;
+            CoopParty party = CoopParty.active();
+            if (requester != null && party != null && kind != WarBattleRules.OrderKind.WANDER) {
+                // Hidden occupancy can only install the same inert destination as
+                // an empty cell. Never authorize a hidden directed attack or ID.
+                boolean privateHold = party.privateVision() && kind == WarBattleRules.OrderKind.HOLD
+                        && targetId == -1 && unit.disclosedOrderTarget(requester, targetCell) == null;
+                if (!privateHold) {
+                    for (Hero commander : party.heroes()) if (commander.pos == targetCell || commander.id() == targetId) return false;
+                    WarKnight boss = liveOwner();
+                    if (boss != null && (boss.pos == targetCell || boss.id() == targetId)) return false;
+                }
+            }
+            return unit.acceptOrder(this, kind, targetCell, targetId, requester);
+        }
         return false;
     }
     /** Source resolution is also valid during a Host transition (e.g. enterPreparation). */

@@ -274,6 +274,15 @@ public abstract class PrimordialHero extends DirectableAlly {
         for (Mob mob : Dungeon.level.mobs.toArray(new Mob[0])) if (mob.pos == cell) return mob;
         return null;
     }
+    /** Use the same actor disclosure as the commander's frame; an unseen
+     * occupant is not a free target probe. Native movement still sees real occupants. */
+    public final Char disclosedOrderTarget(Hero requester, int cell) {
+        Char target = at(cell);
+        CoopParty party = CoopParty.active();
+        if (party == null || !party.privateVision()) return target;
+        return requester != null && party.contains(requester)
+                && party.nativeActorDisclosed(target, requester.fieldOfView) ? target : null;
+    }
     private boolean legalHostile(Char target) {
         if (!(target instanceof Mob) || !Dungeon.level.mobs.contains(target) || !target.isAlive()
                 || target == Dungeon.hero || target instanceof WarKnight || target instanceof PrimordialHero
@@ -303,10 +312,19 @@ public abstract class PrimordialHero extends DirectableAlly {
 
     /** Controller-only installation boundary; repeats full authorization before any mutation. */
     public final boolean acceptOrder(WarBattleController battle, OrderKind kind, int cell, int targetId) {
+        return acceptOrder(battle, kind, cell, targetId, null);
+    }
+    public final boolean acceptOrder(WarBattleController battle, OrderKind kind, int cell, int targetId, Hero requester) {
         if (battle == null || kind == null || !battle.controls(this)) return false;
+        CoopParty party = CoopParty.active();
+        boolean hard = party != null && party.privateVision();
+        if (hard && (requester == null || !battle.canCommand(requester)
+                || !party.nativeActorDisclosed(this, requester.fieldOfView))) return false;
         boolean autonomous = kind == OrderKind.WANDER && cell == -1 && targetId == -1;
-        if (!autonomous && (cell < 0 || cell >= Dungeon.level.length())) return false;
-        Char selected = at(cell);
+        if (!autonomous && (cell < 0 || cell >= Dungeon.level.length()
+                || hard && (requester.fieldOfView == null || cell >= requester.fieldOfView.length
+                    || !requester.fieldOfView[cell]))) return false;
+        Char selected = hard ? disclosedOrderTarget(requester, cell) : at(cell);
         if (targetId >= 0 && (selected == null || selected.id() != targetId)) return false;
         if (autonomous) {
             // Explicit autonomous order, not a fallback for an invalid attack.
@@ -314,7 +332,9 @@ public abstract class PrimordialHero extends DirectableAlly {
             kind = OrderKind.WANDER;
         } else if (kind == OrderKind.HOLD) {
             if (cell != pos && (selected != null || !Dungeon.level.passable[cell]
-                    || Dungeon.findPath(this, cell, Dungeon.level.passable, new boolean[Dungeon.level.length()], false) == null)) return false;
+                    // A free command cannot inspect an undisclosed actor or hidden
+                    // route blocker. Native movement performs real pathfinding later.
+                    || !hard && Dungeon.findPath(this, cell, Dungeon.level.passable, new boolean[Dungeon.level.length()], false) == null)) return false;
         } else if (kind != OrderKind.ATTACK || selected == null || selected.id() != targetId || !legalHostile(selected)) {
             return false;
         }

@@ -1,0 +1,23 @@
+name: Private native War occupancy (diagnostic)
+on:
+  push:
+    branches:
+      - coop/v116-private-war-occupancy-ci
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: python3 scripts/privacy_guard.py --revision HEAD
+      - name: Exact original War command and hidden occupancy regressions
+        run: bash ./gradlew :core:verifyMessageEncoding :core:runCoopPrivateWarDiagnosticSmoke :core:runCoopPrivateDirectTargetSmoke --configure-on-demand --no-problems-report --console=plain --no-daemon

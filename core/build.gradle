@@ -7222,10 +7222,10 @@ registerPrivateDiagnostic('runCoopPrivateKnowledgeDiagnosticSmoke') { root, run 
 }
 
 registerPrivateDiagnostic('runCoopPrivateWarDiagnosticSmoke') { root, run ->
-    // 2 hard personal command/ownership tests + ordinary command, 2 escrow and 2 duel.
+    // 4 hard personal command/ownership/occupancy tests + ordinary command, 2 escrow and 2 duel.
     def cls = 'services.coop.CoopNativeNetworkSmoke$NativeWarNetworkSmoke'
     ['0','1'].each { seat ->
-        ['private','escrow','duel'].each { mode -> run(cls, [mode + seat]) }
+        ['private','occupancy','escrow','duel'].each { mode -> run(cls, [mode + seat]) }
     }
     run(cls, ['command'])
 }
