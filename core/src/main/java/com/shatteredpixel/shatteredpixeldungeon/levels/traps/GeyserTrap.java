@@ -58,6 +58,18 @@ public class GeyserTrap extends Trap {
     // Only a synchronous committed brew throw supplies a caster. Map traps
     // and other environmental activations retain their native behavior.
     public transient Hero coopCaster;
+    private transient Char coopPhysicalCaster;
+    /** Only the actual owner-bound copied Pressurized weapon may bind the
+     * distinct, scheduled physical actor; a normal brew/trap keeps its
+     * original explicit hero or unowned environment. */
+    public void bindShadowCaster(com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone.ShadowAlly clone,Hero owner){
+        CoopParty party=CoopParty.active();
+        if(party==null||owner==null||!party.contains(owner)||clone==null||!Actor.isCurrentActor(clone)
+                ||com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone.coopClone(owner)!=clone)
+            throw new IllegalStateException("Invalid native copied geyser source");
+        coopCaster=owner;coopPhysicalCaster=clone;
+    }
+    private Char actualCaster(){return coopPhysicalCaster==null?coopCaster:coopPhysicalCaster;}
 
     private boolean hostileEffectAllowed(CoopParty party,Char target){
         return party==null||coopCaster==null||!party.blocksFriendlyEffect(coopCaster,target);
@@ -65,7 +77,7 @@ public class GeyserTrap extends Trap {
     private void waterDamage(Char target,int amount){
         CoopParty party=CoopParty.active();
         if(party!=null&&party.contains(coopCaster))
-            party.combatStats().withActorEffect(coopCaster,target,this,()->target.damage(amount,this,DamageTag.PHYSICAL,DamageTag.WATER));
+            party.combatStats().withActorEffect(actualCaster(),target,this,()->target.damage(amount,this,DamageTag.PHYSICAL,DamageTag.WATER));
         else target.damage(amount,this,DamageTag.PHYSICAL,DamageTag.WATER);
     }
 
@@ -131,7 +143,7 @@ public class GeyserTrap extends Trap {
 					//knock them back along that ballistica
 					if(party!=null){
                         if(hostileEffectAllowed(party,ch))
-                            WandOfBlastWave.throwCharForGeyser(ch,trajectory,2,source,coopCaster);
+                            WandOfBlastWave.throwCharForGeyser(ch,trajectory,2,source,actualCaster(),coopCaster);
                     }
 					else WandOfBlastWave.throwChar(ch, trajectory, 2, true, true, source);
 				}
@@ -184,7 +196,7 @@ public class GeyserTrap extends Trap {
 				//knock them back along that ballistica
 				if(party!=null){
                         if(hostileEffectAllowed(party,ch))
-                            WandOfBlastWave.throwCharForGeyser(ch,trajectory,2,source,coopCaster);
+                            WandOfBlastWave.throwCharForGeyser(ch,trajectory,2,source,actualCaster(),coopCaster);
                     }
 				else WandOfBlastWave.throwChar(ch, trajectory, 2, true, true, source);
 			}

@@ -90,6 +90,20 @@ public class TowerLevel extends RegularLevel {
 		return respawner;
 	}
 
+    @Override public void registerCoopRestoredRespawner() {
+        super.registerCoopRestoredRespawner();
+        // Restore the saved native clock without start(), extra arrival
+        // offsets, RNG rolls, warning regeneration or advancing time.
+        if (!(this instanceof TowerBossLevel) && feeling == Feeling.CONSTRUCTION
+                && constructionController != null) Actor.add(constructionController);
+    }
+
+    @Override public void onBeforeLevelLeave() {
+        if (com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active() != null
+                && constructionController != null) constructionController.pauseForCoopDeparture();
+        super.onBeforeLevelLeave();
+    }
+
 	void resetChaosRespawner() {
 		((MobSpawner) super.addRespawner()).resetCooldown();
 	}

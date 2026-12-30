@@ -4,6 +4,8 @@ import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.effects.CellEmitter;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Speck;
 import com.shatteredpixel.shatteredpixeldungeon.effects.TargetedCell;
@@ -28,12 +30,16 @@ public class TowerConstructionController extends Actor {
     private float remaining = 15, scheduledStep;
     private int lastBroadcast = 15;
     private boolean started;
+    // Once attached, the countdown belongs to the shared floor clock rather
+    // than the primary hero's next action debt.
+    private boolean coopClock;
     private int[] rockCells;
 
     { actPriority = BUFF_PRIO - 1; }
 
     public static TowerConstructionController active() {
-        if (Dungeon.hero == null || !Dungeon.hero.isAlive()
+        CoopParty party = CoopParty.active();
+        if (Dungeon.hero == null || (party == null ? !Dungeon.hero.isAlive() : party.failed())
                 || !(Dungeon.level instanceof TowerLevel)
                 || Dungeon.level instanceof TowerBossLevel
                 || Dungeon.level.feeling != Level.Feeling.CONSTRUCTION) return null;
@@ -45,6 +51,20 @@ public class TowerConstructionController extends Actor {
                 ? Math.max(0, scheduledStep - cooldown()) : 0));
     }
 
+    /** Exact current pending geometry. Consumers must filter by the recipient's FOV. */
+    public int[] warningCells() {
+        return rockCells == null ? new int[0] : rockCells.clone();
+    }
+
+    /** Before the party scheduler normalizes every retained floor actor's time. */
+    void pauseForCoopDeparture() {
+        if (!Actor.all().contains(this)) return;
+        float left = remaining();
+        scheduledStep = Math.min(scheduledStep, Math.max(0, cooldown()));
+        remaining = left;
+        coopClock = true;
+    }
+
     void start() {
         // Older saves have no marked cells; allow a full warning before their next impact.
         if (started && remaining <= 2 && rockCells == null) {
@@ -52,7 +72,7 @@ public class TowerConstructionController extends Actor {
             spend(2 - cooldown());
         }
         // Saved hero time retains a fractional turn after Actor.fixTime().
-        if (Dungeon.hero != null && Actor.all().contains(Dungeon.hero)) {
+        if (!coopClock && Dungeon.hero != null && Actor.all().contains(Dungeon.hero)) {
             spend(Math.max(0, Dungeon.hero.cooldown()));
         }
         if (!started) {
@@ -68,6 +88,8 @@ public class TowerConstructionController extends Actor {
             Actor.remove(this);
             return true;
         }
+        CoopParty party = CoopParty.active();
+        if (party != null) coopClock = true;
         remaining = Math.max(0, remaining - scheduledStep);
         if (remaining <= 0) {
             int[] falling = rockCells == null ? new int[0] : rockCells;
@@ -86,7 +108,17 @@ public class TowerConstructionController extends Actor {
             schedule();
             if (remaining <= 2 && rockCells == null) {
                 prepareRocks();
-                Dungeon.hero.interrupt();
+                if (party == null) {
+                    Dungeon.hero.interrupt();
+                } else {
+                    // A floor-wide warning cancels both native paths and the
+                    // queued network movement/continuous WAIT leases.  It
+                    // does not erase already-spent action recovery debt.
+                    for (Hero member : party.heroes()) {
+                        if (!party.incapacitated(member)) member.interrupt();
+                    }
+                    party.inputs().invalidateWorldInput();
+                }
             }
         }
         return true;
@@ -114,7 +146,7 @@ public class TowerConstructionController extends Actor {
 
     /** Rebuilds visible warnings after scene creation or a field-of-view change. */
     public void restoreWarnings() {
-        if (active() != this || rockCells == null) return;
+        if (active() != this || rockCells == null || CoopParty.active() != null) return;
         TargetedCell.clear(this);
         boolean[] visible = Dungeon.level.heroFOV;
         if (visible == null) return;
@@ -158,7 +190,11 @@ public class TowerConstructionController extends Actor {
         float pendingStep = activeClock
                 ? Math.min(scheduledStep, Math.max(0, cooldown())) : scheduledStep;
         // Do not persist the hero's not-yet-elapsed arrival offset a second time.
-        if (activeClock) bundle.put("time", pendingStep);
+        // Native cooperative checkpoints require the exact absolute actor
+        // time; the remaining countdown/step are independently rebased.
+        boolean cooperative = coopClock || CoopParty.active() != null;
+        if (activeClock && !cooperative) bundle.put("time", pendingStep);
+        bundle.put("coop_clock", cooperative);
         bundle.put("remaining", remaining());
         bundle.put("scheduled_step", pendingStep);
         bundle.put("last_broadcast", lastBroadcast);
@@ -172,6 +208,7 @@ public class TowerConstructionController extends Actor {
         scheduledStep = bundle.getFloat("scheduled_step");
         lastBroadcast = bundle.contains("last_broadcast") ? bundle.getInt("last_broadcast") : 15;
         started = bundle.getBoolean("started");
+        coopClock = bundle.getBoolean("coop_clock");
         rockCells = bundle.contains("rock_cells") ? bundle.getIntArray("rock_cells") : null;
     }
 }

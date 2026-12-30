@@ -4784,6 +4784,13 @@ public final class CoopRogueSmoke {
                 com.shatteredpixel.shatteredpixeldungeon.levels.Level.set(cell,com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.EMPTY);
             r.party.refreshVision();r.floor.visited[scout]=false;r.floor.mapped[scout]=false;
             ShadowCloneSmoke.spawn(r,h);ShadowCloneSmoke.spawn(r,p);
+            // Deterministic initial positions only: both native actors already
+            // exist. The owner's clone must still walk the full route; the
+            // other clone is given an actual stationary defense order so a
+            // random follow path cannot compete for the single-cell corridor.
+            for(int cell:new int[]{c,c-2,c-1,c-1+w,c-1+2*w,c+2*w})
+                com.shatteredpixel.shatteredpixeldungeon.levels.Level.set(cell,com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.EMPTY);
+            copy(p).pos=c-2;copy(p).defendPos(c-2);copy(h).pos=c;
             r.party.refreshVision();unrevealed(r,scout);
             return scout;
         }
@@ -4844,6 +4851,189 @@ public final class CoopRogueSmoke {
             int seat=Integer.parseInt(args[0]);CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-shadow-command-"),"0.3.2fix1",1006);
             if("read".equals(args[1]))read(seat,args[2]);
             else try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.ROGUE,HeroClass.ROGUE)){write(r,seat,args[2]);}
+        }
+    }
+
+    /** Original copied innate blast and geyser with physical source, FF and
+     * actual native fuse state. Crown and both rank selectors remain closed. */
+    public static final class ShadowCloneBurstCurseSmoke {
+        static final Class<com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Fire> FIRE=
+                com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Fire.class;
+        static final Class<com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Explosive> EXPLOSIVE=
+                com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Explosive.class;
+        static com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone.ShadowAlly copy(Hero h){return ShadowCloneSmoke.clone(h);}
+        static com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon blade(Hero h){
+            return (com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon)h.belongings.weapon();
+        }
+        static int fuse(Hero h){return blade(h).snapshotEffectState().explosiveFuse();}
+        static int center(CoopGeneratedRun r){return CoopWandAreaSmoke.blastCenter(r);}
+        static Rat explosiveFixture(CoopGeneratedRun r,Hero h,Hero p,int c){
+            ShadowCloneCurseSmoke.weapon(r,h,30,new com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Explosive());
+            // Setup only when the director is due: no random native wander
+            // can move the physical clone before the actual attack order.
+            CoopFirstShopSmoke.untilDue(r,h);
+            Rat rat=ShadowCloneAreaCurseSmoke.position(r,h,p,c);
+            CoopFirstShopSmoke.moveFixture(r,h,c-1);
+            copy(p).defendPos(copy(p).pos);
+            r.party.refreshVision();
+            return rat;
+        }
+        static int nextHit(CoopGeneratedRun r,Hero h,Rat target){
+            Hero p=r.party.heroes()[1-r.party.slotOf(h)];
+            for(int i=0;i<500;i++){
+                Actor due=r.driver.due();int hp=target.HP,peerHP=p.HP;
+                CoopWandAreaSmoke.next(r);
+                if(due==copy(h)&&target.HP<hp)return peerHP;
+            }
+            throw new AssertionError("actual native clone strike");
+        }
+        static void waitBlast(CoopGeneratedRun r,Hero h,Hero p,Rat rat,int c,boolean ff){
+            int peerPos=p.pos;
+            int grass=c-r.floor.width();
+            ShadowCloneThirdGearSmoke.terrain(grass,com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.GRASS);
+            check(com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb.coopBlastAllowed(c),"actual audited native blast geometry");
+            boolean exploded=false;
+            for(int i=0;i<900&&!exploded;i++){
+                Actor due=r.driver.due();int before=fuse(h),hp=rat.HP,oldHP=p.HP,oldOwn=h.HP,oldClone=copy(h).HP;
+                int slot=r.party.slotOf(h);long dealt=r.party.combatStats().run(slot).dealt,other=r.party.combatStats().run(1-slot).dealt;
+                CoopWandAreaSmoke.next(r);
+                if(due==copy(h)&&before<100&&fuse(h)==100){
+                    check(rat.HP<hp&&r.party.combatStats().run(slot).dealt>=dealt+hp-rat.HP
+                            &&r.party.combatStats().run(1-slot).dealt==other,
+                            "original native blast and physical hit attributed to actual owner only");
+                    check(copy(h).HP<oldClone&&h.HP<oldOwn&&p.pos==peerPos,
+                            "actual clone-centered blast harms physical caster and actual owner: clone="+copy(h).HP+"/"+oldClone
+                                    +" owner="+h.HP+"/"+oldOwn+" position="+copy(h).pos+"/"+c);
+                    check(ff?p.HP<oldHP:p.HP==oldHP,ff?"bilateral opt-in native copied blast damage":"default FF opt-out protects peer from native copied blast");
+                    exploded=true;
+                }
+            }
+            check(exploded&&r.floor.map[grass]!=com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.GRASS
+                    &&p.pos==peerPos,"original clone-centered explosion destroys native grass");
+        }
+        static void explosive(CoopGeneratedRun r,Hero h,Hero p,Bundle v){
+            ShadowCloneMoreGearSmoke.armor(r,p,0,null);
+            int c=center(r);Rat rat=explosiveFixture(r,h,p,c);
+            int unsafe=c-r.floor.width();
+            com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing potion=
+                    new com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing();
+            Heap heap=r.floor.drop(potion,unsafe);
+            check(!com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb.coopBlastAllowed(c),"native unsupported heap preflight");
+            ShadowCloneSmoke.command(r,h,rat.pos);int peerHP=nextHit(r,h,rat);
+            check(fuse(h)==100&&r.floor.heaps.get(unsafe)==heap&&heap.items.contains(potion)
+                    &&p.HP==peerHP,"unsafe autonomous strike retains actual physical fuse and item, no silent destruction: fuse="+fuse(h)
+                            +" heap="+(r.floor.heaps.get(unsafe)==heap)+" item="+heap.items.contains(potion)
+                            +" peer HP="+p.HP+"/"+peerHP+" clone="+copy(h).pos+"/"+c+" enemy="+rat.pos);
+            heap.remove(potion);r.party.refreshVision();
+            waitBlast(r,h,p,rat,c,false);
+            // Continue native actual strikes until a partial fuse exists;
+            // persistence stores the exact physical enchantment, not a second fuse.
+            for(int i=0;i<20&&fuse(h)==100;i++)nextHit(r,h,rat);
+            check(fuse(h)>0&&fuse(h)<100,"actual original partial native weapon fuse");
+            v.put("center",c);v.put("rat",rat.id());v.put("fuse",fuse(h));v.put("clone",copy(h).id());v.put("hp",copy(h).HP);
+        }
+        static com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Elemental.FireElemental geyserFixture(CoopGeneratedRun r,Hero h,Hero p,int c,boolean equip){
+            if(equip)ShadowCloneCurseSmoke.weapon(r,h,30,new com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Pressurized());
+            int w=r.floor.width();
+            // Actual native dry cells permit two-cell pushes, including a
+            // diagonal away from the center to the peer's west/south.
+            for(int dy=-2;dy<=2;dy++)for(int dx=-2;dx<=3;dx++){
+                int cell=c+dx+dy*w;
+                if(r.floor.insideMap(cell)&&Actor.findChar(cell)==null)
+                    ShadowCloneThirdGearSmoke.terrain(cell,com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.EMPTY);
+            }
+            Rat old=ShadowCloneAreaCurseSmoke.position(r,h,p,c);old.destroyWithoutRewards();
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Elemental.FireElemental target=
+                    new com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Elemental.FireElemental();
+            target.pos=c+1;target.HP=target.HT=50000;target.state=target.PASSIVE;
+            r.floor.mobs.add(target);Actor.add(target);Actor.rebaseCoopActor(target,600f);
+            Blob fire=Blob.seed(c+1,20,FIRE);
+            com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene.add(fire);Actor.rebaseCoopActor(fire,600f);
+            r.party.refreshVision();ShadowCloneAreaCurseSmoke.eyes(r,copy(h));ShadowCloneAreaCurseSmoke.eyes(r,target);
+            return target;
+        }
+        static void waitGeyser(CoopGeneratedRun r,Hero h,Hero p,Mob target,int c,boolean ff){
+            int original=target.pos,peerCell=p.pos,source=copy(h).pos;
+            check(Blob.volumeAt(original,FIRE)>0&&r.floor.map[original]==com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.EMPTY,
+                    "actual native Fire and dry starting cells");
+            ShadowCloneSmoke.command(r,h,original);boolean geyser=false;
+            for(int i=0;i<600&&!geyser;i++){
+                Actor due=r.driver.due();int hp=target.HP,peerHP=p.HP;
+                int slot=r.party.slotOf(h);long dealt=r.party.combatStats().run(slot).dealt,other=r.party.combatStats().run(1-slot).dealt;
+                CoopWandAreaSmoke.next(r);
+                if(r.floor.water[original]){
+                    check(due==copy(h)&&target.HP<hp&&r.party.combatStats().run(slot).dealt>=dealt+hp-target.HP
+                            &&r.party.combatStats().run(1-slot).dealt==other,
+                            "native geyser actual physical clone hit and fiery enemy damage credited to owner");
+                    check(ff?p.pos!=peerCell:p.pos==peerCell&&p.HP==peerHP,
+                            ff?"FF opt-in allows real geyser peer knockback":"default FF opt-out protects peer on actual geyser actor tick");
+                    geyser=true;
+                }
+            }
+            check(geyser&&Blob.volumeAt(original,FIRE)==0&&target.pos!=original&&copy(h).pos!=source,
+                    "native water extinguishes fire, pushes actual target and physical caster in opposite directions");
+
+        }
+        static void geyser(CoopGeneratedRun r,Hero h,Hero p,Bundle v){
+            int c=center(r);Mob first=geyserFixture(r,h,p,c,true);waitGeyser(r,h,p,first,c,false);
+            first.destroyWithoutRewards();r.party.refreshVision();
+            CoopWandAreaSmoke.allowFriendlyFire(r);
+            Mob second=geyserFixture(r,h,p,c,false);waitGeyser(r,h,p,second,c,true);
+            v.put("center",c);v.put("target",second.id());v.put("targetCell",second.pos);v.put("peerCell",p.pos);
+            v.put("clone",copy(h).id());v.put("damage",r.party.combatStats().run(r.party.slotOf(h)).dealt);
+        }
+        static void write(CoopGeneratedRun r,int seat,String path,String kind)throws Exception{
+            ShadowCloneGearSmoke.configure(r,seat,false);Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];Bundle v=new Bundle();
+            if("explosive".equals(kind))explosive(r,h,p,v);else geyser(r,h,p,v);
+            Bundle root=r.checkpoint();root.put("shadow_burst_verify",v);
+            try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){store.write(root);}
+            System.out.println("PASS original native copied "+kind+" physical source/FF seat="+seat);
+        }
+        static void read(int seat,String path,String kind)throws Exception{
+            try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){
+                Bundle root=store.read(),v=root.getBundle("shadow_burst_verify");
+                try(CoopGeneratedRun r=CoopGeneratedRun.restore(root)){
+                    Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+                    for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                    CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                    check(copy(h).id()==v.getInt("clone"),"same actual original clone after restart");
+                    int c=v.getInt("center");
+                    if("explosive".equals(kind)){
+                        Rat rat=(Rat)Actor.findById(v.getInt("rat"));
+                        check(EXPLOSIVE.isInstance(blade(h).enchantment)&&fuse(h)==v.getInt("fuse")&&copy(h).HP==v.getInt("hp")
+                                &&!r.party.friendlyFire(),"fresh JVM original physical copied fuse, clone HP and FF opt-out");
+                        CoopWandAreaSmoke.allowFriendlyFire(r);ShadowCloneSmoke.command(r,h,rat.pos);
+                        waitBlast(r,h,p,rat,c,true);
+                    }else{
+                        Mob target=(Mob)Actor.findById(v.getInt("target"));
+                        check(r.party.friendlyFire()&&target.pos==v.getInt("targetCell")&&p.pos==v.getInt("peerCell")
+                                &&r.floor.water[c+1]&&r.party.combatStats().run(seat).dealt==v.getLong("damage"),
+                                "fresh JVM exact native geyser terrain, actual target and peer displacement/attribution");
+                        target.destroyWithoutRewards();r.party.refreshVision();CoopWandAreaSmoke.disableFriendlyFire(r,h);
+                        Mob continued=geyserFixture(r,h,p,c,false);waitGeyser(r,h,p,continued,c,false);
+                    }
+                    System.out.println("PASS fresh JVM continued native copied "+kind+" seat="+seat);
+                }
+            }
+        }
+        public static int[] networkFixture(CoopGeneratedRun r,int seat,String kind){
+            ShadowCloneGearSmoke.configure(r,seat,false);Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];int c=center(r);
+            Mob target;
+            if("explosive".equals(kind)){
+                target=explosiveFixture(r,h,p,c);
+                // The victim's tile is always inside the original adjacent
+                // blast center, even if the summoned actor approaches on a
+                // different legal side during network scheduling.
+                ShadowCloneThirdGearSmoke.terrain(target.pos,com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.GRASS);
+            }else target=geyserFixture(r,h,p,c,true);
+            r.party.refreshVision();
+            return new int[]{target.pos,target.id(),target.pos,p.pos,p.HP,(int)r.party.combatStats().run(1-seat).taken};
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String kind=args[3];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-shadow-burst-"),"0.3.2fix1",1006);
+            if("read".equals(args[1]))read(seat,args[2],kind);
+            else try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.ROGUE,HeroClass.ROGUE)){write(r,seat,args[2],kind);}
         }
     }
 }

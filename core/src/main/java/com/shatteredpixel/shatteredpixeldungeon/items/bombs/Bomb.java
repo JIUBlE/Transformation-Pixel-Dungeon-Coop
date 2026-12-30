@@ -292,10 +292,26 @@ public class Bomb extends Item {
         return resolveCoopBlast(party,owner,center);
     }
 
+    /** Only the original physical clone's copied Explosive curse enters this
+     * overloaded authority path. Its blast center and damage source stay
+     * physical; the actual owner's talent and FF policy remain personal. */
+    public final boolean explodeForShadowCopy(com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone.ShadowAlly clone,
+                                              Hero owner,int center){
+        CoopParty party=CoopParty.active();
+        if(party==null||owner==null||!party.contains(owner)||clone==null||!clone.isAlive()
+                ||!Actor.isCurrentActor(clone)||getClass()!=Explosive.ExplosiveCurseBomb.class
+                ||com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone.coopClone(owner)!=clone
+                ||!coopExplosionTypeAllowed())return false;
+        return resolveCoopBlast(party,owner,clone,center);
+    }
+
     /** Internal only: dispatched by the due, already verified detached fuse
      * as well as a due active owner. The original fuse persists even when
      * its thrower is subsequently downed or lost. */
     private boolean resolveCoopBlast(CoopParty party,Hero owner,int center){
+        return resolveCoopBlast(party,owner,owner,center);
+    }
+    private boolean resolveCoopBlast(CoopParty party,Hero owner,Char physicalCaster,int center){
         if(CoopParty.active()!=party||!party.contains(owner)||(!coopExplosionTypeAllowed()&&!coopSpider())||coopBlastResolved||fuse!=null
                 ||quantity()!=1||party.ownerOf(this)!=null)return false;
         Level l=Dungeon.level;
@@ -328,7 +344,7 @@ public class Bomb extends Item {
                 dmg-=ch.drRoll();
             }else dmg=damageWithBombTalents(this,owner,Random.NormalIntRange(4+Dungeon.scalingDepth(),12+3*Dungeon.scalingDepth()))-ch.drRoll();
             final int hit=dmg;
-            if(hit>0)party.combatStats().withActorEffect(owner,ch,this,()->ch.damage(hit,this,DamageTag.PHYSICAL));
+            if(hit>0)party.combatStats().withActorEffect(physicalCaster,ch,this,()->ch.damage(hit,this,DamageTag.PHYSICAL));
             if(ch.isAlive()&&!party.incapacitated(ch)){
                 if(coopSpider()&&!coopSmallSpider()&&owner.hasTalent(Talent.TEA_STAINS)){
                     int rank=owner.pointsInTalent(Talent.TEA_STAINS),duration=rank>3?8:5;

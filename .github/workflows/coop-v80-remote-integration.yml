@@ -96,6 +96,16 @@ jobs:
             tasks: ":core:runCoopShadowCloneDisplacementSmoke :core:runCoopShadowCloneCommandSmoke"
           - scope: elemental
             tasks: ":core:runCoopElementalPhysicalSmoke :core:runCoopElementalBloomSmoke"
+          - scope: ankh-and-water-well
+            tasks: ":core:runCoopAnkhSmoke :core:runCoopWaterWellSmoke"
+          - scope: construction
+            tasks: ":core:runCoopTowerConstructionSmoke"
+          - scope: clone-burst
+            tasks: ":core:runCoopShadowCloneBurstCurseSmoke"
+          - scope: elemental-basic-curse
+            tasks: ":core:runCoopElementalBasicCurseSmoke"
+          - scope: elemental-fatal
+            tasks: ":core:runCoopElementalFatalSmoke"
     steps:
       - uses: actions/checkout@v4
         with:

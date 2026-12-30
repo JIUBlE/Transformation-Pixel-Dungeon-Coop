@@ -296,7 +296,9 @@ public class ElementalStrike extends ArmorAbility {
         return ench==null||ench.getClass()==Blocking.class||ench.getClass()==Vampiric.class||ench.getClass()==Projecting.class
                 ||ench.getClass()==Blazing.class||ench.getClass()==Chilling.class||ench.getClass()==Shocking.class
                 ||ench.getClass()==Venomous.class||ench.getClass()==Vorpal.class||ench.getClass()==CorrosionEnchanted.class
-                ||ench.getClass()==Kinetic.class||ench.getClass()==Crystal.class||ench.getClass()==Blooming.class;
+                ||ench.getClass()==Kinetic.class||ench.getClass()==Crystal.class||ench.getClass()==Blooming.class
+                ||ench.getClass()==Heavy.class||ench.getClass()==Wayward.class||ench.getClass()==Polarized.class
+                ||ench.getClass()==Grim.class||ench.getClass()==Sacrificial.class||ench.getClass()==Friendly.class;
     }
     private static boolean safeCoopVictim(Hero owner,Char ch){
         CoopParty party=CoopParty.active();
@@ -491,7 +493,8 @@ public class ElementalStrike extends ArmorAbility {
 
 		//*** Sacrificial ***
 		} else if (ench instanceof Sacrificial) {
-			Buff.affect(hero, Bleeding.class).set(10 * powerMulti);
+			if(CoopParty.active()==null)Buff.affect(hero, Bleeding.class).set(10 * powerMulti);
+            else Buff.affect(hero,Bleeding.class).setFromCast(10f*powerMulti,null,hero);
 		}
 
 
@@ -612,7 +615,7 @@ public class ElementalStrike extends ArmorAbility {
 		//*** no enchantment ***
 		if (ench == null) {
 			for (Char ch : affected){
-				ch.damageFromHeroCast(hero, Math.round(powerMulti* Hero.heroDamageIntRange(6, 12)), ElementalStrike.this, DamageTag.MAGICAL);
+				ch.damageFromHeroCast(hero, Math.round(powerMulti* (CoopParty.active()==null?Hero.heroDamageIntRange(6,12):Hero.heroDamageIntRange(hero,6,12))), ElementalStrike.this, DamageTag.MAGICAL);
 			}
 
 		//*** Crystal ***
@@ -803,7 +806,7 @@ public class ElementalStrike extends ArmorAbility {
 					float chance = 0.06f + 0.24f*hpMissing; //6-30%
 					if (Random.Float() < chance*powerMulti){
 						ch.damageFromHeroCast(hero, ch.HP, Grim.class, DamageTag.MAGICAL);
-						ch.sprite.emitter().burst( ShadowParticle.UP, 5 );
+						if(ch.sprite!=null)ch.sprite.emitter().burst( ShadowParticle.UP, 5 );
 					}
 				}
 			}
@@ -852,13 +855,18 @@ public class ElementalStrike extends ArmorAbility {
 		//*** Sacrificial ***
 		} else if (ench instanceof Sacrificial){
 			for (Char ch : affected){
-				Buff.affect(ch, Bleeding.class).set(12f*powerMulti);
+				if(CoopParty.active()==null)Buff.affect(ch, Bleeding.class).set(12f*powerMulti);
+                else{
+                    CoopParty.active().noteFriendlyAction(hero,ch);
+                    Buff.affect(ch,Bleeding.class).setFromCast(12f*powerMulti,null,hero);
+                }
 			}
 
 		//*** Wayward ***
 		} else if (ench instanceof Wayward){
 			for (Char ch : affected){
 				if (Random.Float() < 0.5f*powerMulti){
+					if(CoopParty.active()!=null)CoopParty.active().noteFriendlyAction(hero,ch);
 					Buff.affect(ch, Hex.class, 6f);
 				}
 			}
@@ -867,7 +875,7 @@ public class ElementalStrike extends ArmorAbility {
 		} else if (ench instanceof Polarized){
 			for (Char ch : affected){
 				if (Random.Float() < 0.5f*powerMulti){
-					ch.damageFromHeroCast(hero, Hero.heroDamageIntRange(24, 36), ElementalStrike.this, DamageTag.MAGICAL);
+					ch.damageFromHeroCast(hero, (CoopParty.active()==null?Hero.heroDamageIntRange(24,36):Hero.heroDamageIntRange(hero,24,36)), ElementalStrike.this, DamageTag.MAGICAL);
 				}
 			}
 
@@ -875,13 +883,15 @@ public class ElementalStrike extends ArmorAbility {
 		} else if (ench instanceof Friendly){
 			for (Char ch : affected){
 				if (Random.Float() < 0.5f*powerMulti){
-					Buff.affect(ch, Charm.class, 6f).object = hero.id();
+					if(CoopParty.active()!=null)CoopParty.active().noteFriendlyAction(hero,ch);
+                    Buff.affect(ch, Charm.class, 6f).object = hero.id();
 				}
 			}
 			//*** Heavy ***
 		}else if (ench instanceof Heavy){
 			for (Char ch : affected){
 				if (Random.Float() < 0.5f*powerMulti){
+					if(CoopParty.active()!=null)CoopParty.active().noteFriendlyAction(hero,ch);
 					Buff.affect(ch, Weakness.class, 6f);
 				}
 			}
@@ -889,7 +899,7 @@ public class ElementalStrike extends ArmorAbility {
 			//*** Sweeping ***
 		else if (ench instanceof Sweeping) {
 			for (Char ch : affected) {
-				ch.damageFromHeroCast(hero, Math.round(powerMulti * Hero.heroDamageIntRange(6, 12)), ench, DamageTag.PHYSICAL);
+				ch.damageFromHeroCast(hero, Math.round(powerMulti * (CoopParty.active()==null?Hero.heroDamageIntRange(6,12):Hero.heroDamageIntRange(hero,6,12))), ench, DamageTag.PHYSICAL);
 			}
 		}else if (ench instanceof CorrosionEnchanted){
             for (Char ch : affected){

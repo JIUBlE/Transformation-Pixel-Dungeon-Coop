@@ -3197,4 +3197,71 @@ public final class CoopNativeNetworkSmoke {
             System.out.println("PASS actual dual TCP native independent Ankh blessing, well throw, physical transfer and reconnect seat="+seat);
         }
     }
+
+    /** Original construction warning/impact over two authenticated clients. The
+     * diagnostic generates and advances a real native branch; admission stays closed. */
+    public static final class TowerConstructionNetworkSmoke {
+        private static Set<Integer> rocks(JsonValue frame){
+            Set<Integer> result=new HashSet<>();
+            JsonValue data=frame.get("hazards");String fov=frame.getString("renderFov");
+            for(int i=0;i<data.size;i+=2)if((data.getInt(i+1)&TERRAIN_COLLAPSE_WARNING)!=0){
+                int c=data.getInt(i);check(fov.charAt(c)=='1',"never disclose hidden native warning");result.add(c);
+            }
+            return result;
+        }
+        private static JsonValue impact(Remote r,int seat,int hp){
+            for(JsonValue f:r.packets)if("frame".equals(f.getString("type"))&&f.getFloat("time")==15f
+                    &&player(f,seat).getInt("hp")<hp)return f;
+            return null;
+        }
+        public static void main(String[] args)throws Exception{
+            int victim=Integer.parseInt(args[0]);
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);AtomicReference<Throwable> failure=new AtomicReference<>();
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-construction-wire-"),"0.3.2fix1",1006);
+                    com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke.TowerConstructionSmoke.generation();
+                    com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke.TowerConstructionSmoke.warning(victim);
+                    java.lang.reflect.Constructor<CoopGeneratedRun> ctor=CoopGeneratedRun.class.getDeclaredConstructor(Level.class,CoopParty.class);
+                    ctor.setAccessible(true);
+                    try(CoopGeneratedRun run=ctor.newInstance(
+                            com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke.TowerConstructionSmoke.tower,
+                            com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke.TowerConstructionSmoke.party)){
+                        server.serve(run);
+                    }
+                }catch(Throwable t){failure.set(t);server.close();}
+            },"native-construction-authority");authority.start();
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                await(()->stable(a,b)&&a.client.ready()&&b.client.ready(),a,b);
+                Remote owner=victim==0?a:b,peer=victim==0?b:a;
+                Set<Integer> mine=rocks(owner.f()),other=rocks(peer.f());
+                int hitCell=player(owner.f(),victim).getInt("cell"),safeCell=player(peer.f(),1-victim).getInt("cell");
+                int hp=player(owner.f(),victim).getInt("hp"),safeHP=player(peer.f(),1-victim).getInt("hp");
+                check(owner.f().getFloat("time")==13f&&peer.f().getFloat("time")==13f
+                        &&mine.contains(hitCell)&&!other.contains(hitCell)&&!other.contains(safeCell)
+                        &&!mine.equals(other),"actual exact t13 private rock warnings over both sockets");
+                for(int i=0;i<16&&impact(owner,victim,hp)==null;i++){
+                    await(()->stable(a,b)&&a.client.ready()&&b.client.ready(),a,b);
+                    Remote due=a.f().getInt("dueSlot")==0?a:b;
+                    int actor=player(due.f(),due.client.slot()).getInt("id");
+                    long revision=due.f().getLong("revision"),epoch=due.f().getLong("inputEpoch");
+                    long seq=due.client.submit(Kind.WAIT,-1,0);check(seq>=0,"real dual wait action");
+                    await(()->due.event(actor,"WAIT",revision)!=null||due.rejected(seq)||due.ack(seq,false)
+                            ||due.f().getLong("inputEpoch")!=epoch||impact(owner,victim,hp)!=null,a,b);
+                }
+                await(()->impact(owner,victim,hp)!=null&&impact(peer,victim,hp)!=null,a,b);
+                JsonValue x=impact(owner,victim,hp),y=impact(peer,victim,hp);
+                int actual=player(x,victim).getInt("hp");
+                check(actual<=hp-35&&actual>=hp-70&&actual==player(y,victim).getInt("hp")
+                        &&player(x,1-victim).getInt("hp")==safeHP&&player(y,1-victim).getInt("hp")==safeHP
+                        &&CoopSlimeNetworkSmoke.buff(player(x,victim),"Paralysis")&&CoopSlimeNetworkSmoke.buff(player(y,victim),"Paralysis")
+                        &&rocks(x).isEmpty()&&rocks(y).isEmpty(),"same actual t15 hit, paralysis and cleared warning in authenticated client frames");
+                System.out.println("PASS native construction exact original impact through two authenticated sockets seat="+victim+" loss="+(hp-actual));
+            }finally{
+                server.close();authority.join(10000);check(!authority.isAlive(),"native authority stopped");
+                if(failure.get()!=null)throw new AssertionError("native construction authority failed",failure.get());
+            }
+        }
+    }
 }
