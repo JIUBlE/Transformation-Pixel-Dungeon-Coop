@@ -709,7 +709,8 @@ public final class CoopGraphicalBrawlerSmoke {
             Object image=drawn.get(ally.getInt("id"));
             check(image instanceof com.watabou.noosa.Image&&((com.watabou.noosa.Image)image).width==15f
                     &&((com.watabou.noosa.Image)image).height==15f&&((com.watabou.noosa.Image)image).visible,
-                    "live rendered original hawk sprite, not fallback rectangle");
+                    "live rendered original hawk sprite, not fallback rectangle; cell="+ally.getInt("cell")
+                    +" renderFov="+scene.frame().getString("renderFov").charAt(ally.getInt("cell"))+" drawn="+image);
             check(rendered(),"actual GL framebuffer rendered");
         }
         public static void main(String[] args)throws Exception{
@@ -798,7 +799,12 @@ public final class CoopGraphicalBrawlerSmoke {
                                 check(f.getString("personalFov").charAt(scout)=='0'&&f.getString("teamFov").charAt(scout)=='1',
                                         "shared native exploration, not forged peer personal sight");
                                 if(++frames<5)return;
-                                sprite(scene,ally);capture(root,prefix+"scouted-seat-"+slot);marker(root,"hawk-revealed-"+slot,"ok");
+                                // Existing projection shares explored terrain, never an unseen live sprite.
+                                check(f.get("terrain").getInt(scout)>=0&&f.getString("renderFov").charAt(scout)=='0',
+                                        "peer gets actual shared explored terrain but retains its original personal rendering mask");
+                                java.util.Map<?,?> drawn=(java.util.Map<?,?>)field("drawn").get(scene);
+                                check(!drawn.containsKey(ally.getInt("id"))&&rendered(),"no unseen live hawk sprite in peer framebuffer");
+                                capture(root,prefix+"scouted-seat-"+slot);marker(root,"hawk-revealed-"+slot,"ok");
                                 phase=3;frames=0;return;
                             }
                             if(phase==3){
@@ -850,7 +856,11 @@ public final class CoopGraphicalBrawlerSmoke {
                         if(phase==6&&ally!=null){
                             nearTime(hero(f,owner).getFloat("nextTime"),ownTime+1,"original one-turn summon");
                             nearTime(hero(f,1-owner).getFloat("nextTime"),mateTime,"original summon doesn't advance peer");
-                            nearTime(f.getFloat("armorCharge"),charge-35f,"original 35 charge summon");
+                            // Original ClassArmor.Charger may act during the same scheduler boundary:
+                            // its unmodified base recovery is exactly 100 / 500f per turn.
+                            float after=f.getFloat("armorCharge"),spent=charge-35f;
+                            check(Math.abs(after-spent)<.001f||Math.abs(after-(spent+100/500f))<.001f,
+                                    "original 35 charge summon; only one native charger tick allowed "+after+" vs "+spent);
                             check(f.getBoolean("armorTargeting")&&f.getFloat("armorChargeUse")==0,"original native hawk command remains zero charge");
                             if(++frames<5)return;
                             sprite(scene,ally);hawkId=ally.getInt("id");spawnCell=ally.getInt("cell");
