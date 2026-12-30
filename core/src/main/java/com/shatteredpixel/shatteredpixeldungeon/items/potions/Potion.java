@@ -424,6 +424,7 @@ public class Potion extends Item {
                 ||type==PotionOfParalyticGas.class||type==PotionOfLevitation.class
                 ||type==com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfCorrosiveGas.class
                 ||type==com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfShroudingFog.class
+                ||type==com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfStormClouds.class
                 ||type==com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfDivineInspiration.class
                 ||type==com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfDragonsBreath.class
                 ||type==com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfEarthenArmor.class
