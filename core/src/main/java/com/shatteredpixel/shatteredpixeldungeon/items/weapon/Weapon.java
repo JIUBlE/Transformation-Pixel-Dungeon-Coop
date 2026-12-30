@@ -248,8 +248,17 @@ abstract public class Weapon extends KindOfWeapon {
 	
 	@Override
 	public int proc( Char attacker, Char defender, int damage ) {
-        Hero hero = com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active() != null
-                && attacker instanceof Hero ? (Hero) attacker : Dungeon.hero;
+        return procWithNativeOwner(attacker,defender,damage,null);
+    }
+    /** Only the already reviewed clone copy entry can provide a distinct item
+     * owner. The physical attacker remains the clone throughout native logic. */
+    public final int procForShadowCopy(ShadowClone.ShadowAlly clone,Char defender,int damage){
+        return procWithNativeOwner(clone,defender,damage,ShadowClone.coopCopiedWeaponOwner(clone,this));
+    }
+    private int procWithNativeOwner(Char attacker,Char defender,int damage,Hero copyOwner){
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty room=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        boolean nativeClone=copyOwner!=null;
+        Hero hero=nativeClone?copyOwner:room!=null&&attacker instanceof Hero?(Hero)attacker:Dungeon.hero;
 
 		boolean becameAlly = false;
 		boolean wasAlly = defender.alignment == Char.Alignment.ALLY;
@@ -332,8 +341,10 @@ abstract public class Weapon extends KindOfWeapon {
 		 */
 		if (augment == Augment.MAGIC && attacker != defender && defender.isAlive() && !becameAlly
 				&& weaponTier() >= 1 && weaponTier() <= 5) {
-			defender.damage(Random.IntRange(weaponTier(), magicDamageMax()),
-					MagicAugmentDamage.class, DamageTag.MAGICAL);
+			final int extra=Random.IntRange(weaponTier(),magicDamageMax());
+            if(nativeClone)room.combatStats().withActorEffect(attacker,defender,MagicAugmentDamage.class,
+                    ()->defender.damage(extra,MagicAugmentDamage.class,DamageTag.MAGICAL));
+            else defender.damage(extra,MagicAugmentDamage.class,DamageTag.MAGICAL);
 		}
 
 		//do not progress toward ID in the specific case of a missile weapon with no parent using

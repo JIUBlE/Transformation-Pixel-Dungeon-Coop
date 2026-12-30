@@ -3435,7 +3435,7 @@ tasks.register('runCoopNativeWarEntrySmoke') {
     doLast {
         def room = java.nio.file.Files.createTempDirectory('tpd-native-war-room-').toFile()
         try {
-            ['write','read','exit'].each { phase ->
+            ['write','read','exit','solo'].each { phase ->
                 javaexec {
                     classpath = sourceSets.test.runtimeClasspath
                     mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke$NativeWarEntrySmoke'
@@ -3448,3 +3448,165 @@ tasks.register('runCoopNativeWarEntrySmoke') {
     }
 }
 tasks.named('runCoopNaturesPowerSmoke') { dependsOn tasks.named('runCoopNativeWarEntrySmoke') }
+
+
+/** Native Shadow Clone phase-one actor, migration and persistence. */
+tasks.register('runCoopShadowCloneSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        ['0','1'].each { seat ->
+            def room = java.nio.file.Files.createTempDirectory('tpd-shadow-clone-room-').toFile()
+            try {
+                ['write','read'].each { phase ->
+                    javaexec {
+                        classpath = sourceSets.test.runtimeClasspath
+                        mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke$ShadowCloneSmoke'
+                        workingDir = rootProject.projectDir
+                        args seat, phase, room.absolutePath
+                        systemProperty 'file.encoding','UTF-8'
+                    }
+                }
+                javaexec {
+                    classpath = sourceSets.test.runtimeClasspath
+                    mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRogueNetworkSmoke$ShadowCloneNetworkSmoke'
+                    workingDir = rootProject.projectDir
+                    args seat
+                    systemProperty 'file.encoding','UTF-8'
+                }
+            } finally { delete room }
+        }
+    }
+}
+
+tasks.named('runCoopRogueSmoke') { dependsOn tasks.named('runCoopShadowCloneSmoke') }
+
+/** Isolated native copied gear, owner and physical actor proof. */
+tasks.register('runCoopShadowCloneGearSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        ['0','1'].each { seat ->
+            def room = java.nio.file.Files.createTempDirectory('tpd-shadow-copy-room-').toFile()
+            try {
+                ['write','read'].each { phase ->
+                    javaexec {
+                        classpath = sourceSets.test.runtimeClasspath
+                        mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke$ShadowCloneGearSmoke'
+                        workingDir = rootProject.projectDir
+                        args seat, phase, room.absolutePath
+                        systemProperty 'file.encoding','UTF-8'
+                    }
+                }
+                javaexec {
+                    classpath = sourceSets.test.runtimeClasspath
+                    mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRogueNetworkSmoke$ShadowCloneGearNetworkSmoke'
+                    workingDir = rootProject.projectDir
+                    args seat
+                    systemProperty 'file.encoding','UTF-8'
+                }
+            } finally { delete room }
+        }
+    }
+}
+
+
+tasks.named('runCoopRogueSmoke') { dependsOn tasks.named('runCoopShadowCloneGearSmoke') }
+
+/** Additional native copied enchants, glyphs and delayed physical actor proof. */
+tasks.register('runCoopShadowCloneMoreGearSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        ['0','1'].each { seat ->
+            def room = java.nio.file.Files.createTempDirectory('tpd-shadow-more-gear-room-').toFile()
+            try {
+                ['write','read'].each { phase ->
+                    javaexec {
+                        classpath = sourceSets.test.runtimeClasspath
+                        mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke$ShadowCloneMoreGearSmoke'
+                        workingDir = rootProject.projectDir
+                        args seat, phase, room.absolutePath
+                        systemProperty 'file.encoding','UTF-8'
+                    }
+                }
+                javaexec {
+                    classpath = sourceSets.test.runtimeClasspath
+                    mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRogueNetworkSmoke$ShadowCloneMoreGearNetworkSmoke'
+                    workingDir = rootProject.projectDir
+                    args seat
+                    systemProperty 'file.encoding','UTF-8'
+                }
+            } finally { delete room }
+        }
+    }
+}
+
+
+tasks.named('runCoopRogueSmoke') { dependsOn tasks.named('runCoopShadowCloneMoreGearSmoke') }
+
+
+/** Native Duelist Challenge and all three original talents, both seats. */
+tasks.register('runCoopChallengeSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        def run = { String smoke, List arguments ->
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = "com.shatteredpixel.shatteredpixeldungeon.${smoke}"
+                workingDir = rootProject.projectDir
+                args arguments
+                systemProperty 'file.encoding','UTF-8'
+            }
+        }
+        ['0','1'].each { seat ->
+            def room=java.nio.file.Files.createTempDirectory('tpd-challenge-room-').toFile()
+            try {
+                ['write','read','corrupt'].each { mode ->
+                    run('actors.CoopDuelistSmoke$ChallengeSmoke',[seat,mode,room.absolutePath])
+                }
+            } finally { room.deleteDir() }
+            def down=java.nio.file.Files.createTempDirectory('tpd-challenge-downed-').toFile()
+            try {
+                ['down-write','down-read'].each { mode ->
+                    run('actors.CoopDuelistSmoke$ChallengeSmoke',[seat,mode,down.absolutePath])
+                }
+            } finally { down.deleteDir() }
+            ['transition','overlap','distance','rooted'].each { mode ->
+                run('actors.CoopDuelistSmoke$ChallengeSmoke',[seat,mode,'unused'])
+            }
+            run('services.coop.CoopDuelistNetworkSmoke$ChallengeNetworkSmoke',[seat])
+        }
+    }
+}
+
+
+
+/** Diagnostic only: Elemental Strike production crown choice remains closed. */
+tasks.register('runCoopElementalStrikeSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        def run = { String smoke, List arguments ->
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = "com.shatteredpixel.shatteredpixeldungeon.${smoke}"
+                workingDir = rootProject.projectDir
+                args arguments
+                systemProperty 'file.encoding','UTF-8'
+            }
+        }
+        ['0','1'].each { seat ->
+            ['none','Blocking','Vampiric','Projecting'].each { enchant ->
+                def room=java.nio.file.Files.createTempDirectory('tpd-elemental-diagnostic-room-').toFile()
+                try {
+                    ['write','read'].each { mode ->
+                        run('actors.CoopDuelistSmoke$ElementalStrikeSmoke',[seat,enchant,mode,room.absolutePath])
+                    }
+                } finally { room.deleteDir() }
+                run('services.coop.CoopDuelistNetworkSmoke$ElementalStrikeNetworkSmoke',[seat,enchant])
+            }
+        }
+    }
+}

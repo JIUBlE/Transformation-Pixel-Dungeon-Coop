@@ -713,8 +713,16 @@ public class Armor extends EquipableItem {
 	}
 	
 	public int proc( Char attacker, Char defender, int damage ) {
-        Hero hero = com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active() != null
-                && defender instanceof Hero ? (Hero) defender : Dungeon.hero;
+        return procWithNativeOwner(attacker,defender,damage,null);
+    }
+    /** Do not reinterpret ordinary armor aura or other native proc callers as
+     * copied gear just because the physical defender is a clone. */
+    public final int procForShadowCopy(Char attacker,ShadowClone.ShadowAlly clone,int damage){
+        return procWithNativeOwner(attacker,clone,damage,ShadowClone.coopCopiedArmorOwner(clone,this));
+    }
+    private int procWithNativeOwner(Char attacker,Char defender,int damage,Hero copyOwner){
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty room=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        Hero hero=copyOwner!=null?copyOwner:room!=null&&defender instanceof Hero?(Hero)defender:Dungeon.hero;
 
 		if (defender.buff(MagicImmune.class) == null
 				&& !HungerKnightEquipmentSeal.isActive(defender)) {

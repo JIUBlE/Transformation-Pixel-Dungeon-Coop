@@ -390,13 +390,18 @@ public final class CoopNativeClient implements AutoCloseable {
                 com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ArmorAbility nativeAbility=armorNative[ability.asInt()-1];
                 boolean decoy=nativeAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.Decoy;
                 boolean smoke=nativeAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.SmokeBomb;
-                if(decoy?(armorTarget.asBoolean()!=(cost.asFloat()==0))
+                boolean shadow=nativeAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone;
+                // A bound but retained off-floor clone has zero summon cost
+                // and no command/activation permission until it returns.
+                if(shadow?(cost.asFloat()>0?armorTarget.asBoolean():!armorTarget.asBoolean()&&armorAllowed.asBoolean())
+                        :decoy?(armorTarget.asBoolean()!=(cost.asFloat()==0))
                         :(cost.asFloat()<=0||armorTarget.asBoolean()!=(smoke||nativeAbility.useTargeting())))
                     throw new IllegalArgumentException("armor targeting permission");
             }
             java.util.HashSet<Integer> armorIds=new java.util.HashSet<>();
             for(JsonValue id:armorChoices)if(!id.isLong()||id.asLong()<1||id.asLong()>armorNative.length||!armorIds.add(id.asInt())
-                    ||!com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.portedArmorAbility(armorNative[id.asInt()-1]))
+                    ||!com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.portedArmorAbility(armorNative[id.asInt()-1])
+                    ||armorNative[id.asInt()-1] instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone)
                 throw new IllegalArgumentException("armor choice permission");
         }else if(armorChoices.size!=0||armorAllowed.asBoolean()||ability.asInt()!=0&&cost.asFloat()==0)throw new IllegalArgumentException("armor owner absent");
         JsonValue points=p.get("talentPoints"),talents=p.get("talents");
@@ -486,6 +491,7 @@ public final class CoopNativeClient implements AutoCloseable {
             lastIcon=icon.asInt();rowIcons.add(lastIcon);
         }
         if(!truncated.asBoolean()&&!rowIcons.equals(iconIds))throw new IllegalArgumentException("missing owner buff detail");
+        java.util.HashSet<Integer> visibleCloneOwners=new java.util.HashSet<>();
         for(JsonValue entity:p.get("entities")){
             JsonValue shield=entity.get("shield");
             if(shield==null||!shield.isLong()||shield.asLong()<0||shield.asLong()>Integer.MAX_VALUE)throw new IllegalArgumentException("shield projection");
@@ -519,6 +525,13 @@ public final class CoopNativeClient implements AutoCloseable {
             long ticks=fade.asLong();
             boolean prism="PrismaticSprite".equals(entity.getString("spriteType",null));
             boolean afterimage="AfterImageSprite".equals(entity.getString("spriteType",null));
+            boolean shadowClone="ShadowSprite".equals(entity.getString("spriteType",null));
+            int cloneOwner=entity.getInt("summonOwnerSlot",-1);
+            if(shadowClone!=("ShadowAlly".equals(entity.getString("type","")))
+                    ||shadowClone&&(cloneOwner<0||cloneOwner>1||!visibleCloneOwners.add(cloneOwner)
+                    ||entity.getInt("slot")!=-1||entity.getInt("hp")<=0||entity.getInt("maxHp")<80
+                    ||!"ALLY".equals(entity.getString("alignment",""))||entity.getBoolean("hostile")))
+                throw new IllegalArgumentException("invalid native shadow clone projection");
             if(afterimage!=("AfterImage".equals(entity.getString("type","")))
                     ||afterimage&&(entity.getInt("summonOwnerSlot",-1)<0||entity.getInt("summonOwnerSlot",-1)>1
                     ||entity.getInt("slot")!=-1||entity.getInt("hp")!=1||entity.getInt("maxHp")!=1

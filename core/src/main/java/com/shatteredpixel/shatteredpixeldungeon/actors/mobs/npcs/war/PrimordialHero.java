@@ -5,6 +5,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ShieldBuff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Dread;
@@ -13,6 +14,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Charm;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Terror;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarOwned;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.DirectableAlly;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.WarKnight;
@@ -56,10 +58,14 @@ public abstract class PrimordialHero extends DirectableAlly {
     @Override public CharSprite sprite() { return new PrimordialHeroSprite(heroClass); }
     @Override public boolean canInteract(Char other) {
         WarBattleController battle = WarCommander.source(other);
+        if(CoopParty.active()!=null && CoopParty.active().contains(other))
+            return other instanceof Hero && battle!=null && battle.canCommand((Hero)other) && battle.controls(this);
         return (other == Dungeon.hero && battle != null && battle.controls(this)) || super.canInteract(other);
     }
     @Override public boolean interact(Char other) {
         WarBattleController battle = WarCommander.source(other);
+        // Native solo picker is not a server command. A protected party member must never fall through to a mob swap.
+        if(CoopParty.active()!=null && CoopParty.active().contains(other)) return false;
         if (other == Dungeon.hero && battle != null && battle.controls(this)) {
             com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene.show(
                     new com.shatteredpixel.shatteredpixeldungeon.windows.WndWarCommand(battle,this));
@@ -262,6 +268,8 @@ public abstract class PrimordialHero extends DirectableAlly {
     }
     private Char at(int cell) {
         if (Dungeon.level == null || cell < 0 || cell >= Dungeon.level.length()) return null;
+        CoopParty party=CoopParty.active();
+        if(party!=null) for(Hero hero:party.heroes()) if(hero.pos==cell && hero.isAlive()) return hero;
         if (Dungeon.hero != null && Dungeon.hero.pos == cell) return Dungeon.hero;
         for (Mob mob : Dungeon.level.mobs.toArray(new Mob[0])) if (mob.pos == cell) return mob;
         return null;
@@ -302,7 +310,7 @@ public abstract class PrimordialHero extends DirectableAlly {
         if (targetId >= 0 && (selected == null || selected.id() != targetId)) return false;
         if (autonomous) {
             // Explicit autonomous order, not a fallback for an invalid attack.
-        } else if (selected == Dungeon.hero || selected == owner()) {
+        } else if (selected == Dungeon.hero || selected == owner() || (CoopParty.active()!=null && WarCommander.protects(selected))) {
             kind = OrderKind.WANDER;
         } else if (kind == OrderKind.HOLD) {
             if (cell != pos && (selected != null || !Dungeon.level.passable[cell]
@@ -333,7 +341,7 @@ public abstract class PrimordialHero extends DirectableAlly {
                 || buff(Amok.class) != null || buff(Charm.class) != null;
     }
     @Override protected boolean canSeeTarget(Char candidate) {
-        if (candidate == Dungeon.hero || candidate instanceof WarKnight) {
+        if (candidate == Dungeon.hero || candidate instanceof WarKnight || (CoopParty.active()!=null && WarCommander.protects(candidate))) {
             Terror terror = buff(Terror.class);
             Dread dread = buff(Dread.class);
             // Native fear must still perceive its real source while fleeing; this is not combat selection.
@@ -350,7 +358,8 @@ public abstract class PrimordialHero extends DirectableAlly {
             Char forced = super.chooseEnemy();
             // A fear source is not an attack target; confusion/charm still cannot attack spectators.
             return buff(Terror.class) != null || buff(Dread.class) != null
-                    || (forced != Dungeon.hero && !(forced instanceof WarKnight)) ? forced : null;
+                    || (forced != Dungeon.hero && !(forced instanceof WarKnight)
+                            && !(CoopParty.active()!=null && WarCommander.protects(forced))) ? forced : null;
         }
         if (order == OrderKind.ATTACK) {
             Char fixed = fixedTarget();
@@ -362,7 +371,8 @@ public abstract class PrimordialHero extends DirectableAlly {
             if (previous != WANDERING && previous != HUNTING) state = previous;
         }
         Char chosen = super.chooseEnemy();
-        return chosen == Dungeon.hero || chosen instanceof WarKnight ? null : chosen;
+        return chosen == Dungeon.hero || chosen instanceof WarKnight
+                || (CoopParty.active()!=null && WarCommander.protects(chosen)) ? null : chosen;
     }
     @Override protected boolean act() {
         if (removalRequested) { spend(TICK); return true; }

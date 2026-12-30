@@ -728,7 +728,7 @@ public final class CoopNativeScene extends PixelScene {
                         String vis=p.getString("renderFov");
                         // The aimed armor event may contain a native leap.
                         // Never interpolate hidden endpoints or an uncommitted client target.
-                        boolean smoke="TARGET_ARMOR_ABILITY".equals(move.getString("kind",""))&&move.getInt("castColor",0)==com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.SmokeBomb.COOP_SMOKE_COLOR;
+                        boolean smoke=("TARGET_ARMOR_ABILITY".equals(move.getString("kind",""))||"SHADOW_CLONE_SWAP".equals(move.getString("kind","")))&&move.getInt("castColor",0)==com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.SmokeBomb.COOP_SMOKE_COLOR;
                         boolean leap=!smoke&&("TARGET_ARMOR_ABILITY".equals(move.getString("kind",""))||"NINJA_TRANSPORT".equals(move.getString("kind","")))&&from!=to;
                         if(smoke&&actor>0){
                             motions.remove(actor);
@@ -1069,6 +1069,7 @@ public final class CoopNativeScene extends PixelScene {
             case "TRANSFER_CLASS_ARMOR":return "迁移护甲";
             case "CHOOSE_ARMOR_ABILITY":return "护甲觉醒";
             case "ACTIVATE_ARMOR_ABILITY":case "TARGET_ARMOR_ABILITY":return "护甲能力";
+            case "SHADOW_CLONE_SWAP":return "影分身交换";
             case "SEARCH":return "搜索";
             case "OPEN_CHEST":return "开箱";
             case "EQUIP_ITEM":case "UNEQUIP_ITEM":return "换装";
@@ -1243,6 +1244,9 @@ public final class CoopNativeScene extends PixelScene {
             if((!visible(at,w,seen)&&!ownBody)||"LOST".equals(e.getString("life","")))continue;
             Image im=null;
             if(slot>=0)try{im=HeroSprite.avatar(HeroClass.valueOf(e.getString("type")),Math.max(0,Math.min(5,e.getInt("armorTier"))),0);}catch(RuntimeException ignored){}
+            else if("ShadowSprite".equals(e.getString("spriteType",null))){
+                im=HeroSprite.avatar(HeroClass.ROGUE,6,0);im.alpha(.8f);im.brightness(0f);
+            }
             else if("MirrorSprite".equals(e.getString("spriteType",null))||"PrismaticSprite".equals(e.getString("spriteType",null))||"AfterImageSprite".equals(e.getString("spriteType",null))){
                 JsonValue owner=player(shown,e.getInt("summonOwnerSlot",-1));
                 if(owner!=null)try{
@@ -1266,7 +1270,10 @@ public final class CoopNativeScene extends PixelScene {
                 drawDowned(e,im,at,w);
                 continue;
             }
-            if(im!=null){place(im,at,w);map.add(im);drawn.put(e.getInt("id"),im);}
+            if(im!=null){
+                for(JsonValue b:e.get("buffs"))if("SpectatorFreeze".equals(b.asString())){im.tint(0x3F3F3F,.65f);break;}
+                place(im,at,w);map.add(im);drawn.put(e.getInt("id"),im);
+            }
             else {
                 ColorBlock mark=new ColorBlock(8,8,e.getBoolean("hostile")?0xFFC87B5A:0xFF82A7B9);
                 mark.x=originX+(at%w-left)*TILE+4;mark.y=originY+(at/w-top)*TILE+4;map.add(mark);
@@ -1541,6 +1548,8 @@ public final class CoopNativeScene extends PixelScene {
         if(id>=1&&id<=choices.length){
             if(choices[id-1] instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.Decoy)
                 notice=Messages.get(choices[id-1],"prompt")+"，点击自己召回影武者，取消键退出";
+            else if(choices[id-1] instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone)
+                notice=Messages.get(choices[id-1],"prompt")+"，选择自己召回影分身，取消键退出";
             else if(choices[id-1] instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.SmokeBomb)
                 notice=choices[id-1].targetingPrompt()+"，替身术需选择不同的安全落点，取消键退出";
             else if(choices[id-1] instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.princess.TabooMagic
@@ -1593,7 +1602,8 @@ public final class CoopNativeScene extends PixelScene {
             if(aimedKind==Kind.TARGET_ARMOR_ABILITY){
                 com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ArmorAbility[] choices=ownArmorAbilities();
                 int id=shown.getInt("armorAbility");
-                if(id>=1&&id<=choices.length&&choices[id-1] instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.SmokeBomb){
+                if(id>=1&&id<=choices.length&&(choices[id-1] instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.SmokeBomb
+                        ||choices[id-1] instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone)){
                     if(!visibleToSelf(shown,cell)){notice="请选择本人视野内的落点";return;}
                     send(aimedKind,cell,0);return;
                 }
@@ -1661,6 +1671,9 @@ public final class CoopNativeScene extends PixelScene {
                 }else if(friendlyAim(e)&&visibleToSelf(shown,cell))send(Kind.ATTACK,e.getInt("id"),0);
                 else partyMenu();
                 return;
+            }
+            if("ShadowAlly".equals(e.getString("type"))&&e.getInt("summonOwnerSlot",-1)==me.getInt("slot")&&visibleToSelf(shown,cell)){
+                send(Kind.SHADOW_CLONE_SWAP,e.getInt("id"),0);return;
             }
             if("SlimeMucus".equals(e.getString("type"))&&e.getInt("summonOwnerSlot",-1)==me.getInt("slot")
                     &&near(my,cell,w)&&visibleToSelf(shown,cell)){
@@ -2050,6 +2063,8 @@ public final class CoopNativeScene extends PixelScene {
                             ?"\n点击可见方向释放震波；复合震波天赋暂未适配。":
                     ability instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.warrior.HeroicLeap
                             ?"\n选择可见落点；无法落入深渊或尚未适配的危险地形。":
+                    ability instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.duelist.Challenge
+                            ?"\n选择自己可见且可达的近处敌人；其他普通怪物暂时冻结，队友照常行动。":
                     ability instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.duelist.Feint
                             ?"\n选择相邻可见空格，原位置留下短暂残影；敌人攻击残影时触发你的天赋。":
                     ability instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.Ratmogrify
@@ -2072,7 +2087,7 @@ public final class CoopNativeScene extends PixelScene {
         }
         ArrayList<String> labels=new ArrayList<>();
         for(com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ArmorAbility a:choices)
-            labels.add(a.name()+(com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.portedArmorAbility(a)?"":" · 待适配"));
+            labels.add(a.name()+(com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.portedArmorAbility(a)&&!(a instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone)?"":" · 待适配"));
         labels.add("返回");
         addToFront(new WndOptions("选择护甲能力","觉醒将永久升级当前穿戴的护甲，保留等级、刻印和印记。觉醒后可在背包中选择另一件护甲迁移能力，原护甲等级会被新护甲等级替代。",labels){
             @Override protected void onSelect(int index){if(index<choices.length)showArmorDetail(index+1);else showTalents();}

@@ -27,6 +27,12 @@ import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mimic;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.NPC;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Rapier;
+import com.watabou.utils.Bundle;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Electricity;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Fire;
@@ -269,6 +275,75 @@ public class ElementalStrike extends ArmorAbility {
 
 	}
 
+    /** Diagnostic admission only: exact native starter weapon. A public
+     * armor choice must remain closed until the full enchantment table is
+     * accounted for. Enchantment readiness is deliberately not published. */
+    public static boolean hasCoopWeapon(Hero owner){
+        CoopParty party=CoopParty.active();
+        if(party==null||!party.contains(owner)||party.incapacitated(owner)||owner.sprite!=null
+                ||owner.heroClass!=HeroClass.DUELIST||!(owner.armorAbility instanceof ElementalStrike)
+                ||owner.belongings.abilityWeapon!=null)return false;
+        KindOfWeapon weapon=owner.belongings.weapon();
+        return weapon!=null&&weapon.getClass()==Rapier.class&&owner.belongings.weapon==weapon&&party.ownerOf(weapon)==owner;
+    }
+
+    private static boolean supportedCoopEnchant(Weapon.Enchantment ench){
+        return ench==null||ench.getClass()==Blocking.class||ench.getClass()==Vampiric.class||ench.getClass()==Projecting.class;
+    }
+    private static boolean safeCoopVictim(Hero owner,Char ch){
+        CoopParty party=CoopParty.active();
+        if(ch==null||ch==owner||!ch.isAlive()||party==null||!CoopParty.attackTarget(owner,ch))return false;
+        if(party.contains(ch))return party.friendlyTarget(owner,ch);
+        return ch instanceof Mob&&!(ch instanceof NPC)&&!(ch instanceof Mimic)
+                &&!Char.hasProp(ch,Char.Property.BOSS)&&!Char.hasProp(ch,Char.Property.BOSS_MINION);
+    }
+    private static ConeAOE coopCone(Hero owner,int dst){
+        if(!hasCoopWeapon(owner)||Dungeon.level==null||dst<0||dst>=Dungeon.level.length()
+                ||!Dungeon.level.insideMap(dst)||dst==owner.pos||owner.fieldOfView==null
+                ||dst>=owner.fieldOfView.length||!owner.fieldOfView[dst])return null;
+        MeleeWeapon weapon=(MeleeWeapon)owner.belongings.weapon();
+        if(!supportedCoopEnchant(weapon.enchantment))return null;
+        Ballistica aim=new Ballistica(owner.pos,dst,Ballistica.WONT_STOP);
+        int rank=owner.pointsInTalent(Talent.ELEMENTAL_REACH);
+        ConeAOE cone=new ConeAOE(aim,Math.min(aim.dist,4+rank),65+10*rank,Ballistica.STOP_SOLID|Ballistica.STOP_TARGET);
+        // Special boss phases or solo-only reveal callbacks must not be
+        // discovered via a partially settled attack. No hidden enchant/type
+        // detail is exposed; authority rejects the attempted cast atomically.
+        for(Char ch:Actor.chars())if(ch!=owner&&ch.isAlive()&&(ch.pos==dst||cone.cells.contains(ch.pos))
+                &&(ch instanceof Mimic||Char.hasProp(ch,Char.Property.BOSS)||Char.hasProp(ch,Char.Property.BOSS_MINION)))return null;
+        return cone;
+    }
+    public static boolean canAimForCoop(Hero owner,int dst){return coopCone(owner,dst)!=null;}
+    public boolean useForCoop(ClassArmor armor,Hero owner,int dst){
+        CoopParty party=CoopParty.active();
+        if(party==null||!party.contains(owner)||!Actor.isCurrentActor(owner)||owner.sprite!=null
+                ||owner.armorAbility!=this||owner.belongings.armor!=armor||!party.canActivateArmorAbility(owner))return false;
+        ConeAOE cone=coopCone(owner,dst);
+        if(cone==null)return false;
+        MeleeWeapon weapon=(MeleeWeapon)owner.belongings.weapon();
+        Weapon.Enchantment ench=weapon.enchantment;
+        Char enemy=Actor.findChar(dst);
+        if(!safeCoopVictim(owner,enemy)||owner.isCharmedBy(enemy)||!owner.canAttackWithAbility(enemy))enemy=null;
+        float cost=chargeUse(owner);
+        armor.charge-=cost;
+        Talent.onArmorAbility(owner,cost);
+        armor.updateQuickslot();
+        owner.busy();
+        // Shared original pre-attack function; neither seat ever swaps Dungeon.hero.
+        preAttackEffect(cone,owner,ench);
+        if(enemy!=null){
+            oldEnemyPos=enemy.pos;
+            owner.attack(enemy,1,0,Char.INFINITE_ACCURACY);
+        }
+        // All admitted enchantments have no native per-cell effect. New
+        // enchantments must explicitly exercise their own original cell logic.
+        perCharEffect(cone,owner,enemy,ench,weapon);
+        Invisibility.dispel(owner);
+        party.refreshVision();
+        owner.spendAndNext(owner.attackDelay());
+        return true;
+    }
+
 	//effects that trigger before the attack
 	private void preAttackEffect(ConeAOE cone, Hero hero, Weapon.Enchantment ench){
 
@@ -284,7 +359,7 @@ public class ElementalStrike extends ArmorAbility {
 			Buff.affect(hero, DirectedPowerTracker.class, 0f).enchBoost = enchBoost;
 		}
 
-		float powerMulti = 1f + 0.30f*Dungeon.hero.pointsInTalent(Talent.STRIKING_FORCE);
+		float powerMulti = 1f + 0.30f*hero.pointsInTalent(Talent.STRIKING_FORCE);
 
 		//*** Kinetic ***
 		if (ench instanceof Kinetic){
@@ -297,7 +372,7 @@ public class ElementalStrike extends ArmorAbility {
 			if (targetsHit > 0){
 				int shield = Math.round(Math.round(6f*targetsHit*powerMulti));
 				Buff.affect(hero, Barrier.class).setShield(Math.round(6f*targetsHit*powerMulti));
-				hero.sprite.showStatusWithIcon(CharSprite.POSITIVE, Integer.toString(shield), FloatingText.SHIELDING);
+				if(hero.sprite!=null)hero.sprite.showStatusWithIcon(CharSprite.POSITIVE, Integer.toString(shield), FloatingText.SHIELDING);
 			}
 
 		//*** Vampiric ***
@@ -319,6 +394,8 @@ public class ElementalStrike extends ArmorAbility {
 
 	public static class DirectedPowerTracker extends FlavourBuff{
 		public float enchBoost = 0f;
+        @Override public void storeInBundle(Bundle b){super.storeInBundle(b);b.put("ench_boost",enchBoost);}
+        @Override public void restoreFromBundle(Bundle b){super.restoreFromBundle(b);enchBoost=b.getFloat("ench_boost");}
 	}
 
 	public static class ElementalStrikeLuckyTracker extends Buff{};
@@ -410,12 +487,13 @@ public class ElementalStrike extends ArmorAbility {
 	//effects that affect the characters within the cone AOE
 	private void perCharEffect(ConeAOE cone, Hero hero, Char primaryTarget, Weapon.Enchantment ench, Weapon sourceWeapon) {
 
-		float powerMulti = 1f + 0.30f * Dungeon.hero.pointsInTalent(Talent.STRIKING_FORCE);
+		float powerMulti = 1f + 0.30f * hero.pointsInTalent(Talent.STRIKING_FORCE);
 
 		ArrayList<Char> affected = new ArrayList<>();
 
 		for (Char ch : Actor.chars()) {
-			if (ch.alignment != Char.Alignment.ALLY && cone.cells.contains(ch.pos)) {
+			if (cone.cells.contains(ch.pos)
+                    &&(CoopParty.active()==null?ch.alignment!=Char.Alignment.ALLY:safeCoopVictim(hero,ch))) {
 				affected.add(ch);
 			}
 		}

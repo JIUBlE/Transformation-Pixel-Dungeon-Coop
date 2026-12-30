@@ -120,7 +120,11 @@ public final class WarMissileAdapter {
     /** Temporary native graph snapshot taken by actual custody/removal callers before callback mutations. */
     static List<Char> sourceGraph(Level level, Char extra) {
         List<Char> result = new ArrayList<>();
-        if (level == Dungeon.level && Dungeon.hero != null) result.add(Dungeon.hero);
+        if(level==Dungeon.level) {
+            com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+            if(party!=null) java.util.Collections.addAll(result,party.heroes());
+            else if(Dungeon.hero!=null) result.add(Dungeon.hero);
+        }
         if (level != null && level.mobs != null)
             for (Mob member : level.mobs.toArray(new Mob[0])) result.add(member);
         if (extra != null) result.add(extra);
