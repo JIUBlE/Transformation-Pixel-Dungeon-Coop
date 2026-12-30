@@ -158,6 +158,15 @@ public final class CoopCombatStats {
         Char owner=responsible(target,source);
         int from=party.slotOf(owner);
         boolean hostile=owner!=null && source!=null && Actor.isHostile(owner,target);
+        // CrystalSpire must retain its original NEUTRAL alignment (physical
+        // pick interaction, not an ordinary enemy attack). Attribute only
+        // actual native scoped pick strikes and its hostile spike wave.
+        if(Dungeon.branch==1&&party.miningDiagnostic()&&owner!=null&&source!=null&&effectOwner==owner&&effectTarget==target&&effectSource==source){
+            if(from>=0&&target.getClass()==com.shatteredpixel.shatteredpixeldungeon.actors.mobs.CrystalSpire.class
+                    &&source.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.quest.Pickaxe.class)hostile=true;
+            else if(to>=0&&owner instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.CrystalSpire
+                    &&source instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.CrystalSpire.SpireSpike)hostile=true;
+        }
         // Only party damage to actual hostile non-party monsters counts as output.
         boolean outgoing=from>=0 && to<0 && target instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob && hostile;
         if(!outgoing && to<0)return;

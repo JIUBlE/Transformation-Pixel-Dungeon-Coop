@@ -27,6 +27,9 @@ import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Blindness;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Cripple;
@@ -83,9 +86,111 @@ public class CrystalSpire extends Mob {
 	private static final int ABILITY_CD = 15;
 
 	private ArrayList<ArrayList<Integer>> targetedCells = new ArrayList<>();
+	// A native wave retains its selected active hero across scheduled actors,
+	// save/reconnect, and downing. The original aimed cell remains the
+	// guardian displacement reference if that target has become unavailable.
+	private int coopWaveTarget = -1, coopWaveCell = -1;
+
+	public boolean coopActivated(){ return hits >= 3; }
+	public int[] coopWarningCells(){
+		if(targetedCells.isEmpty())return new int[0];
+		ArrayList<Integer> cells=targetedCells.get(0);
+		int[] result=new int[cells.size()];
+		for(int i=0;i<result.length;i++)result[i]=cells.get(i);
+		return result;
+	}
+
+	private Hero coopTarget(CoopParty party){
+		Hero chosen=null;
+		int distance=Integer.MAX_VALUE;
+		for(Hero member:party.heroes()){
+			if(!member.isAlive()||party.incapacitated(member)||WarCommander.protects(member)
+					||member.pos<0||member.pos>=fieldOfView.length||!fieldOfView[member.pos])continue;
+			int d=Dungeon.level.distance(pos,member.pos);
+			if(d<distance||d==distance&&(chosen==null||member.id()<chosen.id())){
+				chosen=member;distance=d;
+			}
+		}
+		return chosen;
+	}
+
+	private void coopCrystalAt(int cell){
+		// Shared stair geometry and physical items/traps cannot be buried
+		// under a solid tile which the audited mining action cannot remove.
+		if(Dungeon.level.getTransition(cell)!=null||Dungeon.level.traps.get(cell)!=null||Dungeon.level.heaps.get(cell)!=null)return;
+		Level.set(cell,Terrain.MINE_CRYSTAL);
+		GameScene.updateMap(cell);
+	}
+
+	private boolean coopLanding(Char ch,int cell,ArrayList<Integer> wave){
+		Level floor=Dungeon.level;
+		// The solo effect pushes away from the spire/target, but a shared
+		// authority cannot silently land a hero in an unsafe callback,
+		// trap, transition or another cell being crystallized this wave.
+		return floor.insideMap(cell)&&floor.passable[cell]&&!floor.pit[cell]
+				&&floor.traps.get(cell)==null&&floor.getTransition(cell)==null
+				&&Actor.findChar(cell)==null&&!wave.contains(cell)
+				&&(!Char.hasProp(ch,Property.LARGE)||floor.openSpace[cell]);
+	}
+
+	private void coopSpikes(CoopParty party,ArrayList<Integer> wave){
+		Level floor=Dungeon.level;
+		// Reserve the original wave mask for knockback and do not create
+		// impassable terrain underneath an incapacitated or immovable
+		// occupant. A blocked survivor still takes the original spike hit.
+		for(int cell:wave){
+			Char ch=Actor.findChar(cell);
+			if(ch==null||ch instanceof CrystalWisp)coopCrystalAt(cell);
+		}
+		Char aim=Actor.findCharById(coopWaveTarget);
+		int anchor=party.contains(aim)&&aim.isAlive()&&!party.incapacitated(aim)
+				&&!WarCommander.protects(aim)?aim.pos:coopWaveCell;
+		if(!floor.insideMap(anchor))anchor=pos;
+		for(int cell:wave){
+			Char ch=Actor.findChar(cell);
+			if(ch==null||ch instanceof CrystalWisp||ch instanceof CrystalSpire
+					||party.incapacitated(ch)||WarCommander.protects(ch))continue;
+			int damage=Random.NormalIntRange(6,15);
+			if(ch instanceof CrystalGuardian){damage+=12;Buff.prolong(ch,Cripple.class,30f);}
+			final int nativeDamage=damage;
+			SpireSpike spike=new SpireSpike();
+			party.combatStats().withActorEffect(this,ch,spike,
+					()->ch.damage(nativeDamage,spike,DamageTag.PHYSICAL,DamageTag.NO_ARMOR));
+			if(!ch.isAlive()||Actor.findChar(cell)!=ch){if(Actor.findChar(cell)==null)coopCrystalAt(cell);continue;}
+			if(party.incapacitated(ch)||WarCommander.protects(ch))continue;
+			int reference=ch instanceof CrystalGuardian?anchor:pos, dest=cell;
+			if(ch instanceof CrystalGuardian||!Char.hasProp(ch,Property.IMMOVABLE)){
+				for(int off:PathFinder.NEIGHBOURS8){
+					int n=cell+off;
+					if(coopLanding(ch,n,wave)&&floor.trueDistance(n,reference)>floor.trueDistance(dest,reference))dest=n;
+				}
+			}
+			if(dest!=cell){ch.pos=dest;floor.occupyCell(ch);if(Actor.findChar(cell)==null)coopCrystalAt(cell);}
+		}
+	}
+
+	private boolean actForCoop(CoopParty party){
+		if(fieldOfView==null||fieldOfView.length!=Dungeon.level.length())fieldOfView=new boolean[Dungeon.level.length()];
+		Dungeon.level.updateFieldOfView(this,fieldOfView);
+		throwItems();
+		Hero target=coopTarget(party);
+		enemy=target;enemySeen=target!=null;
+		if(!targetedCells.isEmpty())coopSpikes(party,targetedCells.remove(0));
+		if(hits<3||!enemySeen){spend(TICK);return true;}
+		if(abilityCooldown<=0){
+			float warningDelay=GameMath.gate(TICK,(int)Math.ceil(target.cooldown()),3*TICK);
+			coopWaveTarget=target.id();coopWaveCell=target.pos;
+			if(Random.Int(2)==0)diamondAOEAttack(target.pos);else lineAttack(target.pos);
+			abilityCooldown+=ABILITY_CD;spend(warningDelay);target.interrupt();
+		}else{abilityCooldown-=1;spend(TICK);}
+		return true;
+	}
+
 
 	@Override
 	protected boolean act() {
+		CoopParty party=CoopParty.active();
+		if(party!=null)return actForCoop(party);
 		//char logic
 		if (fieldOfView == null || fieldOfView.length != Dungeon.level.length()){
 			fieldOfView = new boolean[Dungeon.level.length()];
@@ -186,9 +291,9 @@ public class CrystalSpire extends Mob {
 				float warningDelay = GameMath.gate(TICK, (int)Math.ceil(Dungeon.hero.cooldown()), 3*TICK);
 
 				if (Random.Int(2) == 0) {
-					diamondAOEAttack();
+					diamondAOEAttack(Dungeon.hero.pos);
 				} else {
-					lineAttack();
+					lineAttack(Dungeon.hero.pos);
 				}
 
 				for (int i : targetedCells.get(0)){
@@ -211,11 +316,11 @@ public class CrystalSpire extends Mob {
 
 	public static class SpireSpike{}
 
-	private void diamondAOEAttack(){
+	private void diamondAOEAttack(int targetCell){
 		targetedCells.clear();
 
 		ArrayList<Integer> aoeCells = new ArrayList<>();
-		aoeCells.add(Dungeon.hero.pos);
+		aoeCells.add(targetCell);
 		aoeCells.addAll(spreadDiamondAOE(aoeCells));
 		targetedCells.add(new ArrayList<>(aoeCells));
 
@@ -242,11 +347,11 @@ public class CrystalSpire extends Mob {
 		return spreadCells;
 	}
 
-	private void lineAttack(){
+	private void lineAttack(int targetCell){
 		targetedCells.clear();
 
 		ArrayList<Integer> lineCells = new ArrayList<>();
-		Ballistica aim = new Ballistica(pos, Dungeon.hero.pos, Ballistica.WONT_STOP);
+		Ballistica aim = new Ballistica(pos, targetCell, Ballistica.WONT_STOP);
 		for (int i : aim.subPath(1, 7)){
 			if (!Dungeon.level.solid[i] || Dungeon.level.map[i] == Terrain.MINE_CRYSTAL){
 				lineCells.add(i);
@@ -309,147 +414,151 @@ public class CrystalSpire extends Mob {
 
 	int hits = 0;
 
+	/** Called only through the authenticated native authority action. */
+	public boolean strikeForCoop(Hero owner){
+		CoopParty party=CoopParty.active();
+		if(party==null||!Actor.isCurrentActor(owner)||!party.canStrikeSpire(owner,this))return false;
+		Pickaxe pick=owner.belongings.getItem(Pickaxe.class);
+		strike(owner,pick,true);
+		return true;
+	}
+
 	@Override
 	public boolean interact(Char c) {
-		if (c == Dungeon.hero){
-			final Pickaxe p = Dungeon.hero.belongings.getItem(Pickaxe.class);
+		if(CoopParty.active()!=null)return true; // explicit authority action, never legacy singleton interaction
+		if(c!=Dungeon.hero)return true;
+		final Hero owner=Dungeon.hero;
+		final Pickaxe pick=owner.belongings.getItem(Pickaxe.class);
+		if(pick==null)return true;
+		owner.sprite.attack(pos,new Callback(){
+			@Override public void call(){strike(owner,pick,false);}
+		});
+		return false;
+	}
 
-			if (p == null){
-				return true;
+	private void strike(Hero owner,Pickaxe p,boolean headless){
+
+		//does its own special damage calculation that's only influenced by pickaxe level and augment
+		//we pretend the spire is the owner here so that properties like hero str or or other equipment do not factor in
+		int dmg = p.damageRoll(this);
+
+		if(headless)CoopParty.active().combatStats().withActorEffect(owner,this,p,()->damage(dmg,p));
+		else damage(dmg,p);
+		abilityCooldown -= dmg/10f;
+		if(!headless){sprite.bloodBurstA(owner.sprite.center(), dmg);sprite.flash();}
+
+		BossHealthBar.bleed(HP <= HT/3);
+
+		if (isAlive()) {
+			if(!headless){Sample.INSTANCE.play(Assets.Sounds.SHATTER, 1f, Random.Float(1.15f, 1.25f));
+			((CrystalSpireSprite) sprite).updateIdle();}
+		} else {
+			if(!headless){Sample.INSTANCE.play(Assets.Sounds.SHATTER);
+			Sample.INSTANCE.playDelayed(Assets.Sounds.ROCKS, 0.1f);
+			PixelScene.shake( 3, 0.7f );}
+			Blacksmith.Quest.beatBoss();
+
+			Bestiary.setSeen(CrystalSpire.class);
+			Bestiary.countEncounter(CrystalSpire.class);
+
+			if (fieldOfView == null || fieldOfView.length != Dungeon.level.length()){
+				fieldOfView = new boolean[Dungeon.level.length()];
+				Dungeon.level.updateFieldOfView( this, fieldOfView );
 			}
 
-			Dungeon.hero.sprite.attack(pos, new Callback() {
-				@Override
-				public void call() {
-					//does its own special damage calculation that's only influenced by pickaxe level and augment
-					//we pretend the spire is the owner here so that properties like hero str or or other equipment do not factor in
-					int dmg = p.damageRoll(CrystalSpire.this);
-
-					damage(dmg, p);
-					abilityCooldown -= dmg/10f;
-					sprite.bloodBurstA(Dungeon.hero.sprite.center(), dmg);
-					sprite.flash();
-
-					BossHealthBar.bleed(HP <= HT/3);
-
-					if (isAlive()) {
-						Sample.INSTANCE.play(Assets.Sounds.SHATTER, 1f, Random.Float(1.15f, 1.25f));
-						((CrystalSpireSprite) sprite).updateIdle();
-					} else {
-						Sample.INSTANCE.play(Assets.Sounds.SHATTER);
-						Sample.INSTANCE.playDelayed(Assets.Sounds.ROCKS, 0.1f);
-						PixelScene.shake( 3, 0.7f );
-						Blacksmith.Quest.beatBoss();
-
-						Bestiary.setSeen(CrystalSpire.class);
-						Bestiary.countEncounter(CrystalSpire.class);
-
-						if (fieldOfView == null || fieldOfView.length != Dungeon.level.length()){
-							fieldOfView = new boolean[Dungeon.level.length()];
-							Dungeon.level.updateFieldOfView( CrystalSpire.this, fieldOfView );
-						}
-
-						for (int i = 0; i < Dungeon.level.length(); i++){
-							if (fieldOfView[i] && Dungeon.level.map[i] == Terrain.MINE_CRYSTAL){
-								Level.set(i, Terrain.EMPTY);
-								GameScene.updateMap(i);
-								Splash.at(i, 0xFFFFFF, 5);
-							}
-						}
-
-						Bestiary.skipCountingEncounters = true;
-						for (Char ch : Actor.chars()){
-							if (fieldOfView[ch.pos]) {
-								if (ch instanceof CrystalGuardian) {
-									ch.damage(ch.HT, new SpireSpike(), DamageTag.PHYSICAL, DamageTag.NO_ARMOR);
-								}
-								if (ch instanceof CrystalWisp) {
-									Buff.affect(ch, Blindness.class, 5f);
-								}
-							}
-						}
-						Bestiary.skipCountingEncounters = false;
-
-					}
-
-					hits++;
-
-					if (hits == 1){
-						GLog.w(Messages.get(CrystalSpire.class, "warning"));
-						PixelScene.shake( 1, 0.7f );
-						Sample.INSTANCE.play( Assets.Sounds.MINE );
-					} else if (hits >= 3) {
-
-						if (hits == 3){
-							Sample.INSTANCE.play( Assets.Sounds.ROCKS );
-							PixelScene.shake( 3, 0.7f );
-							GLog.n(Messages.get(CrystalSpire.class, "alert"));
-							BossHealthBar.assignBoss(CrystalSpire.this);
-
-							abilityCooldown = 1; //dely first attack by 1 turn
-						}
-
-						boolean affectingGuardians = false;
-						for (Char ch : Actor.chars()) {
-							if (ch instanceof CrystalWisp) {
-								if (((CrystalWisp) ch).state != ((CrystalWisp)ch).HUNTING && ((CrystalWisp) ch).target != pos) {
-									((CrystalWisp) ch).beckon(pos);
-								}
-							} else if (ch instanceof CrystalGuardian) {
-								if (((CrystalGuardian) ch).state != ((CrystalGuardian)ch).HUNTING && ((CrystalGuardian) ch).target != pos) {
-									affectingGuardians = true;
-								}
-							}
-						}
-
-						//build a pathfind route to the guardians
-						// cripple close sleeping guardians to give more time
-						// haste far awake guardians to punish waking them
-						if (affectingGuardians){
-							boolean[] passable = Dungeon.level.passable.clone();
-							for (int i = 0; i < Dungeon.level.length(); i++){
-								if (Dungeon.level.map[i] == Terrain.MINE_CRYSTAL){
-									passable[i] = true;
-								}
-							}
-							PathFinder.buildDistanceMap(pos, passable);
-
-							for (Char ch : Actor.chars()) {
-								if (ch instanceof CrystalGuardian){
-									if (((CrystalGuardian) ch).state == ((CrystalGuardian) ch).SLEEPING) {
-
-										((CrystalGuardian) ch).aggro(Dungeon.hero);
-										((CrystalGuardian) ch).beckon(pos);
-
-										//delays sleeping guardians that happen to be near to the crystal
-										if (PathFinder.distance[ch.pos] < 20){
-											Buff.affect(ch, Paralysis.class, 20-PathFinder.distance[ch.pos]);
-										}
-
-									} else if (((CrystalGuardian) ch).state != ((CrystalGuardian) ch).HUNTING && ((CrystalGuardian) ch).target != pos){
-										((CrystalGuardian) ch).beckon(pos);
-										if (((CrystalGuardian) ch).state != HUNTING) {
-											((CrystalGuardian) ch).aggro(Dungeon.hero);
-										}
-
-										//speeds up already woken guardians that aren't very close
-										if (PathFinder.distance[ch.pos] > 8){
-											Buff.affect(ch, Haste.class, Math.round((PathFinder.distance[ch.pos]-8)/2f));
-										}
-									}
-								}
-							}
-						}
-					}
-
-					Invisibility.dispel(Dungeon.hero);
-					Dungeon.hero.spendAndNext(p.delayFactor(CrystalSpire.this));
+			for (int i = 0; i < Dungeon.level.length(); i++){
+				if (fieldOfView[i] && Dungeon.level.map[i] == Terrain.MINE_CRYSTAL){
+					Level.set(i, Terrain.EMPTY);
+					GameScene.updateMap(i);
+					if(!headless)Splash.at(i, 0xFFFFFF, 5);
 				}
-			});
-			return false;
+			}
+
+			Bestiary.skipCountingEncounters = true;
+			for (Char ch : Actor.chars()){
+				if ((!headless||ch.pos>=0&&ch.pos<fieldOfView.length&&!CoopParty.active().incapacitated(ch))&&fieldOfView[ch.pos]) {
+					if (ch instanceof CrystalGuardian) {
+						ch.damage(ch.HT, new SpireSpike(), DamageTag.PHYSICAL, DamageTag.NO_ARMOR);
+					}
+					if (ch instanceof CrystalWisp) {
+						Buff.affect(ch, Blindness.class, 5f);
+					}
+				}
+			}
+			Bestiary.skipCountingEncounters = false;
 
 		}
-		return true;
+
+		hits++;
+
+		if (hits == 1){
+			GLog.w(Messages.get(CrystalSpire.class, "warning"));
+			if(!headless){PixelScene.shake( 1, 0.7f );Sample.INSTANCE.play( Assets.Sounds.MINE );}
+		} else if (hits >= 3) {
+
+			if (hits == 3){
+				if(!headless){Sample.INSTANCE.play( Assets.Sounds.ROCKS );PixelScene.shake( 3, 0.7f );}
+				GLog.n(Messages.get(CrystalSpire.class, "alert"));
+				BossHealthBar.assignBoss(this);
+
+				abilityCooldown = 1; //dely first attack by 1 turn
+			}
+
+			boolean affectingGuardians = false;
+			for (Char ch : Actor.chars()) {
+				if (ch instanceof CrystalWisp) {
+					if (((CrystalWisp) ch).state != ((CrystalWisp)ch).HUNTING && ((CrystalWisp) ch).target != pos) {
+						((CrystalWisp) ch).beckon(pos);
+					}
+				} else if (ch instanceof CrystalGuardian) {
+					if (((CrystalGuardian) ch).state != ((CrystalGuardian)ch).HUNTING && ((CrystalGuardian) ch).target != pos) {
+						affectingGuardians = true;
+					}
+				}
+			}
+
+			//build a pathfind route to the guardians
+			// cripple close sleeping guardians to give more time
+			// haste far awake guardians to punish waking them
+			if (affectingGuardians){
+				boolean[] passable = Dungeon.level.passable.clone();
+				for (int i = 0; i < Dungeon.level.length(); i++){
+					if (Dungeon.level.map[i] == Terrain.MINE_CRYSTAL){
+						passable[i] = true;
+					}
+				}
+				PathFinder.buildDistanceMap(pos, passable);
+
+				for (Char ch : Actor.chars()) {
+					if (ch instanceof CrystalGuardian){
+						if (((CrystalGuardian) ch).state == ((CrystalGuardian) ch).SLEEPING) {
+
+							((CrystalGuardian) ch).aggro(owner);
+							((CrystalGuardian) ch).beckon(pos);
+
+							//delays sleeping guardians that happen to be near to the crystal
+							if (PathFinder.distance[ch.pos] < 20){
+								Buff.affect(ch, Paralysis.class, 20-PathFinder.distance[ch.pos]);
+							}
+
+						} else if (((CrystalGuardian) ch).state != ((CrystalGuardian) ch).HUNTING && ((CrystalGuardian) ch).target != pos){
+							((CrystalGuardian) ch).beckon(pos);
+							if (((CrystalGuardian) ch).state != HUNTING) {
+								((CrystalGuardian) ch).aggro(owner);
+							}
+
+							//speeds up already woken guardians that aren't very close
+							if (PathFinder.distance[ch.pos] > 8){
+								Buff.affect(ch, Haste.class, Math.round((PathFinder.distance[ch.pos]-8)/2f));
+							}
+						}
+					}
+				}
+			}
+		}
+
+		Invisibility.dispel(owner);
+		owner.spendAndNext(p.delayFactor(this));
 	}
 
 	public CrystalSpire(){
@@ -492,6 +601,7 @@ public class CrystalSpire extends Mob {
 		super.storeInBundle(bundle);
 		bundle.put(SPRITE, spriteClass);
 		bundle.put(HITS, hits);
+		bundle.put("coop_wave_target",coopWaveTarget);bundle.put("coop_wave_cell",coopWaveCell);
 
 		bundle.put(ABILITY_COOLDOWN, abilityCooldown);
 		for (int i = 0; i < targetedCells.size(); i++){
@@ -508,6 +618,8 @@ public class CrystalSpire extends Mob {
 		super.restoreFromBundle(bundle);
 		spriteClass = bundle.getClass(SPRITE);
 		hits = bundle.getInt(HITS);
+		coopWaveTarget=bundle.contains("coop_wave_target")?bundle.getInt("coop_wave_target"):-1;
+		coopWaveCell=bundle.contains("coop_wave_cell")?bundle.getInt("coop_wave_cell"):-1;
 
 		if (hits >= 3){
 			BossHealthBar.assignBoss(this);

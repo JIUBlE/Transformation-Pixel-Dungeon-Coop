@@ -620,7 +620,7 @@ public final class CoopWorldJournal {
         public final List<CoopShopBook.OfferView> shopOffers;
         public final List<CoopShopBook.SaleView> shopSales;
         public final List<HeapView> visibleHeaps;
-        public final int miningNpcId,miningQuestType,miningStairCell,miningStairGraphic,miningTransitionCell,miningTeamOre;
+        public final int miningNpcId,miningSpireId,miningQuestType,miningStairCell,miningStairGraphic,miningTransitionCell,miningTeamOre;
         public final boolean miningBossBeaten;
         private final int[] miningTargets;
         public int[] miningTargets(){return miningTargets.clone();}
@@ -672,7 +672,8 @@ public final class CoopWorldJournal {
             crystalKeys = com.shatteredpixel.shatteredpixeldungeon.journal.Notes.keyCount(new com.shatteredpixel.shatteredpixeldungeon.items.keys.CrystalKey(depth));
             wornKeys = com.shatteredpixel.shatteredpixeldungeon.journal.Notes.keyCount(new com.shatteredpixel.shatteredpixeldungeon.items.keys.WornKey(depth));
             Mob assigned=com.shatteredpixel.shatteredpixeldungeon.ui.BossHealthBar.authorityBoss();
-            boss=assigned==null||privateVision&&!visible(renderFov,assigned.pos)?null:new BossView(assigned);
+            boss=assigned==null||(privateVision||assigned instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.CrystalSpire)
+                    &&!visible(renderFov,assigned.pos)?null:new BossView(assigned);
             time = Actor.absoluteTime();
             Actor due = driver.due();
             // A scheduled hero completing native recovery is an automatic
@@ -688,6 +689,7 @@ public final class CoopWorldJournal {
             Hero owner = party.heroes()[slot];
             miningTargets=party.miningTargets(owner);
             miningNpcId=party.miningNpcId(owner);
+            miningSpireId=party.miningSpireId(owner);
             miningStairCell=party.miningStairCell(owner);
             miningStairGraphic=party.miningStairGraphic(miningStairCell);
             miningTransitionCell=party.miningTransitionCell(owner,miningStairCell);
@@ -943,6 +945,9 @@ public final class CoopWorldJournal {
                 for(int cell:((com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GoldBoss.Thymor)mob).coopWarningCells())
                     if(cell>=0&&cell<masks.length&&fov[cell])
                         masks[cell]|=com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GoldBoss.Thymor.CURSE_WARNING_MASK;
+            if(mob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.CrystalSpire)
+                for(int cell:((com.shatteredpixel.shatteredpixeldungeon.actors.mobs.CrystalSpire)mob).coopWarningCells())
+                    if(cell>=0&&cell<masks.length&&fov[cell])masks[cell]|=TERRAIN_COLLAPSE_WARNING;
             if(mob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Goo)
                 for(int cell:((com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Goo)mob).coopWarningCells())
                     if(cell>=0&&cell<masks.length&&fov[cell])masks[cell]|=4194304;

@@ -26,6 +26,8 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.DamageTag;
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Invisibility;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica;
@@ -75,6 +77,9 @@ public class CrystalWisp extends Mob implements MagicalRangedAttack {
 		return passable;
 	}
 
+	@Override protected Hero negativeTalentOwner(Char target){
+		return CoopParty.active()==null?super.negativeTalentOwner(target):target instanceof Hero&&CoopParty.active().contains(target)?(Hero)target:null;
+	}
 	@Override
 	public int damageRoll() {
 		return Random.NormalIntRange( 5, 10 );
@@ -91,7 +96,7 @@ public class CrystalWisp extends Mob implements MagicalRangedAttack {
 	}
 
 	public boolean doRangedAttack(Char enemy) {
-		if (sprite != null && (sprite.visible || enemy.sprite.visible)) {
+		if (sprite != null && (sprite.visible || enemy.sprite!=null&&enemy.sprite.visible)) {
 			sprite.zap( enemy.pos );
 			return false;
 		} else {
@@ -117,9 +122,12 @@ public class CrystalWisp extends Mob implements MagicalRangedAttack {
 		if (rangedHit(enemy)) {
 
 			int dmg = Random.NormalIntRange( 5, 10 );
-			enemy.damage( dmg, new LightBeam() , DamageTag.MAGICAL);
+			CoopParty party=CoopParty.active();
+			LightBeam beam=new LightBeam();
+			if(party!=null)party.combatStats().withActorEffect(this,enemy,beam,()->enemy.damage(dmg,beam,DamageTag.MAGICAL));
+			else enemy.damage(dmg,beam,DamageTag.MAGICAL);
 
-			if (!enemy.isAlive() && enemy == Dungeon.hero) {
+			if (party==null&&!enemy.isAlive() && enemy == Dungeon.hero) {
 				Badges.validateDeathFromEnemyMagic();
 				Dungeon.fail( this );
 				GLog.n( Messages.get(this, "beam_kill") );
