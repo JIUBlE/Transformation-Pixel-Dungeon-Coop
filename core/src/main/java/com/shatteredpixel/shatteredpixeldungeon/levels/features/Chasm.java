@@ -175,10 +175,14 @@ public class Chasm implements Hero.Doom {
      * The caught seat receives the original landing consequence on this
      * floor, without moving or penalizing the unaffected teammate. */
     public static void coopForcedPitfall(Hero hero){
+        coopForcedPitfall(hero,null);
+    }
+
+    public static void coopForcedPitfall(Hero hero,Hero caster){
         com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
-        if(party==null||!party.contains(hero)||party.incapacitated(hero))
-            throw new IllegalStateException("Expected active cooperative trap victim");
-        land(hero,false,false);
+        if(party==null||!party.contains(hero)||party.incapacitated(hero)||caster!=null&&!party.contains(caster))
+            throw new IllegalStateException("Expected active cooperative trap victim and optional native caster");
+        land(hero,false,false,caster);
     }
 
     /**
@@ -233,6 +237,10 @@ public class Chasm implements Hero.Doom {
     }
 
     private static void land(Hero hero,boolean visual,boolean occupy){
+        land(hero,visual,occupy,null);
+    }
+
+    private static void land(Hero hero,boolean visual,boolean occupy,Hero caster){
         if(hero==null||!hero.isAlive())return;
 		
 		ElixirOfFeatherFall.FeatherBuff b = hero.buff(ElixirOfFeatherFall.FeatherBuff.class);
@@ -257,20 +265,24 @@ public class Chasm implements Hero.Doom {
 			deferred.prolong( (int)(hero.HT*0.25*hero.pointsNegative(Talent.MAMBA_OUT)) );
 		}
 		if(hero.pointsInTalent(Talent.DROP_RESISTANT)==1){
-			Buff.affect( hero, Bleeding.class).set( Math.round(hero.HT / (6f + (6f*(hero.HP/(float)hero.HT)))), Chasm.class);
+			Buff.affect( hero, Bleeding.class).setFromCast( Math.round(hero.HT / (6f + (6f*(hero.HP/(float)hero.HT)))), Chasm.class,caster);
 		}else if(hero.pointsInTalent(Talent.DROP_RESISTANT)==2){
-			//Buff.affect( hero, Bleeding.class).set( Math.round(hero.HT / (6f + (6f*(hero.HP/(float)hero.HT)))), Chasm.class);
+			//Buff.affect( hero, Bleeding.class).setFromCast( Math.round(hero.HT / (6f + (6f*(hero.HP/(float)hero.HT)))), Chasm.class,caster);
 		}else{
 			if(!hero.hasTalent(Talent.POTENTIAL_ENERGY)){
 				Buff.prolong( hero, Cripple.class, Cripple.DURATION );
 			}
-			Buff.affect( hero, Bleeding.class).set( Math.round(hero.HT / (6f + (6f*(hero.HP/(float)hero.HT)))), Chasm.class);
+			Buff.affect( hero, Bleeding.class).setFromCast( Math.round(hero.HT / (6f + (6f*(hero.HP/(float)hero.HT)))), Chasm.class,caster);
 		}
 
 		//The lower the hero's HP, the more bleed and the less upfront damage.
 		//Hero has a 50% chance to bleed out at 66% HP, and begins to risk instant-death at 25%
 
-		hero.damage( Math.max( hero.HP / 2, Random.NormalIntRange( hero.HP / 2, hero.HT / 4 )), new Chasm() , DamageTag.PHYSICAL, DamageTag.NO_ARMOR);
+		Chasm source=new Chasm();
+        int damage=Math.max(hero.HP/2,Random.NormalIntRange(hero.HP/2,hero.HT/4));
+        if(caster==null)hero.damage(damage,source,DamageTag.PHYSICAL,DamageTag.NO_ARMOR);
+        else CoopParty.active().combatStats().withActorEffect(caster,hero,source,
+                ()->hero.damage(damage,source,DamageTag.PHYSICAL,DamageTag.NO_ARMOR));
 	}
 
 	static boolean shouldApplyPotentialEnergy(boolean featherFallActive, boolean hasTalent) {

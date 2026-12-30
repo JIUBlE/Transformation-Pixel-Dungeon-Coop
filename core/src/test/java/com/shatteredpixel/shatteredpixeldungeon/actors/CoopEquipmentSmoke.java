@@ -19,6 +19,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.spells.ReclaimTrap;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap;
+import com.shatteredpixel.shatteredpixeldungeon.levels.traps.PitfallTrap;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.AlarmTrap;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.GrippingTrap;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.OozeTrap;
@@ -9284,4 +9285,112 @@ public final class CoopEquipmentSmoke {
         }
     }
 
+    /** Controlled positions/HP only. Capture and release use actual authoritative actions;
+     * the native delayed actor executes on its real turn, not a synthetic damage call. */
+    public static final class ReclaimedPitfallSmoke {
+        static PitfallTrap.DelayedPit pending(){
+            PitfallTrap.DelayedPit timer=null;
+            for(Actor a:Actor.all())if(a instanceof PitfallTrap.DelayedPit){
+                check(timer==null,"one original pending pitfall");timer=(PitfallTrap.DelayedPit)a;
+            }
+            check(timer!=null,"original native pending pitfall");
+            return timer;
+        }
+        static void waitTo(CoopGeneratedRun r,Actor timer){
+            for(int i=0;i<1000;i++){
+                Actor due=r.driver.due();
+                long epoch=r.party.inputs().epoch();
+                if(due==timer){CoopTransitionSmoke.advance(r);return;}
+                if(due instanceof Hero&&r.driver.recovery(r.party.slotOf((Hero)due))==null)
+                    CoopTransitionSmoke.submit(r,r.party.slotOf((Hero)due),Kind.WAIT,-1);
+                CoopFloorDriver.Result step=r.driver.advanceOne();
+                if(step==CoopFloorDriver.Result.NEED_INPUT&&epoch!=r.party.inputs().epoch())continue; // genuine mode/epoch invalidation
+                check(step==CoopFloorDriver.Result.ADVANCED,"advance to pending timer: "+step+" due="+due+" mode="+r.party.inputs().mode());
+            }
+            throw new AssertionError("original scheduled collapse never due");
+        }
+        static void prepare(CoopGeneratedRun r,int seat,String mode){
+            CoopTransitionSmoke.clearThreats(r);
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            int c=CoopWandAreaSmoke.blastCenter(r);
+            h.HP=h.HT=p.HP=p.HT=100;
+            CoopFirstShopSmoke.moveFixture(r,h,c-2);
+            CoopFirstShopSmoke.moveFixture(r,p,c+1);
+            if(mode.equals("natural")){
+                CoopFirstShopSmoke.moveFixture(r,h,c-1);
+                Level.set(c,Terrain.SECRET_TRAP);r.floor.setTrap(new PitfallTrap(),c).hide();
+                r.party.refreshVision();
+                CoopEquipmentSmoke.act(r,h,Kind.CELL,c,0,true);
+            }else{
+                ReclaimTrap item=new ReclaimTrap();item.quantity(2);
+                check(item.collect(h.belongings.backpack),"actual physical spell");
+                Level.set(c-1,Terrain.TRAP);PitfallTrap trap=new PitfallTrap();
+                r.floor.setTrap(trap,c-1).reveal();r.party.refreshVision();
+                CoopEquipmentSmoke.ReclaimSpellActorSmoke.cast(r,h,handle(r,h,item),c-1,true,2);
+                check(!trap.active&&item.quantity()==2&&item.coopStoredFor(h)==PitfallTrap.class,"actual capture");
+                if(mode.equals("on")||mode.equals("write")||mode.equals("toggle")||mode.equals("flying"))CoopWandAreaSmoke.allowFriendlyFire(r);
+                if(mode.equals("self"))CoopFirstShopSmoke.moveFixture(r,h,c-1);
+                if(mode.equals("loot")){
+                    r.floor.drop(CoopEquipmentSmoke.ChasmDeliverySmoke.sword(),c+r.floor.width());
+                    CoopWandAreaSmoke.rat(r,c-r.floor.width(),100,100);
+                }
+                if(mode.equals("flying"))p.flying=true;
+                r.party.refreshVision();
+                CoopEquipmentSmoke.ReclaimSpellActorSmoke.cast(r,h,handle(r,h,item),c,true,1);
+                check(item.quantity()==1&&item.coopStoredFor(h)==null,"actual release spends one spell");
+            }
+            PitfallTrap.DelayedPit timer=pending();
+            for(int member=0;member<2;member++){
+                CoopWorldJournal.Frame frame=r.driver.journal().snapshot(member);
+                boolean[] vision=frame.renderFov();
+                for(int cell:timer.positions)if(vision[cell])
+                    check(CoopWandAreaSmoke.hasHazard(frame,cell,com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeProtocol.TERRAIN_COLLAPSE_WARNING),"both seats see native visible collapse warning");
+            }
+            if(mode.equals("toggle")){
+                check(r.party.inputs().submit(seat,++CoopTransitionSmoke.seq,r.party.inputs().epoch(),Kind.FRIENDLY_FIRE_OFF,-1,0),"actual consent withdrawal before delayed collapse");
+                check(!r.party.friendlyFire(),"FF off at impact");
+            }
+            if(mode.equals("downed")){
+                r.party.defeat(h);
+                if(r.party.awaitingAnkhDecision()){
+                    check(r.party.inputs().submit(seat,++CoopTransitionSmoke.seq,r.party.inputs().epoch(),Kind.ANKH_DECLINE,-1,0),"actual decline decision");
+                    CoopTransitionSmoke.advance(r);
+                }
+            }
+        }
+        static void finish(CoopGeneratedRun r,int seat,String mode){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            int a=h.HP,b=p.HP;PitfallTrap.DelayedPit timer=pending();
+            waitTo(r,timer);
+            check(Actor.findById(timer.id())!=timer&&Dungeon.depth==1,"native timer consumed once without unilateral level change");
+            boolean peerHit=mode.equals("on")||mode.equals("read")||mode.equals("natural");
+            boolean selfHit=mode.equals("self")||mode.equals("natural");
+            check((p.HP<b)==peerHit,"peer collapse follows real FF permission");
+            check((h.HP<a)==selfHit,"original self/environmental collapse");
+            check((p.buff(Cripple.class)!=null)==peerHit&&(p.buff(Bleeding.class)!=null)==peerHit,"native peer landing status");
+            if(peerHit)check(p.buff(Bleeding.class).responsibleChar(p)==(mode.equals("natural")?null:h),"native landing bleed caster");
+            if(mode.equals("self"))check(h.buff(Bleeding.class).responsibleChar(h)==h,"native self landing caster");
+            if(mode.equals("loot")){
+                check(CoopEquipmentSmoke.ChasmDeliverySmoke.queued()!=null,"original physical loot queues to D2");
+                for(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob m:r.floor.mobs)
+                    check(!(m instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat),"actual native rat falls");
+            }
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String mode=args[1];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-reclaimed-pitfall-"),"0.3.2fix1",1006);
+            if(mode.equals("read")){
+                try(CoopRoomStore room=new CoopRoomStore(Paths.get(args[2]));CoopGeneratedRun r=CoopGeneratedRun.restore(room.read())){
+                    r.party.inputs().setConnected(0,true);r.party.inputs().setConnected(1,true);
+                    CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                    finish(r,seat,mode);
+                }
+            }else try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                prepare(r,seat,mode);
+                if(mode.equals("write"))try(CoopRoomStore room=new CoopRoomStore(Paths.get(args[2]))){room.write(r.checkpoint());}
+                else finish(r,seat,mode);
+            }
+            System.out.println("PASS actual native delayed pitfall "+seat+" "+mode);
+        }
+    }
 }

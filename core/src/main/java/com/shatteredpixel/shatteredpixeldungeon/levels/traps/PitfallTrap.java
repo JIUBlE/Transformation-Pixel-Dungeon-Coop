@@ -65,18 +65,20 @@ public class PitfallTrap extends Trap {
 		}
 
 		CoopParty party=CoopParty.active();
-        Hero timerOwner=Dungeon.hero;
+        Hero caster=coopReclaimOwner();
+        Hero timerOwner=caster==null?Dungeon.hero:caster;
         if(party!=null){
             // A floor-owned trap timer needs an alive anchor even when the
             // original primary seat is a spectator.
             Char triggering=Actor.findChar(pos);
-            if(triggering instanceof Hero&&party.contains(triggering)&&!party.incapacitated(triggering))timerOwner=(Hero)triggering;
+            if(caster==null&&triggering instanceof Hero&&party.contains(triggering)&&!party.incapacitated(triggering))timerOwner=(Hero)triggering;
             else if(party.incapacitated(timerOwner))timerOwner=party.heroes()[1];
             if(party.incapacitated(timerOwner))return;
         }
         DelayedPit p = Buff.append(timerOwner, DelayedPit.class, 1);
 		p.depth = Dungeon.depth;
 		p.branch = Dungeon.branch;
+        p.coopCasterId=caster==null?0:caster.id();
 
 		ArrayList<Integer> positions = new ArrayList<>();
 		for (int i : PathFinder.NEIGHBOURS9){
@@ -115,6 +117,8 @@ public class PitfallTrap extends Trap {
 		public int branch;
 
 		public boolean ignoreAllies = false;
+        // Source is independent of the hero carrying the native timer.
+        private int coopCasterId;
 
 		@Override
 		public boolean act() {
@@ -122,6 +126,11 @@ public class PitfallTrap extends Trap {
 			boolean herofell = false;
             CoopParty party=CoopParty.active();
             ArrayList<Hero> caught=new ArrayList<>();
+            Hero caster=null;
+            if(party!=null&&coopCasterId!=0){
+                for(Hero h:party.heroes())if(h.id()==coopCasterId){caster=h;break;}
+                if(caster==null)throw new IllegalStateException("missing reclaimed pitfall owner");
+            }
 			if (depth == Dungeon.depth && branch == Dungeon.branch && positions != null) {
 				for (int cell : positions) {
 
@@ -136,7 +145,8 @@ public class PitfallTrap extends Trap {
 					//don't trigger on flying chars, or immovable neutral chars
 					if (ch != null && !ch.flying
 							&& !(ch.alignment == Char.Alignment.NEUTRAL && Char.hasProp(ch, Char.Property.IMMOVABLE))
-							&& !(ch.alignment == Char.Alignment.ALLY && ignoreAllies)) {
+							&& !(ch.alignment == Char.Alignment.ALLY && ignoreAllies)
+                            && (party==null||!coopNaturalTargetBlocked(ch)&&!coopReclaimBlocks(caster,ch))) {
 						if(party!=null&&ch instanceof Hero&&party.contains(ch)){
                             if(!party.incapacitated(ch)&&!caught.contains(ch))caught.add((Hero)ch);
                         }else if(ch==Dungeon.hero){
@@ -178,7 +188,10 @@ public class PitfallTrap extends Trap {
 			// Resolve caught cooperative seats independently. A unilateral
             // trap cannot replace the room's shared map or teleport the peer.
             if(party!=null)for(Hero hero:caught)
-                if(!party.incapacitated(hero))Chasm.coopForcedPitfall(hero);
+                if(!party.incapacitated(hero)){
+                    if(caster!=null)party.noteFriendlyAction(caster,hero);
+                    Chasm.coopForcedPitfall(hero,caster);
+                }
             //process solo hero falling last
             if (herofell){
 				Chasm.heroFall(Dungeon.hero.pos);
@@ -208,6 +221,7 @@ public class PitfallTrap extends Trap {
 			bundle.put(DEPTH, depth);
 			bundle.put(BRANCH, branch);
 			bundle.put(IGNORE_ALLIES, ignoreAllies);
+            bundle.put("coop_pit_caster",coopCasterId);
 		}
 
 		@Override
@@ -217,6 +231,8 @@ public class PitfallTrap extends Trap {
 			depth = bundle.getInt(DEPTH);
 			branch = bundle.getInt(BRANCH);
 			ignoreAllies = bundle.getBoolean(IGNORE_ALLIES);
+            coopCasterId=bundle.getInt("coop_pit_caster");
+            if(coopCasterId<0)throw new IllegalStateException("invalid reclaimed pitfall owner");
 		}
 
 	}

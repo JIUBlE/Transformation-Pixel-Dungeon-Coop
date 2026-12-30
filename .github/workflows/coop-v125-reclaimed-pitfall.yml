@@ -1,0 +1,60 @@
+name: Native reclaimed pitfall and historical fixture audit (not release)
+on:
+  push:
+    branches: [coop/v125-reclaimed-pitfall-ci]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        seat: [0, 1]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: python3 scripts/privacy_guard.py --revision HEAD
+      - run: bash ./gradlew :core:verifyMessageEncoding :desktop:writeCoopGraphicsClasspath --no-problems-report --console=plain --no-daemon
+      - name: Native delayed spell, consent toggles, loot and fresh process
+        run: |
+          set -euo pipefail
+          cp=$(cat desktop/build/coop-graphics/classpath.txt)
+          main='com.shatteredpixel.shatteredpixeldungeon.actors.CoopEquipmentSmoke$ReclaimedPitfallSmoke'
+          old='com.shatteredpixel.shatteredpixeldungeon.actors.CoopEquipmentSmoke'
+          seat='${{ matrix.seat }}'
+          save=$(mktemp -d)
+          for mode in off on natural self downed toggle loot flying write read; do
+            java -Xmx512m -cp "$cp" "$main" "$seat" "$mode" "$save"
+          done
+          java -Xmx512m -cp "$cp" "$old\$ChasmDeliverySmoke" "$seat" pitfall normal
+          java -Xmx512m -cp "$cp" "$old\$ReclaimSpellActorSmoke" "$seat" safety
+          java -Xmx512m -cp "$cp" "$old\$ReclaimSpellActorSmoke" "$seat" friendly
+  history-audit:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Enumerate exact historical object identities only
+        run: |
+          python3 - <<'PY'
+          import subprocess
+          p="core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/services/coop/CoopVisionFixture.java"
+          objs=subprocess.check_output(["git","rev-list","--objects","--all"],text=True).splitlines()
+          for row in objs:
+              oid,_,name=row.partition(" ")
+              if name==p:
+                  kind=subprocess.check_output(["git","cat-file","-t",oid],text=True).strip()
+                  size=subprocess.check_output(["git","cat-file","-s",oid],text=True).strip()
+                  print("HISTORICAL_OBJECT",oid,kind,size,name)
+          PY
