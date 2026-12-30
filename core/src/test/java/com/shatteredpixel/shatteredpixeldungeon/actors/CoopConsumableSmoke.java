@@ -1604,7 +1604,10 @@ public final class CoopConsumableSmoke {
             final com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.WarKnight boss=battle.liveOwner();
             check(boss.interact(b)&&battle.phase()==com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleRules.Phase.DUEL,
                     "original real duel start from actual companion");
+            for(Hero h:party.heroes()){h.HT=1000;h.HP=1000;}
+            long[] duelSequence={sequence};
             for(Hero owner:party.heroes()){
+                if(owner==b)advanceRewardClock(party,driver,duelSequence);
                 check(WarVictory.heavenPunishment(owner)==!win&&WarVictory.heroSpeed(owner,4f)==(win?8f:3f)
                         &&WarVictory.attackDelay(owner,.25f)==(win?.25f:.5f)
                         &&WarVictory.incomingDamageFactor(owner,false)==(win?.5f:1.5f),"exact original participant speed/attack/damage factors");
@@ -1613,10 +1616,13 @@ public final class CoopConsumableSmoke {
                 pool=deferredPool(boss);Object effect=new Object();
                 boss.damageFromHeroCast(owner,4,effect,DamageTag.MAGICAL,DamageTag.NO_ARMOR);
                 check(deferredPool(boss)-pool==(win?8:2),"real original exact attributed deferred cast damage seat "+party.slotOf(owner)+" delta="+(deferredPool(boss)-pool));
-                if(win){
-                    pool=deferredPool(boss);boss.damage(4,owner,DamageTag.PHYSICAL,DamageTag.MISSILE_WEAPON,DamageTag.NO_ARMOR);
-                    check(deferredPool(boss)-pool==9,"real original combined physical and missile reward seat "+party.slotOf(owner));
+                pool=deferredPool(boss);boss.damage(4,owner,DamageTag.PHYSICAL,DamageTag.MISSILE_WEAPON,DamageTag.NO_ARMOR);
+                check(deferredPool(boss)-pool==(win?9:2),"real original combined physical and missile reward seat "+party.slotOf(owner));
+                if(owner==a){
+                    pool=deferredPool(boss);boss.damage(4,b,DamageTag.PHYSICAL,DamageTag.NO_ARMOR);
+                    check(deferredPool(boss)==pool,"original native three-hits-per-world-window limit is shared across both seats");
                 }
+                advanceRewardClock(party,driver,duelSequence);
                 pool=deferredPool(boss);
                 boss.damage(4,effect,DamageTag.PHYSICAL,DamageTag.NO_ARMOR);
                 int nativeUntyped=deferredPool(boss)-pool;
@@ -1633,6 +1639,7 @@ public final class CoopConsumableSmoke {
                 owner.damage(20,boss,DamageTag.PHYSICAL,DamageTag.NO_ARMOR);
                 check(1000-owner.HP==(win?10:30),"real native damage received factor seat "+party.slotOf(owner)+" delta="+(1000-owner.HP));
             }
+            advanceRewardClock(party,driver,duelSequence);
             int pool=deferredPool(boss);Object unknown=new Object();
             boss.damage(4,unknown,DamageTag.MAGICAL,DamageTag.NO_ARMOR);
             int baseline=deferredPool(boss)-pool;pool=deferredPool(boss);
@@ -1666,6 +1673,17 @@ public final class CoopConsumableSmoke {
                     "private escrow wand keeps earned original charge after duel exit");
             System.out.println("PASS actual native War "+(win?"three-win all survivor roles":"zero-win defeat")
                     +" both separate owners' entry resources, source-bound rewards/penalties, real damage and cleanup");
+        }
+        private static void advanceRewardClock(CoopParty party,CoopFloorDriver driver,long[] sequence){
+            int window=(int)Math.floor(Statistics.duration+Actor.now());
+            for(int n=0;n<2500;n++){
+                Actor due=driver.due();check(due!=null,"actual native duel scheduler");
+                if(due instanceof Hero&&driver.recovery(party.slotOf((Hero)due))==null)
+                    check(party.inputs().submit(party.slotOf((Hero)due),++sequence[0],party.inputs().epoch(),Kind.WAIT,-1),"actual native duel WAIT");
+                check(driver.advanceOne()==CoopFloorDriver.Result.ADVANCED,"actual original duel clock step");
+                if((int)Math.floor(Statistics.duration+Actor.now())>window)return;
+            }
+            throw new AssertionError("actual native duel world clock did not advance");
         }
         private static int deferredPool(Char target){
             DeferedDamage pool=target.buff(DeferedDamage.class);return pool==null?0:pool.getDamage();
