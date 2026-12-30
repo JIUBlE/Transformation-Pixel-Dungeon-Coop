@@ -699,7 +699,11 @@ public final class CoopDuelistNetworkSmoke {
             if("Shocking".equals(kind))return FeintNetworkSmoke.buff(actor,"Paralysis");
             return FeintNetworkSmoke.buff(actor,"Chill")||FeintNetworkSmoke.buff(actor,"Frost");
         }
-        static boolean hazard(JsonValue frame,int cell,String kind){return (frame.get("hazards").getInt(cell)&bit(kind))!=0;}
+        static boolean hazard(JsonValue frame,int cell,String kind){
+            JsonValue cells=frame.get("hazards");
+            for(int i=0;i<cells.size;i+=2)if(cells.getInt(i)==cell&&(cells.getInt(i+1)&bit(kind))!=0)return true;
+            return false;
+        }
         static void waitTurn(Remote a,Remote b)throws Exception{
             await(()->stable(a,b),a,b);
             int slot=a.f().getInt("dueSlot");Remote d=slot==0?a:b;
