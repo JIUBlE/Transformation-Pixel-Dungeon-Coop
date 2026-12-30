@@ -2354,7 +2354,8 @@ public final class CoopNativeNetworkSmoke {
             Shortsword sword=new Shortsword();sword.level(level);sword.identify(false);sword.cursed=false;sword.cursedKnown=true;
             check(sword.collect(h.belongings.backpack),"fixture physical identified sword");return sword;
         }
-        private static CoopGeneratedRun fixture(boolean escrow)throws Exception{
+        private static CoopGeneratedRun fixture(boolean escrow)throws Exception{return fixture(escrow?0:-1,-1);}
+        private static CoopGeneratedRun fixture(int escrowSeat,int duelSeat)throws Exception{
             CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-war-wire-"),"0.3.2fix1",1006);
             GamesInProgress.selectedClass=HeroClass.WARRIOR;Dungeon.seed=123456789L;Dungeon.daily=Dungeon.dailyReplay=false;Dungeon.customSeedText="";
             Dungeon.init();com.watabou.utils.Random.initCoopBase();Dungeon.challenges|=Challenges.TEST_MODE;
@@ -2366,7 +2367,7 @@ public final class CoopNativeNetworkSmoke {
             TowerBossLevel tower=(TowerBossLevel)floor;Dungeon.installCoopInitialLevel(tower);
             Hero a=Dungeon.hero;b.viewDistance=tower.viewDistance;
             CoopParty party=CoopParty.attach(tower,a,b,spawn(tower,a));
-            Item sword0=sword(a,4);sword(b,5);
+            Item sword0=sword(a,4),sword1=sword(b,5);
             ThrowingKnife knives=new ThrowingKnife();knives.quantity(3);knives.identify(false);knives.cursed=false;knives.cursedKnown=true;
             check(knives.collect(a.belongings.backpack),"actual missile stack");
             int arena=-1;
@@ -2375,18 +2376,54 @@ public final class CoopNativeNetworkSmoke {
             check(arena>=0,"native arena");a.pos=arena;tower.occupyCell(a);
             WarBattleController battle=WarCommander.source(a);
             check(battle!=null&&battle.canCommand(a)&&battle.canCommand(b),"native preparation and both leases");
-            if(escrow){
+            if(escrowSeat>=0){
+                Hero lender=party.heroes()[escrowSeat];Item loaned=escrowSeat==0?sword0:sword1;
                 PrimordialHero warrior=null;for(Mob m:tower.mobs)if(m instanceof PrimordialHero&&((PrimordialHero)m).heroClass()==HeroClass.WARRIOR)warrior=(PrimordialHero)m;
-                check(warrior!=null,"native carrier");battle.loans().lend(a,warrior.id(),WarEquipmentLoans.Slot.WEAPON,sword0,1);
-                boolean full=false;for(int i=0;i<200;i++){if(!new Shortsword().collect(a.belongings.backpack)){full=true;break;}}
+                check(warrior!=null,"native carrier");battle.loans().lend(lender,warrior.id(),WarEquipmentLoans.Slot.WEAPON,loaned,1);
+                boolean full=false;for(int i=0;i<200;i++){if(!new Shortsword().collect(lender.belongings.backpack)){full=true;break;}}
                 check(full,"controlled full bag");
-                tower.onBeforeLevelLeave();check(party.warReturnIds(a).size()==1&&party.warReturnIds(b).isEmpty(),"actual exit custody only original owner");
+                tower.onBeforeLevelLeave();check(party.warReturnIds(lender).size()==1&&party.warReturnIds(party.heroes()[1-escrowSeat]).isEmpty(),"actual exit custody only original owner");
                 Dungeon.detachCoopFloor();Dungeon.branch=0;Dungeon.depth=1;floor=Dungeon.newLevel();
                 Dungeon.installCoopLevel(floor,floor.entrance());party.arriveOnFloor(floor,spawn(floor,a));
             }
             // Existing private constructor is reflected exclusively by the isolated test.
             java.lang.reflect.Constructor<CoopGeneratedRun> ctor=CoopGeneratedRun.class.getDeclaredConstructor(Level.class,CoopParty.class);
-            ctor.setAccessible(true);return ctor.newInstance(floor,party);
+            ctor.setAccessible(true);CoopGeneratedRun run=ctor.newInstance(floor,party);
+            if(duelSeat>=0){
+                // Accelerate only native objective damage, never assign phase/wins or invoke duel directly.
+                for(int wave=1;wave<=3;wave++){
+                    check(battle.startWave(party.heroes()[wave%2]),"actual controlled native wave");
+                    com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.WarEye eye=null;PrimordialHero warrior=null;
+                    for(Mob m:tower.mobs){
+                        if(m instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.WarEye)eye=(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.WarEye)m;
+                        if(m instanceof PrimordialHero&&((PrimordialHero)m).heroClass()==HeroClass.WARRIOR)warrior=(PrimordialHero)m;
+                    }
+                    check(eye!=null&&warrior!=null,"actual original core and army unit");
+                    final com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.WarEye objective=eye;final PrimordialHero unit=warrior;
+                    Actor.addDelayed(new Actor(){
+                        {actPriority=VFX_PRIO;}
+                        @Override protected boolean act(){objective.damage(10000,unit,com.shatteredpixel.shatteredpixeldungeon.actors.DamageTag.PHYSICAL);Actor.remove(this);return true;}
+                    },0);
+                    for(int n=0;n<500&&battle.phase()==WarBattleRules.Phase.COMMAND;n++){
+                        Actor due=run.driver.due();check(due!=null,"actual wave driver");
+                        if(due instanceof Hero&&run.driver.recovery(party.slotOf((Hero)due))==null){
+                            int seat=party.slotOf((Hero)due);
+                            check(party.inputs().submit(seat,party.inputs().lastSequence(seat)+1,party.inputs().epoch(),Kind.WAIT,-1),"actual commander WAIT");
+                        }
+                        check(run.driver.advanceOne()==com.shatteredpixel.shatteredpixeldungeon.actors.CoopFloorDriver.Result.ADVANCED,"actual native wave commit");
+                    }
+                    check(battle.wins()==wave,"actual native wave won");
+                }
+                check(battle.phase()==WarBattleRules.Phase.DUEL_READY,"actual original command victory");
+                Hero requester=party.heroes()[duelSeat],other=party.heroes()[1-duelSeat];
+                int boss=battle.liveOwner().pos;int adjacent=-1;
+                for(int off:PathFinder.NEIGHBOURS8){
+                    int cell=boss+off;if(tower.insideMap(cell)&&tower.passable[cell]&&!tower.pit[cell]&&Actor.findChar(cell)==null){adjacent=cell;break;}
+                }
+                check(adjacent>=0&&!tower.adjacent(other.pos,boss),"controlled test original near and far positions");
+                requester.pos=adjacent;party.refreshVision();
+            }
+            return run;
         }
         private static JsonValue menu(Remote r){return r.f().get("war");}
         private static JsonValue unit(Remote r,String role){
@@ -2490,14 +2527,28 @@ public final class CoopNativeNetworkSmoke {
             perform(a,b,0,Kind.WAR_CLAIM_RETURN,h,0,false);
             System.out.println("PASS two TCP native private escrow, wrong owner/full bag denial, physical bag relief, exact owner claim, stale replay");
         }
+        private static void duel(Remote a,Remote b,int seat)throws Exception{
+            await(()->stable(a,b),a,b);Remote near=seat==0?a:b,far=seat==0?b:a;
+            check(menu(near).getString("phase").equals("DUEL_READY")&&menu(near).getBoolean("duel")
+                            &&!menu(far).getBoolean("duel")&&!menu(near).getBoolean("command"),
+                    "native legal adjacent participant only can start duel");
+            int boss=menu(near).getInt("ownerId");
+            perform(a,b,1-seat,Kind.WAR_DUEL,boss,0,false);
+            perform(a,b,seat,Kind.WAR_DUEL,boss,0,true);
+            check(menu(near).getString("phase").equals("DUEL")&&!menu(near).getBoolean("duel")
+                    &&!menu(near).getBoolean("command")&&!menu(far).getBoolean("duel"),"actual original formal duel started once");
+            perform(a,b,seat,Kind.WAR_DUEL,boss,0,false);
+            System.out.println("PASS native three-wave victory, actual adjacent authenticated duel start zero time and distant/replay denial seat "+seat);
+        }
         public static void main(String[] args)throws Exception{
-            boolean escrow="escrow".equals(args[0]);String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            boolean escrow="escrow".equals(args[0]);int duel=args[0].startsWith("duel")?Integer.parseInt(args[0].substring(4)):-1;
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
             CoopNativeServer server=new CoopNativeServer(0,t0,t1);AtomicReference<Throwable> failure=new AtomicReference<>();
-            Thread authority=new Thread(()->{try(CoopGeneratedRun run=fixture(escrow)){server.serve(run);}
+            Thread authority=new Thread(()->{try(CoopGeneratedRun run=fixture(escrow?0:-1,duel)){server.serve(run);}
                 catch(Throwable e){failure.set(e);server.close();}},"native-war-test-authority");
             authority.start();
             try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
-                if(escrow)escrow(a,b);else command(a,b);
+                if(escrow)escrow(a,b);else if(duel>=0)duel(a,b,duel);else command(a,b);
             }finally{
                 server.close();authority.join(10000);
                 check(!authority.isAlive(),"native authority stopped");

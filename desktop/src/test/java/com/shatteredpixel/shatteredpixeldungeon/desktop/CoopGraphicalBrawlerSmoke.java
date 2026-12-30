@@ -607,4 +607,98 @@ public final class CoopGraphicalBrawlerSmoke {
             },config);
         }
     }
+    /** Post-exit real owner-only graphical escrow; roles tested with separate rendered pairs. */
+    public static final class WarEscrowGraphicalSmoke {
+        private static void more(CoopNativeScene scene)throws Exception{gesture(button(scene,"更多"),"onClick");}
+        private static void claim(CoopNativeScene scene,JsonValue receipt)throws Exception{
+            more(scene);WarGraphicalSmoke.pick(scene,"战塔指挥 / 装备返还");
+            WarGraphicalSmoke.pick(scene,"领取本人待归还装备");
+            WarGraphicalSmoke.pick(scene,"领取 · "+receipt.getString("name"));WarGraphicalSmoke.pick(scene,"确认");
+        }
+        public static void main(String[] args)throws Exception{
+            if("authority".equals(args[0])){
+                int owner=Integer.parseInt(args[2]);
+                Class<?> fixture=Class.forName("com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke$NativeWarNetworkSmoke");
+                Method testFixture=fixture.getDeclaredMethod("fixture",int.class,int.class);testFixture.setAccessible(true);
+                try(CoopGeneratedRun r=(CoopGeneratedRun)testFixture.invoke(null,owner,-1);
+                    CoopNativeServer server=new CoopNativeServer(0,System.getenv("TPD_NATIVE_SLOT0_TOKEN"),System.getenv("TPD_NATIVE_SLOT1_TOKEN"))){
+                    System.out.println("native authority listening on 127.0.0.1:"+server.port()+" (loopback plaintext)");
+                    server.serve(r);
+                }return;
+            }
+            int port=Integer.parseInt(args[0]),slot=Integer.parseInt(args[1]),owner=Integer.parseInt(args[3]);Path root=Paths.get(args[2]);
+            Path profile=root.resolve("profile-"+slot);java.nio.file.Files.createDirectories(profile);
+            String token=System.getenv("TPD_GRAPHICAL_TEST_TOKEN");check(token!=null&&token.matches("[0-9a-f]{64}"),"ephemeral token");
+            String base=profile.toAbsolutePath()+File.separator;
+            Game.version="0.3.2fix1";Game.versionCode=1006;
+            SPDSettings.set(new Lwjgl3Preferences(new Lwjgl3FileHandle(base+SPDSettings.DEFAULT_PREFS_FILE,Files.FileType.Absolute)));
+            FileUtils.setDefaultFileProperties(Files.FileType.Absolute,base);
+            Lwjgl3ApplicationConfiguration config=new Lwjgl3ApplicationConfiguration();config.setTitle("Native private return seat "+slot);
+            config.setWindowedMode(slot==0?360:900,slot==0?720:600);
+            config.setPreferencesConfig(base,Files.FileType.Absolute);config.disableAudio(true);config.setForegroundFPS(30);
+            Field pending=field("pending");
+            new Lwjgl3Application(new ShatteredPixelDungeon(new DesktopPlatformSupport(){@Override public void updateSystemUI(){}}){
+                final long deadline=System.nanoTime()+100_000_000_000L;
+                int phase=0,settled=0;float instant;
+                @Override public void create(){super.create();CoopNativeScene.connect("127.0.0.1",port,"",slot,token);}
+                @Override public void render(){
+                    super.render();
+                    try{
+                        check(System.nanoTime()<deadline,"native escrow graphical timeout phase "+phase);
+                        if(phase==6){if(java.nio.file.Files.exists(root.resolve("stop")))com.badlogic.gdx.Gdx.app.exit();return;}
+                        if(!(Game.scene() instanceof CoopNativeScene))return;
+                        CoopNativeScene scene=(CoopNativeScene)Game.scene();JsonValue f=scene.frame();
+                        if(f==null||f.getBoolean("paused"))return;
+                        CoopNativeClient client=(CoopNativeClient)field("client").get(scene);
+                        boolean ready=f.getInt("dueSlot")==slot&&pending.getLong(scene)<0&&client.ready()
+                                &&client.latest().getLong("revision")==f.getLong("revision");
+                        JsonValue receipt=WarGraphicalSmoke.offer(f,"WAR_CLAIM_RETURN",-1,-1);
+                        JsonValue item=WarGraphicalSmoke.sword(f,owner);
+                        if(slot!=owner){
+                            check(receipt==null&&item==null,"foreign seat cannot see the private original return or item");
+                            if(phase==0){
+                                more(scene);WndOptions menu=window(scene,WndOptions.class);
+                                for(com.shatteredpixel.shatteredpixeldungeon.ui.Button btn:menu.agentMinCliOptionButtons())
+                                    check(!btn.agentMinControlText().startsWith("战塔指挥"),"foreign menu contains no private return");
+                                WarGraphicalSmoke.pick(scene,"返回");marker(root,"war-escrow-complete-"+slot,"ok");phase=5;return;
+                            }
+                        }else{
+                            if(phase==0&&ready){
+                                check(receipt!=null&&item==null,"owner has the exact original private return offer");
+                                instant=f.getFloat("decisionTime");more(scene);WarGraphicalSmoke.pick(scene,"战塔指挥 / 装备返还");
+                                WarGraphicalSmoke.pick(scene,"领取本人待归还装备");phase=1;return;
+                            }
+                            if(phase==1){
+                                if(++settled<4)return;capture(root,"game-War-escrow-owner-seat-"+slot);
+                                WarGraphicalSmoke.pick(scene,"领取 · "+receipt.getString("name"));WarGraphicalSmoke.pick(scene,"确认");phase=2;return;
+                            }
+                            if(phase==2&&ready){
+                                check(receipt!=null&&item==null&&f.getFloat("decisionTime")==instant,"full bag rejection preserves exact private return");
+                                int drop=0;for(JsonValue i:f.get("inventory"))if(!i.getBoolean("equipped")&&i.getBoolean("dropAllowed")&&i.getInt("quantity")==1){drop=i.getInt("handle");break;}
+                                check(drop>0,"actual owner bag drop available");
+                                gesture(button(scene,"背包"),"onClick");window(scene,WndCoopNativeItems.class).openHandle(drop);
+                                WarGraphicalSmoke.pick(scene,"丢弃 1 件");phase=3;return;
+                            }
+                            if(phase==3&&ready){
+                                check(receipt!=null&&item==null,"actual drop relieves one physical slot without taking return");
+                                instant=f.getFloat("decisionTime");claim(scene,receipt);phase=4;return;
+                            }
+                            if(phase==4&&ready&&receipt==null&&item!=null){
+                                check(f.getFloat("decisionTime")==instant,"actual exact owner reclaim spends zero turns");
+                                marker(root,"war-escrow-complete-"+slot,"ok");phase=5;return;
+                            }
+                        }
+                        if(phase==5){
+                            if(both(root,"war-escrow-complete")&&client.rttMillis()>=0){
+                                int a=hero(f,0).getInt("cell"),b=hero(f,1).getInt("cell");
+                                marker(root,"seat-"+slot+".done",f.getString("stream")+" "+a+" "+b+" "+slot+" "+f.getLong("revision")+" "+client.rttMillis());
+                                phase=6;System.out.println("PASS live private War return menu owner "+owner+" viewing seat "+slot);return;
+                            }
+                            if(ready&&!both(root,"war-escrow-complete"))check(scene.send(Kind.WAIT,-1,0),"other seat permits actual owner pickup");
+                        }
+                    }catch(Throwable e){e.printStackTrace();System.exit(2);}
+                }
+            },config);
+        }
+    }
 }

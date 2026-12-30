@@ -27,6 +27,10 @@ jobs:
         run: bash ./gradlew :core:coopNativeServerDist :desktop:writeCoopGraphicsClasspath --no-problems-report --console=plain --no-daemon
       - name: Actual original War command UI both portrait and landscape
         run: xvfb-run -a --server-args="-screen 0 1920x1080x24" python3 scripts/coop_graphical_smoke.py --server core/build/distributions/tpd-coop-native-*.zip --classpath desktop/build/coop-graphics/classpath.txt --war-fixture --screenshots build/war-graphics
+      - name: Actual post-exit private return menus in both owner roles
+        run: |
+          xvfb-run -a --server-args="-screen 0 1920x1080x24" python3 scripts/coop_graphical_smoke.py --server core/build/distributions/tpd-coop-native-*.zip --classpath desktop/build/coop-graphics/classpath.txt --war-escrow-fixture seat0 --screenshots build/war-graphics/escrow0
+          xvfb-run -a --server-args="-screen 0 1920x1080x24" python3 scripts/coop_graphical_smoke.py --server core/build/distributions/tpd-coop-native-*.zip --classpath desktop/build/coop-graphics/classpath.txt --war-escrow-fixture seat1 --screenshots build/war-graphics/escrow1
       - uses: actions/upload-artifact@v4
         if: always()
         with:

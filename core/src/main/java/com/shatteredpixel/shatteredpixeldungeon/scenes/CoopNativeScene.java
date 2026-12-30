@@ -596,6 +596,7 @@ public final class CoopNativeScene extends PixelScene {
     private JsonValue warOffer(int id){
         JsonValue w=warView();if(w!=null)for(JsonValue o:w.get("offers"))if(o.getInt("handle")==id)return o;return null;
     }
+    private String warAimStamp="";
     private String warStamp(){
         JsonValue w=warView();
         return w==null?"":shown.getString("stream")+":"+shown.getLong("floorGeneration")+":"+w.getInt("ownerId")+":"+w.getString("phase")+":"+w.getInt("wave");
@@ -645,7 +646,7 @@ public final class CoopNativeScene extends PixelScene {
             @Override protected boolean optionCurrent(int i){return current();}
             @Override protected void onSelect(int i){
                 if(!current())return;
-                if(i==0){clearPath();zapHandle=unitId;aimedKind=Kind.WAR_ORDER;zapGeneration=shown.getLong("floorGeneration");notice="选择目的地或敌人；选择战骑士 / 指挥官自由行动";}
+                if(i==0){clearPath();zapHandle=unitId;aimedKind=Kind.WAR_ORDER;zapGeneration=shown.getLong("floorGeneration");warAimStamp=warStamp();notice="选择目的地或敌人；选择战骑士 / 指挥官自由行动";}
                 if(i==1&&hasEquip)warOffers(unitId,0);
             }
         });
@@ -1555,7 +1556,7 @@ public final class CoopNativeScene extends PixelScene {
             if(zapGeneration!=shown.getLong("floorGeneration")){zapHandle=-1;notice="楼层已变化";return;}
             if(aimedKind==Kind.WAR_ORDER){
                 JsonValue war=warView();
-                if(war==null||!war.getBoolean("command")||warUnit(zapHandle)==null){zapHandle=-1;notice="当前军队指挥已结束";return;}
+                if(war==null||!war.getBoolean("command")||warUnit(zapHandle)==null||!warAimStamp.equals(warStamp())){zapHandle=-1;notice="当前军队指挥已结束或本波已变化";return;}
                 if(visibleToSelf(shown,cell)){send(Kind.WAR_ORDER,zapHandle,cell);return;}
                 notice="请选择本人战塔视野内的目标";return;
             }
