@@ -92,7 +92,7 @@ public class RockfallTrap extends Trap {
 		for (int cell : rockCells){
 
 			if (Dungeon.level.heroFOV[ cell ]){
-				CellEmitter.get( cell - Dungeon.level.width() ).start(Speck.factory(Speck.ROCK), 0.07f, 10);
+				if(com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()==null) CellEmitter.get( cell - Dungeon.level.width() ).start(Speck.factory(Speck.ROCK), 0.07f, 10);
 				seen = true;
 			}
 
@@ -102,20 +102,24 @@ public class RockfallTrap extends Trap {
 		}
 		
 		if (seen){
-			PixelScene.shake(3, 0.7f);
+			if(com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()==null) PixelScene.shake(3, 0.7f);
 			Sample.INSTANCE.play(Assets.Sounds.ROCKS);
 		}
 
 	}
 
 	public void affectChar(Char ch, float paralysisDuration) {
-		if (ch == null || !ch.isAlive()) return;
+		if (ch == null || !ch.isAlive() || coopReclaimBlocks(ch)) return;
 		if (ch instanceof Mob) {
 			Buff.prolong(ch, Trap.HazardAssistTracker.class, HazardAssistTracker.DURATION);
 		}
 		int depth = scalingDepth();
 		int damage = Random.NormalIntRange(5 + depth, 10 + depth * 2) - ch.drRoll();
-		ch.damage(Math.max(damage, 0), this, DamageTag.PHYSICAL);
+		if(coopReclaimOwner()!=null){
+            com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+            party.noteFriendlyAction(coopReclaimOwner(),ch);
+            party.combatStats().withActorEffect(coopReclaimOwner(),ch,this,()->ch.damage(Math.max(damage,0),this,DamageTag.PHYSICAL));
+        } else ch.damage(Math.max(damage, 0), this, DamageTag.PHYSICAL);
 		if (ch.isActive()) {
 			Buff.prolong(ch, Paralysis.class, paralysisDuration);
 		} else if (!ch.isAlive() && ch == Dungeon.hero

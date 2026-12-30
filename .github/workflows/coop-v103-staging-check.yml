@@ -1,0 +1,44 @@
+name: Integrated v103 native delayed darts, immediate traps and Spinner (not release)
+on:
+  push:
+    branches:
+      - coop/v103-integrated-staging
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  actual-native:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - scope: native-reclaim-darts-and-clouds
+            tasks: ":core:runCoopReclaimTrapSmoke"
+          - scope: natural-spinner-and-poison
+            tasks: ":core:runCoopTowerRuneSpinnerSmoke"
+          - scope: original-darts-and-tengu
+            tasks: ":core:runCoopDartSearchSmoke :core:runCoopTenguSmoke"
+          - scope: huntress-eligibility
+            tasks: ":core:runCoopHuntressBossSmoke"
+          - scope: native-fractional-clock
+            tasks: ":core:runCoopFractionalClockSmoke"
+          - scope: native-network-restart
+            tasks: ":core:runCoopNativeNetworkSmoke :core:runCoopNativeRestartSmoke"
+          - scope: native-d15-unblessed
+            tasks: ":core:runCoopUnblessedCavesSmoke"
+          - scope: native-d25-unblessed
+            tasks: ":core:runCoopUnblessedHallsSmoke"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Exact candidate privacy
+        run: python3 scripts/privacy_guard.py --revision HEAD
+      - name: Original engine fixtures, independent JVM and authenticated TCP
+        run: bash ./gradlew :core:verifyMessageEncoding ${{ matrix.tasks }} --configure-on-demand --no-problems-report --console=plain --no-daemon

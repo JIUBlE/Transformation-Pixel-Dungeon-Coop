@@ -39,12 +39,13 @@ public class WeakeningTrap extends Trap{
 
 	@Override
 	public void activate() {
-		if (Dungeon.level.heroFOV[ pos ]){
+		if (com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()==null && Dungeon.level.heroFOV[ pos ]){
 			CellEmitter.get(pos).burst(ShadowParticle.UP, 5);
 		}
 
 		Char ch = Actor.findChar( pos );
-		if (ch != null){
+		if (ch != null&&!coopReclaimBlocks(ch)){
+            if(coopReclaimOwner()!=null)com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active().noteFriendlyAction(coopReclaimOwner(),ch);
 			if (ch.properties().contains(Char.Property.BOSS)
 				|| ch.properties().contains(Char.Property.MINIBOSS)){
 				Buff.prolong( ch, Weakness.class, Weakness.DURATION/2f );

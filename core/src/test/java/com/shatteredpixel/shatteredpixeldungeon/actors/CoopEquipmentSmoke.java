@@ -23,6 +23,10 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.traps.ToxicTrap;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.ConfusionTrap;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.CorrosionTrap;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.ChillingTrap;
+import com.shatteredpixel.shatteredpixeldungeon.levels.traps.BlazingTrap;
+import com.shatteredpixel.shatteredpixeldungeon.levels.traps.WeakeningTrap;
+import com.shatteredpixel.shatteredpixeldungeon.levels.traps.FlashingTrap;
+import com.shatteredpixel.shatteredpixeldungeon.levels.traps.RockfallTrap;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.*;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.princess.TabooMagic;
@@ -4281,6 +4285,10 @@ public final class CoopEquipmentSmoke {
                 case "confusion":return new ConfusionTrap();
                 case "corrosion":return new CorrosionTrap();
                 case "chill":return new ChillingTrap();
+                case "blaze":return new BlazingTrap();
+                case "weak":return new WeakeningTrap();
+                case "flash":return new FlashingTrap();
+                case "rock":return new RockfallTrap();
                 default:throw new AssertionError(type);
             }
         }
@@ -4302,9 +4310,14 @@ public final class CoopEquipmentSmoke {
             check(h.actionSpendCount()-spend==(valid?(long)cost:0),"native spend count");
         }
         static void store(CoopGeneratedRun r,Hero h,Hero peer,ReclaimTrap spell,Trap t,int loc){
-            Level.set(loc,Terrain.SECRET_TRAP);t=r.floor.setTrap(t.hide(),loc);r.party.refreshVision();
-            cast(r,h,spell,loc,false,0);
-            check(t.active&&spell.quantity()==2&&spell.coopStoredFor(h)==null,"hidden trap no consume");
+            if(t.canBeHidden){
+                Level.set(loc,Terrain.SECRET_TRAP);t=r.floor.setTrap(t.hide(),loc);r.party.refreshVision();
+                cast(r,h,spell,loc,false,0);
+                check(t.active&&spell.quantity()==2&&spell.coopStoredFor(h)==null,"hidden trap no consume");
+            }else{
+                check(t instanceof RockfallTrap&&!Trap.generationCanBeHidden(t.getClass()),"native always-visible trap");
+                Level.set(loc,Terrain.TRAP);t=r.floor.setTrap(t,loc);
+            }
             Level.set(loc,Terrain.TRAP);t.reveal();r.party.refreshVision();
             check(spell.coopCanCast(h,loc)&&!spell.coopCanCast(peer,loc),"owner only");
             Class<? extends Trap> type=t.getClass();cast(r,h,spell,loc,true,2);
@@ -4323,7 +4336,7 @@ public final class CoopEquipmentSmoke {
         }
         static Class<? extends Blob> blobType(String type) {
             switch(type){
-                case "fire": return Fire.class;
+                case "fire": case "blaze": return Fire.class;
                 case "frost": case "chill": return Freezing.class;
                 case "shock": case "storm": return Electricity.class;
                 case "toxic": return ToxicGas.class;
@@ -4343,7 +4356,7 @@ public final class CoopEquipmentSmoke {
         }
         static boolean blobEffect(String type,Char target,int before){
             switch(type){
-                case "fire": return target.buff(Burning.class)!=null;
+                case "fire": case "blaze": return target.buff(Burning.class)!=null;
                 case "frost":case "chill":return target.buff(Chill.class)!=null||target.buff(Frost.class)!=null;
                 case "shock":case "storm":return target.buff(Paralysis.class)!=null;
                 case "toxic":return target.HP<before;
@@ -4359,11 +4372,14 @@ public final class CoopEquipmentSmoke {
                     check(r.party.inputs().submit(seat,++CoopTransitionSmoke.seq,r.party.inputs().epoch(),Kind.FRIENDLY_FIRE_ON,-1,0),"actual consent");
                 check(r.party.friendlyFire(),"two opt ins");
             }
-            int p=type.equals("grip")?c:c+r.floor.width();
+            boolean single=type.equals("grip")||type.equals("weak")||type.equals("flash");
+            int p=single?c:c+r.floor.width();
             if(hitPeer)CoopFirstShopSmoke.moveFixture(r,peer,p);
-            Rat rat=hitPeer&&type.equals("grip")?null:CoopWandAreaSmoke.rat(r,c,100,100);
+            Rat rat=hitPeer&&single?null:CoopWandAreaSmoke.rat(r,c,100,100);
             Char target=hitPeer?peer:rat;
             int ratBefore=rat==null?0:rat.HP,peerBefore=peer.HP;
+            int ownerSeat=r.party.slotOf(h);
+            long ownOut=r.party.combatStats().run(ownerSeat).dealt,peerOut=r.party.combatStats().run(1-ownerSeat).dealt;
             cast(r,h,spell,c,true,1);
             check(spell.quantity()==1&&spell.coopStoredFor(h)==null&&h.buff(ReclaimTrap.ReclaimedTrap.class)==null,"single consumption");
             boolean affect=!hitPeer||ff;
@@ -4372,6 +4388,18 @@ public final class CoopEquipmentSmoke {
                 Bleeding b=target.buff(Bleeding.class);
                 if(affect)check(b!=null&&b.responsibleChar(target)==h,"original bleed attribution");
                 else check(b==null,"default no peer bleed");
+            }else if(type.equals("weak")){
+                check((target.buff(Weakness.class)!=null)==affect,"actual native weakness consent");
+            }else if(type.equals("flash")){
+                check((target.buff(Blindness.class)!=null)==affect&&(target.buff(Cripple.class)!=null)==affect,"native blindness + cripple consent");
+                Bleeding b=target.buff(Bleeding.class);
+                if(affect)check(b!=null&&b.responsibleChar(target)==h,"actual flash bleed source");
+                else check(b==null,"default no flash bleed");
+            }else if(type.equals("rock")){
+                check(rat.HP<ratBefore&&rat.buff(Paralysis.class)!=null,"native direct rockfall harm");
+                check(r.party.combatStats().run(ownerSeat).dealt-ownOut==ratBefore-rat.HP
+                    &&r.party.combatStats().run(1-ownerSeat).dealt==peerOut,"native rockfall exact owner output");
+                if(hitPeer)check((peer.buff(Paralysis.class)!=null)==affect&&(affect||peer.HP==peerBefore),"actual area rockfall consent");
             }else if(type.equals("ooze")){
                 check(rat.buff(Ooze.class)!=null&&rat.buff(Ooze.class).provenOwner()==h,"native enemy ooze ownership");
                 check((target.buff(Ooze.class)!=null)==affect,"native ooze consent");
@@ -4442,4 +4470,253 @@ public final class CoopEquipmentSmoke {
         }
     }
 
+
+    /** Original native ReclaimTrap darts under the explicit diagnostic-only
+     * input route. Both the pending VFX actor and poison provenance are durable. */
+    public static final class ReclaimDartSmoke {
+        private static Trap trap(boolean poison){return poison
+                ?new com.shatteredpixel.shatteredpixeldungeon.levels.traps.PoisonDartTrap()
+                :new com.shatteredpixel.shatteredpixeldungeon.levels.traps.WornDartTrap();}
+        private static void ff(CoopGeneratedRun r,boolean enabled,int seat){
+            if(enabled)for(int i=0;i<2;i++)check(r.party.inputs().submit(i,++CoopTransitionSmoke.seq,r.party.inputs().epoch(),Kind.FRIENDLY_FIRE_ON,-1,0),"actual separate consent");
+            else check(r.party.inputs().submit(seat,++CoopTransitionSmoke.seq,r.party.inputs().epoch(),Kind.FRIENDLY_FIRE_OFF,-1,0),"actual unilateral disable");
+            check(r.party.friendlyFire()==enabled,"actual agreed friendly fire");
+        }
+        private static com.shatteredpixel.shatteredpixeldungeon.levels.traps.WornDartTrap.PendingDart pending(CoopGeneratedRun r,Hero owner,boolean poison){
+            check(r.floor.coopPendingDarts.size()==1,"exactly one persistent native VFX dart pending");
+            com.shatteredpixel.shatteredpixeldungeon.levels.traps.WornDartTrap.PendingDart d=r.floor.coopPendingDarts.get(0);
+            check(d.ownerId()==(owner==null?0:owner.id())&&d.poison()==poison
+                    &&Actor.findById(d.id())==d&&Math.abs(d.cooldown())<.001f,"actual pending owner/type/id/native instant VFX deadline");
+            return d;
+        }
+        private static void next(CoopGeneratedRun r,Actor actor){
+            for(int i=0;i<1000;i++){
+                Actor due=r.driver.due();
+                if(due==actor){
+                    com.watabou.utils.Random.pushGenerator(5837L);
+                    try{check(r.driver.advanceOne()==CoopFloorDriver.Result.ADVANCED,"actual scheduled dart/poison actor");}
+                    finally{com.watabou.utils.Random.popGenerator();}
+                    return;
+                }
+                if(due instanceof Hero&&r.driver.recovery(r.party.slotOf((Hero)due))==null)
+                    CoopTransitionSmoke.submit(r,r.party.slotOf((Hero)due),Kind.WAIT,-1);
+                CoopTransitionSmoke.advance(r);
+            }
+            throw new AssertionError("native pending actor never due");
+        }
+        private static int hp(Char ch){return ch.HP+ch.shielding();}
+        private static void impact(CoopGeneratedRun r,int seat,boolean poison,Char target,Char other,boolean hit,boolean natural){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            com.shatteredpixel.shatteredpixeldungeon.levels.traps.WornDartTrap.PendingDart d=pending(r,natural?null:h,poison);
+            int before=hp(target),untouched=hp(other);long own=r.party.combatStats().run(seat).dealt,mate=r.party.combatStats().run(1-seat).dealt;
+            check(r.driver.due()==d,"VFX priority executes before another hero action or transition");
+            next(r,d);
+            check(r.floor.coopPendingDarts.isEmpty()&&Actor.findById(d.id())==null,"one physical pending event retired exactly once");
+            check((hp(target)<before)==hit&&hp(other)==untouched,"actual original native damage / no ally damage or silent retarget");
+            Poison effect=target.buff(Poison.class);
+            check((effect!=null)==(poison&&hit),"actual native poison only after eligible impact");
+            if(effect!=null)check(effect.responsibleChar(target)==h,"actual delayed poison owner");
+            if(hit&&target instanceof Rat&&!natural)
+                check(r.party.combatStats().run(seat).dealt-own==before-hp(target)
+                        &&r.party.combatStats().run(1-seat).dealt==mate,"actual original impact credits only the caster");
+            if(natural)check(r.party.combatStats().run(seat).dealt==own&&r.party.combatStats().run(1-seat).dealt==mate,"ordinary environmental trap never becomes player damage");
+        }
+        private static void poisonTick(CoopGeneratedRun r,int seat,Char victim,boolean protectedPeer){
+            Hero h=r.party.heroes()[seat];
+            Poison poison=victim.buff(Poison.class);
+            check(poison!=null&&poison.responsibleChar(victim)==h,"actual persistent poison attribution");
+            int hp=hp(victim);long own=r.party.combatStats().run(seat).dealt,mate=r.party.combatStats().run(1-seat).dealt;
+            if(protectedPeer)ff(r,false,seat);
+            next(r,poison);
+            if(protectedPeer)check(hp(victim)==hp&&victim.buff(Poison.class)==null,"actual later consent withdrawal stops proven friendly poison");
+            else check(hp(victim)<hp&&r.party.combatStats().run(seat).dealt-own==hp-hp(victim)&&r.party.combatStats().run(1-seat).dealt==mate,
+                    "actual later poison tick credited to the original caster");
+        }
+        private static void save(CoopGeneratedRun r,String path)throws Exception{
+            try(CoopRoomStore room=new CoopRoomStore(Paths.get(path))){room.write(r.checkpoint());}
+        }
+        private static final class DartClient implements AutoCloseable {
+            final com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeClient client;
+            final java.util.ArrayList<com.badlogic.gdx.utils.JsonValue> packets=new java.util.ArrayList<>();
+            DartClient(int port,int seat,String token){
+                client=new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeClient("127.0.0.1",port,"",seat,token);
+            }
+            void poll(){for(int i=0;i<256;i++){
+                com.badlogic.gdx.utils.JsonValue p=client.poll();if(p==null)return;
+                check(!"transport_error".equals(p.getString("type")),"actual native wire "+p);packets.add(p);
+            }}
+            com.badlogic.gdx.utils.JsonValue frame(){return client.latest();}
+            com.badlogic.gdx.utils.JsonValue actor(com.badlogic.gdx.utils.JsonValue f,int id){
+                if(f!=null)for(com.badlogic.gdx.utils.JsonValue e:f.get("entities"))if(e.getInt("id")==id)return e;
+                return null;
+            }
+            com.badlogic.gdx.utils.JsonValue spell(com.badlogic.gdx.utils.JsonValue f){
+                if(f!=null)for(com.badlogic.gdx.utils.JsonValue i:f.get("inventory"))
+                    if("ReclaimTrap".equals(i.getString("knownType","")))return i;
+                return null;
+            }
+            boolean ack(long seq){for(com.badlogic.gdx.utils.JsonValue f:packets)
+                if("input_ack".equals(f.getString("type"))&&f.getLong("sequence")==seq)return f.getBoolean("queued");
+                return false;
+            }
+            com.badlogic.gdx.utils.JsonValue launch(long seq,int owner){
+                for(com.badlogic.gdx.utils.JsonValue f:packets)if("frame".equals(f.getString("type"))){
+                    com.badlogic.gdx.utils.JsonValue e=f.get("event");
+                    if("THROW_ITEM".equals(e.getString("kind",""))&&e.getInt("actorId")==owner&&e.getLong("inputSequence")==seq)return f;
+                }
+                return null;
+            }
+            com.badlogic.gdx.utils.JsonValue impact(long revision,int target){
+                for(com.badlogic.gdx.utils.JsonValue f:packets)if("frame".equals(f.getString("type"))&&f.getLong("revision")>revision){
+                    com.badlogic.gdx.utils.JsonValue e=actor(f,target);
+                    if(e!=null&&e.getInt("hp")<100)return f;
+                }
+                return null;
+            }
+            com.badlogic.gdx.utils.JsonValue revision(long revision){
+                for(com.badlogic.gdx.utils.JsonValue f:packets)if("frame".equals(f.getString("type"))&&f.getLong("revision")==revision)return f;
+                return null;
+            }
+            @Override public void close(){client.close();}
+        }
+        private static void await(DartClient a,DartClient b,java.util.function.BooleanSupplier condition)throws Exception{
+            for(int i=0;i<3000;i++){a.poll();b.poll();if(a.client.ready()&&b.client.ready()&&condition.getAsBoolean())return;Thread.sleep(10);}
+            throw new AssertionError("actual dual TCP dart timeout");
+        }
+        private static void tcp(int seat,boolean poison)throws Exception{
+            String t0=com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeServer.newToken(),t1=com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeServer.newToken();
+            com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeServer server=
+                    new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeServer(0,t0,t1);
+            java.util.concurrent.atomic.AtomicReference<Throwable> failure=new java.util.concurrent.atomic.AtomicReference<>();
+            java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);
+            int[] fixture=new int[4]; // visible cell, original target ID, owner ID, companion ID
+            Thread auth=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-reclaim-dart-wire-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                        CoopTransitionSmoke.clearThreats(r);
+                        Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+                        h.HP=h.HT=p.HP=p.HT=100;
+                        int c=CoopWandAreaSmoke.blastCenter(r),w=r.floor.width();
+                        CoopFirstShopSmoke.moveFixture(r,h,c-2);CoopFirstShopSmoke.moveFixture(r,p,c+w*2+2);
+                        ReclaimTrap item=new ReclaimTrap();item.quantity(2);check(item.collect(h.belongings.backpack),"actual private spell");
+                        ReclaimTrap spell=h.belongings.getItem(ReclaimTrap.class);
+                        Trap trap=trap(poison);Level.set(c-1,Terrain.TRAP);r.floor.setTrap(trap,c-1).reveal();r.party.refreshVision();
+                        ReclaimTrapSmoke.cast(r,h,spell,c-1,true,2);
+                        check(!trap.active&&spell.coopStoredFor(h)==trap.getClass(),"actual stored native dart");
+                        for(int i=0;r.driver.due()!=h||r.driver.recovery(seat)!=null;i++){
+                            check(i<1000,"actual caster reaches normal input boundary");Actor due=r.driver.due();
+                            if(due instanceof Hero&&r.driver.recovery(r.party.slotOf((Hero)due))==null)
+                                CoopTransitionSmoke.submit(r,r.party.slotOf((Hero)due),Kind.WAIT,-1);
+                            CoopTransitionSmoke.advance(r);
+                        }
+                        Rat enemy=CoopWandAreaSmoke.rat(r,c,100,100);Actor.rebaseCoopActor(enemy,1000);
+                        r.party.refreshVision();fixture[0]=c;fixture[1]=enemy.id();fixture[2]=h.id();fixture[3]=p.id();
+                        ready.countDown();server.serve(r);
+                    }
+                }catch(Throwable t){failure.set(t);ready.countDown();server.close();}
+            },"actual-reclaim-dart-authority");auth.start();
+            try{
+                check(ready.await(40,java.util.concurrent.TimeUnit.SECONDS)&&failure.get()==null,"actual native fixture "+failure.get());
+                try(DartClient a=new DartClient(server.port(),0,t0);DartClient b=new DartClient(server.port(),1,t1)){
+                    DartClient one=seat==0?a:b,other=seat==0?b:a;
+                    await(a,b,()->!a.frame().getBoolean("paused")&&!b.frame().getBoolean("paused")&&one.frame().getInt("dueSlot")==seat
+                            &&one.spell(one.frame())!=null&&a.actor(a.frame(),fixture[1])!=null&&b.actor(b.frame(),fixture[1])!=null);
+                    com.badlogic.gdx.utils.JsonValue row=one.spell(one.frame());
+                    check(row.getInt("quantity")==2&&other.spell(other.frame())==null,"actual private owner item on authenticated sockets");
+                    long seq=one.client.submit(Kind.THROW_ITEM,row.getInt("handle"),fixture[0]);
+                    check(seq>=0,"actual authenticated native launch sent");
+                    await(a,b,()->one.ack(seq)&&one.launch(seq,fixture[2])!=null);
+                    com.badlogic.gdx.utils.JsonValue launched=one.launch(seq,fixture[2]);long rev=launched.getLong("revision");
+                    check(one.actor(launched,fixture[1]).getInt("hp")==100&&one.spell(launched).getInt("quantity")==1,"actual wire launch consumes once before VFX impact");
+                    await(a,b,()->one.impact(rev,fixture[1])!=null);
+                    com.badlogic.gdx.utils.JsonValue first=one.impact(rev,fixture[1]);long impactRev=first.getLong("revision");
+                    await(a,b,()->other.revision(impactRev)!=null);
+                    for(DartClient c:new DartClient[]{a,b}){
+                        com.badlogic.gdx.utils.JsonValue frame=c.revision(impactRev),enemy=c.actor(frame,fixture[1]);
+                        boolean poisoned=false;for(com.badlogic.gdx.utils.JsonValue buff:enemy.get("buffs"))if("Poison".equals(buff.asString()))poisoned=true;
+                        check(enemy.getInt("hp")==one.actor(first,fixture[1]).getInt("hp")&&enemy.getInt("hp")<100
+                                &&poisoned==poison&&c.actor(frame,fixture[3]).getInt("hp")==100,"actual shared native impact revision, original poison and untouched ally");
+                    }
+                }
+            }finally{server.close();auth.join(15000);}
+            if(failure.get()!=null)throw new AssertionError("actual authority failed",failure.get());
+            check(!auth.isAlive(),"actual authority finished");
+            System.out.println("PASS native reclaim dart actual dual TCP seat="+seat+" poison="+poison);
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);boolean poison="poison".equals(args[1]);String mode=args[2];
+            if(mode.equals("tcp")){tcp(seat,poison);return;}
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-reclaim-dart-"),"0.3.2fix1",1006);
+            if(mode.startsWith("read-"))try(CoopRoomStore room=new CoopRoomStore(Paths.get(args[3]));CoopGeneratedRun r=CoopGeneratedRun.restore(room.read())){
+                r.party.inputs().setConnected(0,true);r.party.inputs().setConnected(1,true);
+                CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+                if(mode.equals("read-natural")){
+                    pending(r,null,false);impact(r,seat,false,p,h,true,true);
+                }else{
+                    Char enemy=Actor.findChar(h.pos+2);check(enemy instanceof Rat,"actual restored native target");
+                    if(mode.equals("read-pending")){
+                        ReclaimTrap spell=h.belongings.getItem(ReclaimTrap.class);
+                        check(spell.quantity()==1&&spell.coopStoredFor(h)==null&&hp(enemy)==100,"actual consumed spell before restored pending impact");
+                        impact(r,seat,poison,enemy,p,true,false);
+                    }else poisonTick(r,seat,enemy,false);
+                }
+            }else try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                CoopTransitionSmoke.clearThreats(r);
+                Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];h.HP=h.HT=p.HP=p.HT=100;
+                int c=CoopWandAreaSmoke.blastCenter(r),w=r.floor.width();
+                CoopFirstShopSmoke.moveFixture(r,h,c-2);CoopFirstShopSmoke.moveFixture(r,p,c+2*w+2);
+                if(mode.equals("write-natural")||mode.equals("natural")){
+                    CoopFirstShopSmoke.moveFixture(r,p,c);
+                    Trap t=trap(false);Level.set(c,Terrain.TRAP);r.floor.setTrap(t,c).reveal();
+                    CoopDM300Smoke.event(r,()->t.trigger());
+                    check(!t.active&&hp(p)==100,"actual natural trap delayed, not synchronous or duplicated");
+                    pending(r,null,false);
+                    if(mode.equals("write-natural"))save(r,args[3]);else impact(r,seat,false,p,h,true,true);
+                }else{
+                    ReclaimTrap item=new ReclaimTrap();item.quantity(2);check(item.collect(h.belongings.backpack),"actual physical stack");
+                    ReclaimTrap spell=h.belongings.getItem(ReclaimTrap.class);Trap t=trap(poison);
+                    Level.set(c-1,Terrain.TRAP);r.floor.setTrap(t,c-1).hide();r.party.refreshVision();
+                    check(t.visible&&t.active&&spell.coopCanCast(h,c-1)&&!spell.coopCanCast(p,c-1),"native non-hideable dart and private capability");
+                    if(mode.equals("gate")){
+                        ReclaimTrapSmoke.cast(r,h,spell,c-1,false,0);
+                        check(t.active&&spell.quantity()==2&&spell.coopStoredFor(h)==null&&r.floor.coopPendingDarts.isEmpty(),"production route remains closed");
+                        System.out.println("PASS native reclaim dart "+seat+" "+args[1]+" "+mode);return;
+                    }
+                    ReclaimTrapSmoke.cast(r,h,spell,c-1,true,2);
+                    check(!t.active&&r.floor.map[c-1]==Terrain.INACTIVE_TRAP&&spell.quantity()==2
+                            &&spell.coopStoredFor(h)==t.getClass()&&spell.coopStoredFor(p)==null,"actual native storage/disarm/time and private class");
+                    boolean revoked=mode.equals("revoked"),ally=mode.equals("safe")||mode.equals("ff")||revoked,
+                            fallback=mode.equals("downed"),self=mode.equals("self");
+                    if(ally||fallback)CoopFirstShopSmoke.moveFixture(r,p,c);
+                    if(fallback){p.HP=1;p.damage(p.HT*4,new com.shatteredpixel.shatteredpixeldungeon.levels.traps.RockfallTrap(),DamageTag.UNAVOIDABLE);
+                        check(r.party.life(1-seat)==CoopParty.Life.DOWNED,"actual native downed target");}
+                    if(self)CoopFirstShopSmoke.moveFixture(r,h,c);
+                    Rat enemy=CoopWandAreaSmoke.rat(r,ally||fallback||self?c+w:c,100,100);
+                    Char target=ally?p:self?h:enemy,other=ally||self?enemy:p;
+                    if(mode.equals("ff")||revoked)ff(r,true,seat);
+                    int hp=hp(target),otherHP=hp(other);
+                    ReclaimTrapSmoke.cast(r,h,spell,c,true,1);
+                    check(spell.quantity()==1&&spell.coopStoredFor(h)==null&&h.buff(ReclaimTrap.ReclaimedTrap.class)==null
+                            &&hp(target)==hp&&hp(other)==otherHP&&target.buff(Poison.class)==null,"actual delayed native launch consumes once, no inline damage");
+                    pending(r,h,poison);
+                    if(revoked)ff(r,false,seat);
+                    if(mode.equals("owner-down")){
+                        h.HP=1;h.damage(h.HT*4,new com.shatteredpixel.shatteredpixeldungeon.levels.traps.RockfallTrap(),DamageTag.UNAVOIDABLE);
+                        check(r.party.life(seat)==CoopParty.Life.DOWNED,"actual original caster downed after committed native launch");
+                    }
+                    if(mode.equals("write-pending"))save(r,args[3]);
+                    else{
+                        impact(r,seat,poison,target,other,!mode.equals("safe")&&!revoked,false);
+                        if(poison&&!mode.equals("safe")&&!revoked&&!fallback&&!self){
+                            if(mode.equals("write-poison"))save(r,args[3]);
+                            else poisonTick(r,seat,target,ally);
+                        }
+                    }
+                }
+            }
+            System.out.println("PASS native reclaim dart "+seat+" "+args[1]+" "+mode);
+        }
+    }
 }

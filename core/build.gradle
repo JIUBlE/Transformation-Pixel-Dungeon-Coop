@@ -2329,7 +2329,7 @@ tasks.register('runCoopMasterySmoke') {
 
 tasks.register('runCoopTenguSmoke') {
     group = 'verification'
-    dependsOn testClasses
+    dependsOn testClasses, configurations.testRuntimeClasspath
     doLast {
         def run = { List arguments ->
             javaexec {
@@ -2425,7 +2425,7 @@ tasks.register('runCoopHuntressBossSmoke') {
                     classpath = sourceSets.test.runtimeClasspath
                     mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopHuntressBossSmoke$FadeleafEligibilitySmoke'
                     workingDir = rootProject.projectDir
-                    args [seat,mode]
+                    args(seat,mode)
                     systemProperty 'file.encoding','UTF-8'
                 }
             }
@@ -6085,15 +6085,39 @@ tasks.register('runCoopReclaimTrapSmoke') {
             ['0','1'].each { seat ->
                 run(false,[seat,'grip','gate'])
                 run(true,[seat,'grip','unsupported'])
-                def newClouds=['shock','storm','toxic','confusion','corrosion','chill']
-                (['grip','ooze','fire','frost']+newClouds).each { trap ->
+                def newClouds=['shock','storm','toxic','confusion','corrosion','chill','blaze']
+                def newDirect=['weak','flash','rock']
+                (['grip','ooze','fire','frost']+newClouds+newDirect).each { trap ->
                     def room=new File(scratch,seat+'-'+trap);room.mkdirs()
                     ['write','read','safe','ff'].each { mode -> run(true,[seat,trap,mode,room.absolutePath]) }
+                    if(newDirect.contains(trap))run(false,[seat,trap,'gate'])
                     if(newClouds.contains(trap)){
                         run(false,[seat,trap,'gate'])
                         def cloudRoom=new File(scratch,seat+'-'+trap+'-active-cloud');cloudRoom.mkdirs()
                         ['write-cloud','read-cloud'].each { mode -> run(true,[seat,trap,mode,cloudRoom.absolutePath]) }
                     }
+                }
+                def runDart = { boolean isolated, List argv ->
+                    javaexec {
+                        classpath = isolated?files(overlay)+sourceSets.test.runtimeClasspath:sourceSets.test.runtimeClasspath
+                        mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopEquipmentSmoke$ReclaimDartSmoke'
+                        workingDir = rootProject.projectDir
+                        args argv
+                        systemProperty 'file.encoding','UTF-8'
+                    }
+                }
+                ['worn','poison'].each { trap ->
+                    runDart(false,[seat,trap,'gate'])
+                    ['direct','safe','ff','downed','tcp','revoked','owner-down','self'].each { mode ->
+                        runDart(true,[seat,trap,mode])
+                    }
+                    (trap=='worn'?['pending','natural']:['pending','poison']).each { phase ->
+                        def room=new File(scratch,seat+'-dart-'+trap+'-'+phase);room.mkdirs()
+                        ['write','read'].each { mode ->
+                            runDart(phase!='natural',[seat,trap,mode+'-'+phase,room.absolutePath])
+                        }
+                    }
+                    if(trap=='worn')runDart(false,[seat,trap,'natural'])
                 }
             }
         } finally { scratch.deleteDir() }
@@ -6254,3 +6278,59 @@ tasks.register('runCoopTowerTapirSmoke') {
     }
 }
 tasks.named('runCoopNativeWarEntrySmoke') { dependsOn tasks.named('runCoopTowerTapirSmoke') }
+
+/** Actual unfiltered natural RuneSpinner and Myriad, ordinary Spinner,
+ * native finite zero-time web/entry, real Poison actor and both wire seats. */
+tasks.register('runCoopTowerRuneSpinnerSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        ['0','1'].each { seat ->
+            ['natural','echo','ordinary'].each { type ->
+                def modes=['web','switch','hidden','downed','poison','mixed','poison-write']
+                if(type!='ordinary')modes+=['web-finite','web-write']
+                modes.each { mode ->
+                    def room=java.nio.file.Files.createTempDirectory('tpd-native-spinner-').toFile()
+                    try {
+                        (mode.endsWith('-write')?[mode,'read']:[mode]).each { action ->
+                            javaexec {
+                                classpath = sourceSets.test.runtimeClasspath
+                                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke$TowerRuneSpinnerSmoke'
+                                workingDir = rootProject.projectDir
+                                args action,seat,type,room.absolutePath
+                                systemProperty 'file.encoding','UTF-8'
+                            }
+                        }
+                    } finally { delete room }
+                }
+                (type=='ordinary'?['false']:['false','true']).each { web ->
+                    javaexec {
+                        classpath = sourceSets.test.runtimeClasspath
+                        mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke$TowerRuneSpinnerNetworkSmoke'
+                        workingDir = rootProject.projectDir
+                        args seat,type,web
+                        systemProperty 'file.encoding','UTF-8'
+                    }
+                }
+            }
+        }
+        def room=java.nio.file.Files.createTempDirectory('tpd-native-spinner-war-').toFile()
+        try {
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke$NativeWarEntrySmoke'
+                workingDir = rootProject.projectDir
+                args 'spinner-protection',room.absolutePath
+                systemProperty 'file.encoding','UTF-8'
+            }
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke$TowerRuneSpinnerSmoke'
+                workingDir = rootProject.projectDir
+                args 'solo','0','ordinary',room.absolutePath
+                systemProperty 'file.encoding','UTF-8'
+            }
+        } finally { delete room }
+    }
+}
+tasks.named('runCoopNativeWarEntrySmoke') { dependsOn tasks.named('runCoopTowerRuneSpinnerSmoke') }

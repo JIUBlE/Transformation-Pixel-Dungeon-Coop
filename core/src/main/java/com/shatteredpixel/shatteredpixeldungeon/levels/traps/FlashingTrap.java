@@ -49,9 +49,11 @@ public class FlashingTrap extends Trap {
 		
 		Char c = Actor.findChar( pos );
 		
-		if (c != null) {
+		if (c != null&&!coopReclaimBlocks(c)) {
+            if(coopReclaimOwner()!=null)com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active().noteFriendlyAction(coopReclaimOwner(),c);
 			int damage = Math.max( 0,  (4 + scalingDepth()/2) - c.drRoll()/2 );
-			Buff.affect( c, Bleeding.class ).set( damage );
+			if(coopReclaimOwner()==null)Buff.affect( c, Bleeding.class ).set( damage );
+            else Buff.affect(c,Bleeding.class).setFromCast(damage,null,coopReclaimOwner());
 			Buff.prolong( c, Blindness.class, Blindness.DURATION );
 			Buff.prolong( c, Cripple.class, Cripple.DURATION*2f );
 			

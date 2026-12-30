@@ -52,7 +52,10 @@ public abstract class Trap implements Bundlable {
         return type==GrippingTrap.class||type==OozeTrap.class
                 ||type==BurningTrap.class||type==FrostTrap.class
                 ||type==ShockingTrap.class||type==StormTrap.class||type==ToxicTrap.class
-                ||type==ConfusionTrap.class||type==CorrosionTrap.class||type==ChillingTrap.class;
+                ||type==ConfusionTrap.class||type==CorrosionTrap.class||type==ChillingTrap.class
+                ||type==WornDartTrap.class||type==PoisonDartTrap.class
+                ||type==BlazingTrap.class||type==WeakeningTrap.class
+                ||type==FlashingTrap.class||type==RockfallTrap.class;
     }
 
     public final boolean activateReclaimedForCoop(com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero owner){
@@ -68,14 +71,15 @@ public abstract class Trap implements Bundlable {
 
     protected final com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero coopReclaimOwner(){return coopReclaimOwner;}
 
-    protected final boolean coopReclaimBlocks(Char target){
+    protected final boolean coopReclaimBlocks(Char target){return coopReclaimBlocks(coopReclaimOwner,target);}
+    protected static final boolean coopReclaimBlocks(com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero owner,Char target){
         com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=
                 com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
-        return party!=null&&coopReclaimOwner!=null&&target!=null
+        return party!=null&&owner!=null&&target!=null
                 &&(party.incapacitated(target)
                 ||com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(target)
-                ||target.rejectsAttackDelivery(coopReclaimOwner)
-                ||party.blocksFriendlyEffect(coopReclaimOwner,target));
+                ||target.rejectsAttackDelivery(owner)
+                ||party.blocksFriendlyEffect(owner,target));
     }
 
 

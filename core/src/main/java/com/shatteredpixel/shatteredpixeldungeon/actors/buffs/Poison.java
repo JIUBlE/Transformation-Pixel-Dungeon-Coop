@@ -72,6 +72,20 @@ public class Poison extends Buff implements Hero.Doom, Buff.TotalDamage, Char.De
 		this.left = Math.max(duration, left);
 	}
 
+    /** Actual native hostile attack. Keep the original duration and mixed-source
+     * semantics; only the registered current attacker may supply attribution. */
+    public void setFromNativeAttack(float duration,Char caster){
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty p=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        if(p==null){set(duration);return;}
+        if(target==null||caster==null||p.incapacitated(target)
+                ||com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(target)
+                ||!com.shatteredpixel.shatteredpixeldungeon.actors.Actor.isHostile(caster,target))return;
+        int id=com.shatteredpixel.shatteredpixeldungeon.actors.Actor.isCurrentActor(caster)
+                &&com.shatteredpixel.shatteredpixeldungeon.actors.Actor.findById(caster.id())==caster?caster.id():0;
+        if(left<=0)provenCasterId=id;else if(provenCasterId!=id)provenCasterId=0;
+        this.left=Math.max(BronzeWatch.adjustDuration(target,duration),left);
+    }
+
 	/** Applies a saved duration without applying BronzeWatch a second time. */
 	void setUnadjusted(float duration) {
 		left = Math.max(duration, left);
@@ -83,7 +97,10 @@ public class Poison extends Buff implements Hero.Doom, Buff.TotalDamage, Char.De
 		left = shortenedDuration(left, turns);
 	}
 
-	public void extend( float duration ) { this.left+=BronzeWatch.adjustDuration(target,duration); }
+	public void extend( float duration ) {
+        if(duration>0)provenCasterId=0;
+        this.left+=BronzeWatch.adjustDuration(target,duration);
+    }
     public void extendFromCast(float duration,Char caster){
         com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty p=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
         int id=p!=null&&p.contains(caster)?caster.id():0;
@@ -127,7 +144,7 @@ public class Poison extends Buff implements Hero.Doom, Buff.TotalDamage, Char.De
 
     @Override public Char responsibleChar(Char victim){
         com.shatteredpixel.shatteredpixeldungeon.actors.Actor a=provenCasterId<=0?null:com.shatteredpixel.shatteredpixeldungeon.actors.Actor.findById(provenCasterId);
-        return a instanceof Hero?(Hero)a:null;
+        return a instanceof Char?(Char)a:null;
     }
 
 	@Override

@@ -45,19 +45,21 @@ public class BlazingTrap extends Trap {
 
 	@Override
 	public void activate() {
-		activateAt(pos);
+		activateAt(pos,coopReclaimOwner());
 	}
 
-	static void activateAt(int cell) {
+	static void activateAt(int cell) { activateAt(cell,null); }
+
+    private static void activateAt(int cell,com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero owner) {
 		PathFinder.buildDistanceMap( cell, BArray.not( Dungeon.level.solid, null ), 2 );
 		for (int i = 0; i < PathFinder.distance.length; i++) {
 			if (PathFinder.distance[i] < Integer.MAX_VALUE) {
 				if (Dungeon.level.pit[i] || Dungeon.level.water[i]) {
-					GameScene.add(Blob.seed(i, 1, Fire.class));
+					GameScene.add(owner==null?Blob.seed(i, 1, Fire.class):Fire.seedFromCast(i,1,owner));
 				} else {
-					GameScene.add(Blob.seed(i, 5, Fire.class));
+					GameScene.add(owner==null?Blob.seed(i, 5, Fire.class):Fire.seedFromCast(i,5,owner));
 				}
-				CellEmitter.get(i).burst(FlameParticle.FACTORY, 5);
+				if(com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()==null) CellEmitter.get(i).burst(FlameParticle.FACTORY, 5);
 				if (Actor.findChar(i) instanceof Mob){
 					Buff.prolong(Actor.findChar(i), Trap.HazardAssistTracker.class, HazardAssistTracker.DURATION);
 				}

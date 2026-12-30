@@ -66,7 +66,7 @@ public class PoisonDartTrap extends Trap {
 	private Char selectTarget(){
 		Char target = Actor.findChar(pos);
 
-		if (target != null && (!canTarget(target) || CoopParty.active()!=null && !target.isAlive())){
+		if (target != null && (!canTarget(target) || CoopParty.active()!=null && (!target.isAlive()||CoopParty.active().incapacitated(target)))){
 			target = null;
 		}
 
@@ -77,7 +77,7 @@ public class PoisonDartTrap extends Trap {
 		if (target == null){
 			float closestDist = Float.MAX_VALUE;
 			for (Char ch : Actor.chars()){
-				if (!ch.isAlive()) continue;
+				if (!ch.isAlive()||CoopParty.active()!=null&&CoopParty.active().incapacitated(ch)) continue;
 				float curDist = Dungeon.level.trueDistance(pos, ch.pos);
 				//invis targets are considered to be at max range
 				if (ch.invisible > 0) curDist = Math.max(curDist, range);
@@ -99,6 +99,9 @@ public class PoisonDartTrap extends Trap {
 	public void activate() {
 		CoopParty party=CoopParty.active();
 		if(party!=null){
+            if(getClass()==PoisonDartTrap.class&&coopReclaimOwner()!=null){
+                WornDartTrap.PendingDart.schedule(this,coopReclaimOwner());return;
+            }
 			Char target=selectTarget();
 			if(target!=null && target.isAlive()){
 				if(target instanceof Mob) Buff.prolong(target,Trap.HazardAssistTracker.class,HazardAssistTracker.DURATION);
@@ -107,7 +110,7 @@ public class PoisonDartTrap extends Trap {
 					com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Tengu.abilityDamage(
 							com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Tengu.activeBoss(),target,damage,this,DamageTag.PHYSICAL,DamageTag.POISON);
 				else target.damage(damage,this,DamageTag.PHYSICAL,DamageTag.POISON);
-				if(target.isAlive()) Buff.affect(target,Poison.class).set(poisonAmount());
+				if(target.isAlive()&&!party.incapacitated(target)) Buff.affect(target,Poison.class).set(poisonAmount());
 				if(party.contains(target)&&Dungeon.depth==10){
 					Statistics.qualifiedForBossChallengeBadge=false;
 					Statistics.bossScores[1]-=100;

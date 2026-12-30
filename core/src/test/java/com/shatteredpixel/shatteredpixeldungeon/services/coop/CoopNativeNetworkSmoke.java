@@ -5122,4 +5122,117 @@ public final class CoopNativeNetworkSmoke {
         }
     }
 
+    /** Independent authenticated clients observe native finite zero-time
+     * RuneWeb, real movement entry and later native hostile poison ticks. */
+    public static final class TowerRuneSpinnerNetworkSmoke {
+        private static JsonValue web(Remote r,int id,int seat,int cell,long after){
+            for(JsonValue f:r.packets)if("frame".equals(f.getString("type"))&&f.getLong("revision")>after
+                    &&"WORLD".equals(f.get("event").getString("type"))&&f.get("event").getInt("actorId")==id){
+                JsonValue e=TowerPrismaticSourceNetworkSmoke.entity(f,id);
+                if(e!=null&&e.getFloat("nextTime")==f.getFloat("time")
+                        &&(r.client.slot()!=seat||CoopSlimeHazardsNetworkSmoke.hazard(f,cell,32)))return f;
+            }
+            return null;
+        }
+        private static JsonValue poison(Remote r,int id,int seat,long after){
+            for(JsonValue f:r.packets)if("frame".equals(f.getString("type"))&&f.getLong("revision")>after
+                    &&"WORLD".equals(f.get("event").getString("type"))&&f.get("event").getInt("actorId")==id
+                    &&TowerCrocodileNetworkSmoke.buff(player(f,seat),"Poison"))return f;
+            return null;
+        }
+        private static JsonValue tick(Remote r,int id,int seat,long after){
+            JsonValue prev=null;
+            for(JsonValue f:r.packets)if("frame".equals(f.getString("type"))){
+                JsonValue current=player(f,seat);
+                if(f.getLong("revision")>after&&prev!=null&&"WORLD".equals(f.get("event").getString("type"))
+                        &&f.get("event").getInt("actorId")!=id&&TowerCrocodileNetworkSmoke.buff(prev,"Poison")){
+                    int loss=prev.getInt("hp")-current.getInt("hp");
+                    if(loss>0&&loss<=3&&current.get("runCombat").getLong("taken")-prev.get("runCombat").getLong("taken")==loss
+                            &&current.get("runCombat").getLong("otherLoss")==prev.get("runCombat").getLong("otherLoss"))return f;
+                }
+                prev=current;
+            }
+            return null;
+        }
+        private static void waitOne(Remote a,Remote b)throws Exception{
+            await(()->stable(a,b)&&a.client.ready()&&b.client.ready(),a,b);
+            Remote due=a.f().getInt("dueSlot")==0?a:b;
+            int actor=player(due.f(),due.client.slot()).getInt("id");long before=due.f().getLong("revision");
+            long seq=due.client.submit(Kind.WAIT,-1,0);check(seq>=0,"actual authenticated native WAIT");
+            await(()->due.ack(seq,true)&&due.event(actor,"WAIT",before)!=null,a,b);
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String type=args[1];boolean web=Boolean.parseBoolean(args[2]);
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);AtomicReference<Throwable> failure=new AtomicReference<>();
+            java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);int[] ids=new int[2];
+            Thread auth=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-spinner-wire-"),"0.3.2fix1",1006);
+                    com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke.TowerRuneSpinnerSmoke.prepare(seat,type,web);
+                    if(web)com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke.TowerRuneSpinnerSmoke.primeWeb();
+                    ids[0]=com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke.TowerRuneSpinnerSmoke.networkActor();
+                    ids[1]=com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke.TowerRuneSpinnerSmoke.networkLanding();
+                    java.lang.reflect.Constructor<CoopGeneratedRun> ctor=CoopGeneratedRun.class.getDeclaredConstructor(Level.class,CoopParty.class);ctor.setAccessible(true);
+                    try(CoopGeneratedRun r=ctor.newInstance(Dungeon.level,com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke.TowerRuneSpinnerSmoke.networkParty())){
+                        ready.countDown();server.serve(r);
+                    }
+                }catch(Throwable e){failure.set(e);ready.countDown();server.close();}
+            },"native-spinner-auth");auth.start();
+            try{
+                check(ready.await(60,java.util.concurrent.TimeUnit.SECONDS)&&failure.get()==null,"actual native spinner authority ready");
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                    await(()->stable(a,b)&&a.client.ready()&&b.client.ready(),a,b);
+                    Remote owner=seat==0?a:b,peer=seat==0?b:a;
+                    long revision=0; // include actual initial world frames during initial authenticated join
+                    check(!a.f().getBoolean("friendlyFire")&&!b.f().getBoolean("friendlyFire"),"default friendly fire off");
+                    if(web){
+                        for(int n=0;n<10&&(web(a,ids[0],seat,ids[1],revision)==null||web(b,ids[0],seat,ids[1],revision)==null);n++)waitOne(a,b);
+                        JsonValue x=web(a,ids[0],seat,ids[1],revision),y=web(b,ids[0],seat,ids[1],revision);
+                        check(x!=null&&y!=null&&x.getLong("revision")==y.getLong("revision")&&x.getFloat("time")==y.getFloat("time"),
+                                "same actual authoritative zero-time native web WORLD from both sockets");
+                        JsonValue fx=seat==0?x:y,fy=seat==0?y:x;
+                        check(CoopSlimeHazardsNetworkSmoke.hazard(fx,ids[1],32)
+                                &&CoopSlimeHazardsNetworkSmoke.hazard(fy,ids[1],32)==(fy.getString("renderFov").charAt(ids[1])=='1')
+                                &&TowerPrismaticSourceNetworkSmoke.entity(x,ids[0]).getString("spriteType").equals("RuneSpinnerSprite"),
+                                "actual original web projected only in disclosed FOV, native original sprite");
+                        for(int n=0;n<4;n++){
+                            await(()->stable(a,b)&&a.client.ready()&&b.client.ready(),a,b);
+                            if(a.f().getInt("dueSlot")==seat)break;waitOne(a,b);
+                        }
+                        check(a.f().getInt("dueSlot")==seat&&CoopSlimeHazardsNetworkSmoke.hazard(owner.f(),ids[1],32),
+                                "actual owner due while original three-turn web still alive");
+                        int actor=player(owner.f(),seat).getInt("id");long before=owner.f().getLong("revision");
+                        long seq=owner.client.submit(Kind.CELL,ids[1],0);
+                        await(()->owner.ack(seq,true)&&owner.event(actor,"CELL",before)!=null&&peer.event(actor,"CELL",before)!=null,a,b);
+                        JsonValue move=owner.event(actor,"CELL",before).parent,other=peer.event(actor,"CELL",before).parent;
+                        check(move.getLong("revision")==other.getLong("revision")&&player(move,seat).getInt("cell")==ids[1]
+                                &&TowerCrocodileNetworkSmoke.buff(player(move,seat),"Slow")&&TowerCrocodileNetworkSmoke.buff(player(other,seat),"Slow")
+                                &&!TowerCrocodileNetworkSmoke.buff(player(move,1-seat),"Slow")&&!CoopSlimeHazardsNetworkSmoke.hazard(move,ids[1],32),
+                                "actual dual TCP original native RuneWeb entry exactly once only real moving owner");
+                    }else{
+                        for(int n=0;n<40;n++){
+                            JsonValue x=poison(a,ids[0],seat,revision),y=poison(b,ids[0],seat,revision);
+                            if(x!=null&&y!=null&&tick(a,ids[0],seat,x.getLong("revision"))!=null&&tick(b,ids[0],seat,y.getLong("revision"))!=null)break;
+                            waitOne(a,b);
+                        }
+                        JsonValue x=poison(a,ids[0],seat,revision),y=poison(b,ids[0],seat,revision);
+                        check(x!=null&&y!=null&&x.getLong("revision")==y.getLong("revision")
+                                &&!TowerCrocodileNetworkSmoke.buff(player(x,1-seat),"Poison")&&!TowerCrocodileNetworkSmoke.buff(player(y,1-seat),"Poison"),
+                                "same genuine native hit and original poison on actual target only");
+                        JsonValue dx=tick(a,ids[0],seat,x.getLong("revision")),dy=tick(b,ids[0],seat,y.getLong("revision"));
+                        check(dx!=null&&dy!=null&&dx.getLong("revision")==dy.getLong("revision")&&dx.getFloat("time")==dy.getFloat("time")
+                                &&player(dx,seat).getInt("hp")==player(dy,seat).getInt("hp")
+                                &&player(dx,seat).get("runCombat").getLong("taken")==player(dy,seat).get("runCombat").getLong("taken"),
+                                "real actual native scheduled poison tick exact same time, victim HP and hostile taken");
+                    }
+                    System.out.println("PASS dual authenticated TCP Spinner seat="+seat+" type="+type+" web="+web);
+                }
+            }finally{
+                server.close();auth.join(10000);check(!auth.isAlive(),"actual native Spinner authority stopped");
+                if(failure.get()!=null)throw new AssertionError("native Spinner authority failure",failure.get());
+            }
+        }
+    }
+
 }

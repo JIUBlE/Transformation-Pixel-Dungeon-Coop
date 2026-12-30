@@ -201,6 +201,7 @@ final class CoopNativeSpriteCatalog {
             case "SnakeSprite": return new Image(Assets.Sprites.SNAKE,0,0,12,11);
             case "SpectralNecromancerSprite": return new Image(Assets.Sprites.NECRO,0,0,16,16);
             case "SpinnerSprite": return new Image(Assets.Sprites.SPINNER,0,0,16,16);
+            case "RuneSpinnerSprite": return new Image(Assets.Sprites.RUNE_SPINNER,0,0,16,16);
             case "StatueSprite": return new Image(Assets.Sprites.STATUE,0,0,12,15);
             case "SuccbossSprite": return new Image(Assets.Sprites.SUCCBOSS,0,0,12,15);
             case "SuccubusSprite": return new Image(Assets.Sprites.SUCCUBUS,0,0,12,15);

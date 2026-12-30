@@ -810,7 +810,7 @@ public final class CoopWorldJournal {
                 continue;
             }
             int bit=blob instanceof CorrosiveGas?1:blob instanceof Fire||blob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Inferno?2:blob instanceof ToxicGas?4:
-                    blob instanceof ParalyticGas||blob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.blobs.StenchGas?8:blob instanceof Freezing||blob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blizzard?16:blob instanceof Web?32:
+                    blob instanceof ParalyticGas||blob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.blobs.StenchGas?8:blob instanceof Freezing||blob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blizzard?16:blob instanceof Web||blob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.blobs.RuneWeb?32:
                     blob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.blobs.CursedFlame?64:
                     blob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Tengu.FireAbility.FireBlob?256:
                     blob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Tengu.ShockerAbility.ShockerBlob?512:

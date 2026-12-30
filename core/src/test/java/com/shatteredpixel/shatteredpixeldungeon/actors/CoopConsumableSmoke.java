@@ -1378,6 +1378,9 @@ public final class CoopConsumableSmoke {
                 if(mode.equals("tapir-protection")){
                     TowerTapirSmoke.warProtect(party,battle);return;
                 }
+                if(mode.equals("spinner-protection")){
+                    TowerRuneSpinnerSmoke.warProtect(party,battle);return;
+                }
                 if(burnProtection){
                     verifyProtectedBurning(party,battle,priorBurn,burnable);return;
                 }
@@ -6281,6 +6284,258 @@ public final class CoopConsumableSmoke {
                         else if(mode.equals("melee"))melee();
                         else sleepTick();
                     }
+                }
+            }finally{if(party!=null)party.close();Actor.clear();Dungeon.hero=null;Dungeon.level=null;}
+        }
+    }
+
+    /** Genuine ordinary Spider, natural RuneSpinner and original Myriad Echo.
+     * No armor is equipped: the separate original curse pool is NOT admitted. */
+    public static final class TowerRuneSpinnerSmoke {
+        public static CoopParty party;
+        public static CoopFloorDriver driver;
+        private static com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Spinner spinner;
+        private static int seat,landing,moveCell,far;
+        private static boolean rune;
+        public static CoopParty networkParty(){return party;}
+        public static int networkActor(){return spinner.id();}
+        public static int networkLanding(){return landing;}
+        private static Hero owner(){return party.heroes()[seat];}
+        private static Hero peer(){return party.heroes()[1-seat];}
+        private static boolean free(int c){return TowerChaosSmoke.free(c)&&!Dungeon.level.solid[c]&&Dungeon.level.heaps.get(c)==null;}
+        private static Class<? extends Blob> webType(){return rune?RuneWeb.class:Web.class;}
+        private static int volume(int c){return Blob.volumeAt(c,webType());}
+        private static int sum(){Blob blob=Dungeon.level.blobs.get(webType());return blob==null?0:blob.volume;}
+        private static com.watabou.utils.Bundle nativeMemory(){
+            com.watabou.utils.Bundle data=new com.watabou.utils.Bundle();spinner.storeInBundle(data);return data;
+        }
+        public static void prepare(int first,String type,boolean web)throws Exception{
+            seat=first;rune=!type.equals("ordinary");
+            TowerChaosSmoke.generation(com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerChaosController.Event.FORESIGHT);
+            party=TowerChaosSmoke.party;driver=TowerChaosSmoke.driver;
+            if(!rune)spinner=new com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Spinner();
+            else for(int n=0;n<4096;n++){
+                com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob m=type.equals("echo")
+                        ?com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerMobRules.createMyriadEcho()
+                        :com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerMobRules.createNaturalSpawn();
+                if(m.getClass()==com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.RuneSpinner.class){
+                    spinner=(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Spinner)m;break;
+                }
+            }
+            check(spinner!=null&&(!type.equals("echo")||spinner.HT==1&&spinner.EXP==0
+                    &&spinner.buff(MyriadEcho.class)!=null),"real original unfiltered native factory");
+            int c=-1,near=-1;
+            outer:for(int i=0;i<Dungeon.level.length();i++)if(free(i))
+                for(int off:com.watabou.utils.PathFinder.NEIGHBOURS4){
+                    if(!free(i+off))continue;
+                    if(web&&(!free(i+2*off)||!free(i+3*off)||!free(i+4*off)
+                            ||Dungeon.level.distance(i,i+4*off)!=4))continue;
+                    c=i;near=i+(web?2:1)*off;moveCell=i+3*off;landing=i+4*off;break outer;
+                }
+            check(c>=0,"real native legal geometry");
+            far=-1;for(int i=0;i<Dungeon.level.length();i++)if(free(i)&&Dungeon.level.distance(c,i)>12){far=i;break;}
+            check(far>=0,"real distant other seat");
+            for(Hero h:party.heroes()){h.HP=h.HT=500;h.belongings.armor=null;}
+            java.lang.reflect.Field defense=Hero.class.getDeclaredField("defenseSkill");defense.setAccessible(true);defense.setInt(owner(),0);
+            spinner.pos=c;owner().pos=near;peer().pos=far;
+            Dungeon.level.mobs.add(spinner);Actor.add(spinner);spinner.postpone(1f);spinner.aggro(owner());party.refreshVision();
+        }
+        private static void due(Actor a){
+            for(int n=0;n<4000&&driver.due()!=a;n++)TowerChaosSmoke.step();
+            check(driver.due()==a,"actual native due "+a.getClass().getSimpleName());
+        }
+        private static void stepOwner(int cell){
+            Hero h=owner();Actor.rebaseCoopActor(h,0f);due(h);party.refreshVision();
+            driver.journal().snapshot(seat);driver.journal().snapshot(1-seat);
+            long spent=h.actionSpendCount();
+            check(party.inputs().submit(seat,party.inputs().lastSequence(seat)+1,party.inputs().epoch(),Kind.CELL,cell),"actual legal CELL owner");
+            check(driver.advanceOne()==CoopFloorDriver.Result.ADVANCED&&h.pos==cell&&h.actionSpendCount()==spent+1,
+                    "actual committed owner step cell="+cell+" got="+h.pos);
+        }
+        private static void observe(){
+            due(spinner);int seen=owner().pos;float clock=Actor.absoluteTime()+spinner.cooldown();
+            check(driver.advanceOne()==CoopFloorDriver.Result.ADVANCED&&Actor.absoluteTime()==clock&&spinner.cooldown()>0
+                    &&sum()==0&&nativeMemory().getInt("coop_last_enemy_id")==owner().id()
+                    &&nativeMemory().getInt("last_enemy_pos")==seen,
+                    "original native observation and normal action before first web");
+        }
+        public static void primeWeb(){
+            observe();stepOwner(moveCell);
+            check(owner().pos==moveCell&&spinner.webPos()==landing,"original ray leads actual moving seat");
+        }
+        private static void castWeb(){
+            due(spinner);int near=owner().pos,ph=peer().HP,hp=owner().HP;float clock=Actor.absoluteTime()+spinner.cooldown();
+            long epoch=party.inputs().epoch();
+            check(driver.advanceOne()==CoopFloorDriver.Result.ADVANCED&&Actor.absoluteTime()==clock&&spinner.cooldown()==0
+                    &&nativeMemory().getInt("web_cooldown")==10&&sum()>= (rune?3:20)&&sum()<=(rune?9:60)
+                    &&volume(landing)==(rune?3:20)&&party.inputs().epoch()>epoch
+                    &&owner().pos==near&&owner().HP==hp&&peer().HP==ph,
+                    "original zero-time non-damaging web, native lifetime and finite cooldown");
+            for(int s=0;s<2;s++) {
+                int[] hazards=driver.journal().snapshot(s).hazards();boolean projected=false;
+                for(int n=0;n+1<hazards.length;n+=2)if(hazards[n]==landing&&(hazards[n+1]&32)!=0)projected=true;
+                if(s==seat)check(projected,"actual owner can see original web mark");
+                // Far peer still receives a committed frame, not hidden terrain.
+            }
+            System.out.println("PASS actual original zero-time web seat="+seat+" strength="+volume(landing)+" cooldown=10");
+        }
+        private static void trigger(){
+            check(rune&&volume(landing)>0,"actual live non-blocking native RuneWeb");
+            check(!Dungeon.level.solid[landing],"native RuneWeb remains non-blocking");
+            spinner.postpone(50f);stepOwner(landing);
+            Slow slow=owner().buff(Slow.class);
+            check(volume(landing)==0&&slow!=null&&slow.cooldown()<=RuneWeb.SLOW_DURATION&&slow.cooldown()>0
+                    &&peer().buff(Slow.class)==null&&owner().buff(Roots.class)==null,
+                    "actual entering seat clears one RuneWeb, native slow only, other seat unaffected");
+            System.out.println("PASS actual native RuneWeb entry seat="+seat+" slow="+slow.cooldown());
+        }
+        private static void switchSeat(){
+            observe();Hero old=owner();owner().pos=far;peer().pos=moveCell;seat=1-seat;spinner.aggro(owner());party.refreshVision();
+            due(spinner);check(driver.advanceOne()==CoopFloorDriver.Result.ADVANCED&&sum()==0
+                    &&nativeMemory().getInt("coop_last_enemy_id")==owner().id()
+                    &&nativeMemory().getInt("last_enemy_pos")==owner().pos
+                    &&old.buff(Slow.class)==null,"actual target switch never extrapolates another seat's position");
+        }
+        private static void hidden(boolean downed){
+            observe();
+            Hero old=owner();int known=old.pos;
+            if(downed)party.defeat(old);
+            else{old.pos=moveCell;Buff.affect(old,Invisibility.class,20f);}
+            spinner.aggro(old);party.refreshVision();
+            due(spinner);
+            check(driver.advanceOne()==CoopFloorDriver.Result.ADVANCED&&sum()==0
+                    &&nativeMemory().getInt("last_enemy_pos")!=moveCell
+                    &&old.buff(Poison.class)==null&&old.buff(Slow.class)==null,
+                    "unseen/downed actual target cannot disclose new position or get native web/poison");
+            if(!downed)check(nativeMemory().getInt("last_enemy_pos")==known||nativeMemory().getInt("last_enemy_pos")==-1,
+                    "last known true position or cleared history");
+            System.out.println("PASS actual native hidden/downed target has no false trajectory, seat="+seat+" downed="+downed);
+        }
+        static void warProtect(CoopParty p,WarBattleController battle)throws Exception{
+            party=TowerChaosSmoke.party=p;driver=TowerChaosSmoke.driver=new CoopFloorDriver(p);
+            TowerChaosSmoke.tower=(com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerLevel)Dungeon.level;
+            rune=true;
+            for(int s=0;s<2;s++){
+                Hero h=p.heroes()[s];int cell=-1;
+                for(int off:com.watabou.utils.PathFinder.NEIGHBOURS8)if(free(h.pos+off)){cell=h.pos+off;break;}
+                check(cell>=0,"actual native protected War commander attack geometry");
+                spinner=new com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.RuneSpinner();spinner.pos=cell;
+                Dungeon.level.mobs.add(spinner);Actor.add(spinner);spinner.aggro(h);party.refreshVision();due(spinner);
+                int hp=h.HP;
+                check(driver.advanceOne()==CoopFloorDriver.Result.ADVANCED&&h.HP==hp&&h.buff(Poison.class)==null
+                        &&com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.source(h)==battle,
+                        "actual native protected commander cannot be hit or poisoned");
+                // Controlled web under immovable commander's current cell;
+                // real Level.occupyCell must neither consume it nor apply Slow.
+                com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene.add(Blob.seed(h.pos,RuneWeb.STRENGTH,RuneWeb.class));
+                int web=Blob.volumeAt(h.pos,RuneWeb.class);
+                Dungeon.level.occupyCell(h);
+                check(h.buff(Slow.class)==null&&Blob.volumeAt(h.pos,RuneWeb.class)==web,
+                        "actual protected commander cannot trigger or consume RuneWeb");
+                spinner.destroyWithoutRewards();
+            }
+            System.out.println("PASS actual two native War commander leases prevent Spinner control and poison");
+        }
+        private static void hitPoison(boolean mixed){
+            Hero h=owner();int peerHP=peer().HP;
+            if(mixed){Poison prior=Buff.affect(h,Poison.class);prior.set(20f);prior.postpone(30f);}
+            boolean hit=false;
+            for(int n=0;n<24;n++){
+                due(spinner);int hp=h.HP;long taken=party.combatStats().run(seat).taken;
+                check(driver.advanceOne()==CoopFloorDriver.Result.ADVANCED,"actual native Spinner attack boundary");
+                if(h.HP<hp&&spinner.state==spinner.FLEEING&&h.buff(Poison.class)!=null){
+                    int healthLost=hp-h.HP;Poison poison=h.buff(Poison.class);
+                    check(poison.responsibleChar(h)==(mixed?null:spinner)
+                            &&party.combatStats().run(seat).taken-taken==healthLost
+                            &&peer().HP==peerHP&&peer().buff(Poison.class)==null
+                            &&(mixed?Integer.parseInt(poison.iconTextDisplay())>=7:Integer.parseInt(poison.iconTextDisplay())>=7
+                            &&Integer.parseInt(poison.iconTextDisplay())<=8),
+                            "actual native rolled poison duration and hostile/mixed provenance: "+poison.iconTextDisplay());
+                    hit=true;break;
+                }
+            }
+            check(hit,"real native probability eventually produced poison");
+            spinner.postpone(60f);
+            if(mixed)Actor.rebaseCoopActor(owner().buff(Poison.class),0f);
+            System.out.println("PASS actual original native hit, hostile poison seat="+seat+" mixed="+mixed);
+        }
+        private static void tick(boolean mixed){
+            Hero h=owner();Poison poison=h.buff(Poison.class);due(poison);
+            int hp=h.HP,ph=peer().HP;
+            long taken=party.combatStats().run(seat).taken,other=party.combatStats().run(seat).otherLoss;
+            float damage=poison.nextTurnDamage()[0].damage();float clock=Actor.absoluteTime()+poison.cooldown();
+            check(driver.advanceOne()==CoopFloorDriver.Result.ADVANCED&&Actor.absoluteTime()==clock
+                    &&hp-h.HP==damage&&peer().HP==ph&&party.combatStats().run(seat).taken-taken==(mixed?0:damage)
+                    &&party.combatStats().run(seat).otherLoss-other==(mixed?damage:0),
+                    "actual native Poison tick uses only original victim, exact damage and actual source");
+            System.out.println("PASS real scheduled original native poison tick="+damage+" seat="+seat+" mixed="+mixed);
+        }
+        private static void save(java.nio.file.Path path,boolean web)throws Exception{
+            java.util.Map<Integer,com.shatteredpixel.shatteredpixeldungeon.levels.Level> levels=new java.util.HashMap<>();levels.put(Dungeon.depth,Dungeon.level);
+            com.watabou.utils.Bundle b=new com.watabou.utils.Bundle();
+            b.put("game",Dungeon.coopGameBundle());b.put("peer",party.heroes()[1]);b.put("floor",Dungeon.level);
+            b.put("party",party.checkpoint(levels));b.put("schedule",Actor.coopSchedule());b.put("driver",driver.checkpoint());
+            b.put("rng",com.watabou.utils.Random.coopBaseState());b.put("actor",spinner.id());
+            b.put("time",Actor.absoluteTime());b.put("clock",spinner.cooldown());
+            b.put("target",nativeMemory().getInt("coop_last_enemy_id"));b.put("last",nativeMemory().getInt("last_enemy_pos"));
+            b.put("webCd",nativeMemory().getInt("web_cooldown"));b.put("land",landing);
+            b.put("web",web);
+            if(web)b.put("volume",volume(landing));
+            else {Poison poison=owner().buff(Poison.class);b.put("poison",poison.id());b.put("duration",poison.iconTextDisplay());b.put("poisonClock",poison.cooldown());}
+            try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore store=new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(path)){store.write(b);}
+        }
+        private static void restore(java.nio.file.Path path)throws Exception{
+            try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore store=new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(path)){
+                com.watabou.utils.Bundle b=store.read();Dungeon.restoreCoopGameBundle(b.getBundle("game"));Hero companion=(Hero)b.get("peer");companion.enableIndependentQuickSlots();
+                com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerLevel floor=(com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerLevel)b.get("floor");
+                java.util.Map<Integer,com.shatteredpixel.shatteredpixeldungeon.levels.Level> levels=new java.util.HashMap<>();levels.put(Dungeon.depth,floor);
+                Dungeon.installCoopRestoredLevel(floor,companion);party=TowerChaosSmoke.party=CoopParty.restoreCheckpoint(floor,Dungeon.hero,companion,b.getBundle("party"),b.getBundle("schedule"),levels);
+                driver=TowerChaosSmoke.driver=new CoopFloorDriver(party,null,b.getBundle("driver"));TowerChaosSmoke.tower=floor;
+                party.inputs().setConnected(0,true);party.inputs().setConnected(1,true);com.watabou.utils.Random.restoreCoopBase(b.getLong("rng"));
+                spinner=(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Spinner)Actor.findById(b.getInt("actor"));landing=b.getInt("land");
+                check(spinner!=null&&Actor.absoluteTime()==b.getFloat("time")&&spinner.cooldown()==b.getFloat("clock")
+                        &&nativeMemory().getInt("coop_last_enemy_id")==b.getInt("target")&&nativeMemory().getInt("last_enemy_pos")==b.getInt("last")
+                        &&nativeMemory().getInt("web_cooldown")==b.getInt("webCd"),"fresh JVM exact native spinner target memory and fractional clock");
+                for(Hero h:party.heroes())h.HP=h.HT=500; // after native serialization validation
+                if(b.getBoolean("web")){check(volume(landing)==b.getInt("volume"),"fresh JVM exact native web cell strength");trigger();}
+                else{
+                    Poison poison=owner().buff(Poison.class);
+                    check(poison!=null&&poison.id()==b.getInt("poison")&&poison.responsibleChar(owner())==spinner
+                            &&poison.iconTextDisplay().equals(b.getString("duration"))&&poison.cooldown()==b.getFloat("poisonClock"),
+                            "fresh JVM exact original hostile poison actor, duration & timer");
+                    tick(false);
+                }
+            }
+        }
+        private static void soloBoundary()throws Exception{
+            com.shatteredpixel.shatteredpixeldungeon.GamesInProgress.selectedClass=HeroClass.WARRIOR;
+            Dungeon.seed=5006L;Dungeon.daily=Dungeon.dailyReplay=false;Dungeon.customSeedText="";
+            Dungeon.init();Dungeon.branch=0;Dungeon.depth=1;
+            Dungeon.installCoopInitialLevel(Dungeon.newLevel());
+            check(CoopParty.active()==null,"actual solo ownership boundary");
+            Hero h=Dungeon.hero;
+            com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene.add(Blob.seed(h.pos,RuneWeb.STRENGTH,RuneWeb.class));
+            Dungeon.level.occupyCell(h);
+            check(Blob.volumeAt(h.pos,RuneWeb.class)==0&&h.buff(Slow.class)!=null
+                            &&h.buff(Slow.class).cooldown()==RuneWeb.SLOW_DURATION,
+                    "native solo RuneWeb original trigger and exact duration unchanged");
+            Poison poison=Buff.affect(h,Poison.class);poison.set(7f);poison.extend(2f);
+            check(poison.iconTextDisplay().equals("9")&&poison.responsibleChar(h)==null,
+                    "native solo ordinary unowned poison duration and attribution unchanged");
+            System.out.println("PASS solo native Level occupancy RuneWeb and regular poison regression (headless)");
+        }
+        public static void main(String[] args)throws Exception{
+            String mode=args[0],type=args[2];seat=Integer.parseInt(args[1]);rune=!type.equals("ordinary");java.nio.file.Path path=Paths.get(args[3]);
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-native-runespinner-"),"0.3.2fix1",1006);
+            try{
+                if(mode.equals("read"))restore(path);
+                else if(mode.equals("solo"))soloBoundary();
+                else{
+                    boolean web=mode.startsWith("web")||mode.equals("switch")||mode.equals("hidden")||mode.equals("downed");prepare(seat,type,web);
+                    if(mode.equals("switch"))switchSeat();
+                    else if(mode.equals("hidden")||mode.equals("downed"))hidden(mode.equals("downed"));
+                    else if(web){primeWeb();castWeb();if(mode.equals("web-write"))save(path,true);else if(rune&&!mode.equals("web-finite"))trigger();else{due(spinner);check(driver.advanceOne()==CoopFloorDriver.Result.ADVANCED&&spinner.cooldown()>0,"actual finite native ordinary web continuation");}}
+                    else {boolean mixed=mode.equals("mixed");hitPoison(mixed);if(mode.equals("poison-write"))save(path,false);else tick(mixed);}
                 }
             }finally{if(party!=null)party.close();Actor.clear();Dungeon.hero=null;Dungeon.level=null;}
         }

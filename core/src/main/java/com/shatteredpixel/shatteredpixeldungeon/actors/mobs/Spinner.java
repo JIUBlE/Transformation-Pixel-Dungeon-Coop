@@ -21,7 +21,11 @@
 
 package com.shatteredpixel.shatteredpixeldungeon.actors.mobs;
 
+import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.DamageTag;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
@@ -75,15 +79,19 @@ public class Spinner extends Mob {
 
 	private int webCoolDown = 0;
 	private int lastEnemyPos = -1;
+	// Last genuinely observed actor, never a hidden host-position fallback.
+	private int lastEnemyId = -1;
 
 	private static final String WEB_COOLDOWN = "web_cooldown";
 	private static final String LAST_ENEMY_POS = "last_enemy_pos";
+	private static final String LAST_ENEMY_ID = "coop_last_enemy_id";
 
 	@Override
 	public void storeInBundle(Bundle bundle) {
 		super.storeInBundle(bundle);
 		bundle.put(WEB_COOLDOWN, webCoolDown);
 		bundle.put(LAST_ENEMY_POS, lastEnemyPos);
+		bundle.put(LAST_ENEMY_ID, lastEnemyId);
 	}
 
 	@Override
@@ -91,6 +99,7 @@ public class Spinner extends Mob {
 		super.restoreFromBundle(bundle);
 		webCoolDown = bundle.getInt( WEB_COOLDOWN );
 		lastEnemyPos = bundle.getInt( LAST_ENEMY_POS );
+		lastEnemyId = bundle.contains(LAST_ENEMY_ID) ? bundle.getInt(LAST_ENEMY_ID) : -1;
 	}
 	
 	@Override
@@ -106,7 +115,16 @@ public class Spinner extends Mob {
 		//Also want to avoid updating when we visually shot a web this turn (don't want to change the position)
 		if (!(lastState == WANDERING && state == HUNTING)) {
 			if (!shotWebVisually){
-				if (enemy != null && enemySeen) {
+				if (CoopParty.active() != null) {
+					if (!coopWebTarget(enemy) || enemy.id() != lastEnemyId) {
+						lastEnemyId = -1;
+						lastEnemyPos = -1;
+					}
+					if (coopWebTarget(enemy) && enemySeen && canSeeTarget(enemy)) {
+						lastEnemyId = enemy.id();
+						lastEnemyPos = enemy.pos;
+					}
+				} else if (enemy != null && enemySeen) {
 					lastEnemyPos = enemy.pos;
 				} else {
 					lastEnemyPos = Dungeon.hero.pos;
@@ -130,7 +148,12 @@ public class Spinner extends Mob {
 			int duration = Random.IntRange(7, 8);
 			//we only use half the ascension modifier here as total poison dmg doesn't scale linearly
 			duration = Math.round(duration * (AscensionChallenge.statModifier(this)/2f + 0.5f));
-			Buff.affect(enemy, Poison.class).set(duration);
+			if (CoopParty.active() == null) {
+				Buff.affect(enemy, Poison.class).set(duration);
+			} else {
+				if (!coopWebTarget(enemy)) return;
+				Buff.affect(enemy, Poison.class).setFromNativeAttack(duration, this);
+			}
 			webCoolDown = 0;
 			state = FLEEING;
 		}
@@ -138,10 +161,19 @@ public class Spinner extends Mob {
 	
 	private boolean shotWebVisually = false;
 
+	private boolean coopWebTarget(Char target) {
+		CoopParty party = CoopParty.active();
+		return party != null && target != null && target.isAlive()
+				&& Actor.isHostile(this, target) && !party.incapacitated(target)
+				&& !WarCommander.protects(target) && Dungeon.level.insideMap(target.pos);
+	}
+
 	public int webPos(){
 
 		Char enemy = this.enemy;
 		if (enemy == null) return -1;
+		if (CoopParty.active() != null && (!coopWebTarget(enemy) || !canSeeTarget(enemy)
+				|| enemy.id() != lastEnemyId || !Dungeon.level.insideMap(lastEnemyPos))) return -1;
 
 		//don't web a non-moving enemy that we're going to attack
 		if (state != FLEEING && enemy.pos == lastEnemyPos && canAttack(enemy)){
@@ -174,7 +206,8 @@ public class Spinner extends Mob {
 		//ensure we aren't shooting the web through walls
 		int projectilePos = new Ballistica( pos, webPos, Ballistica.STOP_TARGET | Ballistica.STOP_SOLID).collisionPos;
 		
-		if (webPos != enemy.pos && projectilePos == webPos && Dungeon.level.passable[webPos]){
+		if (webPos != enemy.pos && projectilePos == webPos && Dungeon.level.passable[webPos]
+				&& (CoopParty.active() == null || Dungeon.level.insideMap(webPos))){
 			return webPos;
 		} else {
 			return -1;
@@ -192,18 +225,28 @@ public class Spinner extends Mob {
 				}
 			}
 			
+			if (CoopParty.active() != null && i == PathFinder.CIRCLE8.length) {
+				next();
+				return;
+			}
 			//spread to the tile hero was moving towards and the two adjacent ones
 			int leftPos = enemy.pos + PathFinder.CIRCLE8[left(i)];
 			int rightPos = enemy.pos + PathFinder.CIRCLE8[right(i)];
 			
-			if (Dungeon.level.passable[leftPos]) applyWebToCell(leftPos);
-			if (Dungeon.level.passable[webPos])  applyWebToCell(webPos);
-			if (Dungeon.level.passable[rightPos])applyWebToCell(rightPos);
+			CoopParty party = CoopParty.active();
+			if ((party == null || Dungeon.level.insideMap(leftPos)) && Dungeon.level.passable[leftPos]) applyWebToCell(leftPos);
+			if (Dungeon.level.passable[webPos]) applyWebToCell(webPos);
+			if ((party == null || Dungeon.level.insideMap(rightPos)) && Dungeon.level.passable[rightPos]) applyWebToCell(rightPos);
 			
 			webCoolDown = 10;
 
-			if (Dungeon.level.heroFOV[enemy.pos]){
-				Dungeon.hero.interrupt();
+			if (party == null) {
+				if (Dungeon.level.heroFOV[enemy.pos]) Dungeon.hero.interrupt();
+			} else if (enemy instanceof Hero && party.contains(enemy)) {
+				((Hero) enemy).interrupt();
+				// New physical hazard can invalidate either queued path.
+				// Preserve the authority's current epoch boundary.
+				party.inputs().interruptPlayer(party.slotOf(enemy));
 			}
 		}
 		next();

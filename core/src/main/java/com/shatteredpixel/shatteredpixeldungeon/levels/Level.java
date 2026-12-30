@@ -254,6 +254,7 @@ public abstract class Level implements Bundlable {
 	
 	// Shared by the actor and render threads; iterate a toArray snapshot outside the monitor.
 	public Set<Mob> mobs;
+    public final ArrayList<com.shatteredpixel.shatteredpixeldungeon.levels.traps.WornDartTrap.PendingDart> coopPendingDarts = new ArrayList<>();
 	public HashSet<com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.SweeperReboot> sweeperReboots = new HashSet<>();
 
 	public boolean registerSweeperReboot(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.SweeperReboot record) {
@@ -798,6 +799,15 @@ public abstract class Level implements Bundlable {
 			}
 		}
 		
+        coopPendingDarts.clear();
+        if(bundle.contains("coop_pending_darts"))for(Bundlable b:bundle.getCollection("coop_pending_darts")){
+            if(!(b instanceof com.shatteredpixel.shatteredpixeldungeon.levels.traps.WornDartTrap.PendingDart))
+                throw new IllegalStateException("invalid saved cooperative dart record");
+            com.shatteredpixel.shatteredpixeldungeon.levels.traps.WornDartTrap.PendingDart dart=
+                    (com.shatteredpixel.shatteredpixeldungeon.levels.traps.WornDartTrap.PendingDart)b;
+            if(!dart.validForLevel(this))throw new IllegalStateException("invalid saved cooperative dart cell");
+            coopPendingDarts.add(dart);
+        }
 		collection = bundle.getCollection( BLOBS );
 		sweeperReboots.clear();
 		for (Bundlable b : bundle.getCollection("sweeper_reboots")) {
@@ -866,6 +876,7 @@ public abstract class Level implements Bundlable {
 		bundle.put( CUSTOM_WALLS, customWalls );
 		bundle.put( MOBS, mobs );
 		bundle.put("sweeper_reboots", sweeperReboots);
+        if(!coopPendingDarts.isEmpty())bundle.put("coop_pending_darts",coopPendingDarts);
 		bundle.put( BLOBS, blobs.values() );
 		bundle.put( FEELING, feeling );
 		bundle.put( PESTILENCE_WATER_CELL, pestilenceWaterCell );
@@ -1921,7 +1932,10 @@ public abstract class Level implements Bundlable {
 			Web.affectChar( ch );
 		}
 
-		if (ch == Dungeon.hero && Blob.volumeAt(ch.pos, RuneWeb.class) > 0){
+		boolean runeWebVictim = room == null ? ch == Dungeon.hero
+				: ch instanceof Hero && room.contains(ch) && !room.incapacitated(ch)
+				&& !com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(ch);
+		if (runeWebVictim && Blob.volumeAt(ch.pos, RuneWeb.class) > 0){
 			blobs.get(RuneWeb.class).clear(ch.pos);
 			RuneWeb.affectChar(ch);
 		}
