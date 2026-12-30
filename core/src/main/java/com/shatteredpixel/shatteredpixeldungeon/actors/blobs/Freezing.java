@@ -226,12 +226,15 @@ public class Freezing extends OwnedFlame {
 	//legacy functionality from before this was a proper blob. Returns true if this cell is visible
 	public static boolean affect( int cell ) {return affect(cell,null);}
 
-    public static boolean affect(int cell,Hero caster){
+    public static boolean affect(int cell,Hero caster){return affect(cell,caster,true);}
+
+    /** Keep original terrain/heap effects while a caller precludes a protected occupant's status. */
+    public static boolean affect(int cell,Hero caster,boolean affectOccupant){
 		BlacksmithWebAnchor.clearAt(cell);
 		
 		Char ch = Actor.findChar( cell );
         CoopParty party=CoopParty.active();
-		if (ch != null&&(party==null||!party.blocksFriendlyEffect(caster,ch))) {
+		if (affectOccupant&&ch != null&&(party==null||!party.blocksFriendlyEffect(caster,ch))) {
             if(party!=null)party.noteFriendlyAction(caster,ch);
 			if (Dungeon.level.water[ch.pos]){
 				Frost.prolongFromCast(ch,caster,Frost.DURATION*3);

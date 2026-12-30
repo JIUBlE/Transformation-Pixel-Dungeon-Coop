@@ -1,0 +1,25 @@
+name: Shadow Clone second original area curse tranche native diagnostics (not release)
+on:
+  push:
+    branches: [coop/v80-shadowclone-curses2-ci]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  shadowclone-curses2:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Privacy
+        run: python3 scripts/privacy_guard.py --revision HEAD
+      - name: Real original skills tests (both actual Rogue seats, fresh JVM and TCP)
+        run: >
+          bash ./gradlew :core:verifyMessageEncoding :core:runCoopShadowCloneSmoke :core:runCoopShadowCloneGearSmoke :core:runCoopShadowCloneMoreGearSmoke :core:runCoopShadowCloneThirdGearSmoke :core:runCoopShadowCloneOrdinaryGearSmoke :core:runCoopShadowClonePositiveFinishSmoke :core:runCoopShadowCloneCurseSmoke :core:runCoopShadowCloneAreaCurseSmoke
+          --configure-on-demand --no-problems-report --console=plain --no-daemon
