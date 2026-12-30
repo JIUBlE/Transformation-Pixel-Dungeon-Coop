@@ -3481,4 +3481,71 @@ public final class CoopNativeNetworkSmoke {
                 if(failure.get()!=null)throw new AssertionError("native Tower potion authority failure",failure.get());}
         }
     }
+
+    public static final class TowerFuryBurnFreezeNetworkSmoke {
+        private static JsonValue ice(Remote r,int slot,long after){
+            for(JsonValue f:r.packets)
+                if("frame".equals(f.getString("type"))&&f.getLong("revision")>after&&CoopSlimeNetworkSmoke.buff(player(f,slot),"Frost"))return f;
+            return null;
+        }
+        private static JsonValue potion(JsonValue f){
+            for(JsonValue i:f.get("inventory"))if("PotionOfHealing".equals(i.getString("knownType","")))return i;
+            return null;
+        }
+        private static boolean hasHandle(JsonValue f,int handle){
+            for(JsonValue i:f.get("inventory"))if(i.getInt("handle")==handle)return true;
+            return false;
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);AtomicReference<Throwable> failure=new AtomicReference<>();
+            java.util.concurrent.atomic.AtomicInteger aim=new java.util.concurrent.atomic.AtomicInteger(-1);
+            java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-fury-burn-freeze-wire-"),"0.3.2fix1",1006);
+                    long seed=com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke.TowerFuryBurnFreezeSmoke.networkFixture(seat);
+                    aim.set(com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke.TowerFurySmoke.aim);
+                    com.watabou.utils.Random.restoreCoopBase(seed);
+                    java.lang.reflect.Constructor<CoopGeneratedRun> ctor=CoopGeneratedRun.class.getDeclaredConstructor(Level.class,CoopParty.class);
+                    ctor.setAccessible(true);
+                    try(CoopGeneratedRun run=ctor.newInstance(Dungeon.level,
+                            com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke.TowerFurySmoke.party)){ready.countDown();server.serve(run);}
+                }catch(Throwable e){failure.set(e);ready.countDown();server.close();}
+            },"native-fury-burn-freeze-auth");authority.start();
+            try{
+                check(ready.await(60,java.util.concurrent.TimeUnit.SECONDS)&&failure.get()==null,"actual native authority fixture ready");
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                await(()->stable(a,b)&&a.client.ready()&&b.client.ready(),a,b);
+                Remote own=seat==0?a:b,peer=seat==0?b:a;
+                check(own.f().getInt("dueSlot")==seat,"actual original native caster next");
+                JsonValue held=potion(own.f());check(held!=null&&held.getInt("quantity")==2,"actual private two-unit frozen candidate");
+                int handle=held.getInt("handle"),peerQuantity=potion(peer.f())==null?0:potion(peer.f()).getInt("quantity");
+                check(!hasHandle(peer.f(),handle),"peer has no private candidate capability");
+                JsonValue wand=TowerChaosNetworkSmoke.wand(own),other=TowerChaosNetworkSmoke.wand(peer);
+                int charge=wand.getInt("wandCharges"),peerCharge=other.getInt("wandCharges"),actor=player(own.f(),seat).getInt("id");
+                float due=player(own.f(),seat).getFloat("nextTime");long rev=own.f().getLong("revision");
+                long seq=own.client.submit(Kind.ZAP_WAND,wand.getInt("handle"),aim.get());
+                check(seq>=0,"actual authenticated native wand input");
+                await(()->own.event(actor,"ZAP_WAND",rev)!=null&&peer.event(actor,"ZAP_WAND",rev)!=null,a,b);
+                await(()->ice(a,seat,rev)!=null&&ice(b,seat,rev)!=null,a,b);
+                JsonValue x=ice(own,seat,rev),y=ice(peer,seat,rev);
+                check(x.getLong("revision")==y.getLong("revision")&&x.getFloat("time")==due&&y.getFloat("time")==due
+                        &&!CoopSlimeNetworkSmoke.buff(player(x,1-seat),"Frost")&&!CoopSlimeNetworkSmoke.buff(player(y,1-seat),"Frost"),
+                        "same actual native freeze world event/time by both clients, unaffected peer");
+                check(potion(x)!=null&&potion(x).getInt("quantity")==1&&!hasHandle(y,handle)
+                        &&(potion(y)==null?0:potion(y).getInt("quantity"))==peerQuantity,
+                        "native real inventory bottle freeze reflected privately; no peer consumption");
+                await(()->stable(a,b),a,b);
+                check(TowerChaosNetworkSmoke.wand(own).getInt("wandCharges")==charge-1
+                        &&TowerChaosNetworkSmoke.wand(peer).getInt("wandCharges")==peerCharge,
+                        "one original physical cast, no extra charge from deferred Fury");
+                System.out.println("PASS real dual TCP original BurnAndFreeze same event, private actual bottle mutation seat="+seat);
+                }
+            }finally{
+                server.close();authority.join(10000);check(!authority.isAlive(),"actual native BurnAndFreeze authority stopped");
+                if(failure.get()!=null)throw new AssertionError("native Fury BurnAndFreeze authority failure",failure.get());
+            }
+        }
+    }
 }

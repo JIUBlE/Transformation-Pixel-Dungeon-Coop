@@ -194,6 +194,24 @@ public class CursedWand {
                     party.noteFriendlyAction(accountable,ch);
                 }
             }
+        } else if (effect instanceof BurnAndFreeze) {
+            // Original single coin: apply the burning recipient first, then
+            // the freezing recipient. A blocked target does not reroll.
+            boolean burnTarget=Random.Int(2)==0;
+            Char burn=burnTarget?target:user,freeze=burnTarget?user:target;
+            boolean burnAllowed=coopFuryRecipient(party,user,burn),freezeAllowed=coopFuryRecipient(party,user,freeze);
+            // Preserve the entire native inventory draw. An unreviewed
+            // candidate is an explicit Tower gate blocker, not filtered out.
+            if(freezeAllowed&&!Frost.coopFuryFreezeAllowed(freeze,user))
+                throw new IllegalStateException("Unadapted native Tower Fury Frost inventory");
+            if(burnAllowed){
+                Buff.affect(burn,Burning.class).reigniteFromFury(burn,user);
+                party.noteFriendlyAction(party.combatStats().originFor(burn,user),burn);
+            }
+            if(freezeAllowed){
+                Frost.applyFromFury(freeze,user,Frost.DURATION);
+                party.noteFriendlyAction(party.combatStats().originFor(freeze,user),freeze);
+            }
         } else if (effect instanceof RandomTeleport) {
             // Preserve the original collision-target versus caster coin flip.
             // A blocked displacement does not select a different recipient.
@@ -204,6 +222,12 @@ public class CursedWand {
         } else {
             throw new IllegalStateException("Unadapted native Tower Fury selection: " + effect.getClass().getSimpleName());
         }
+    }
+
+    private static boolean coopFuryRecipient(CoopParty party,Char caster,Char target){
+        return target!=null&&target.isAlive()&&!party.incapacitated(target)
+                &&!party.blocksFriendlyEffect(party.combatStats().originFor(target,caster),target)
+                &&!com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(target);
     }
 
 	public static void cursedZap(final Item origin, final Char user, final Ballistica bolt, final Callback afterZap){

@@ -4333,3 +4333,54 @@ tasks.register('runCoopTowerPotionCustodySmoke') {
     }
 }
 tasks.named('runCoopNativeWarEntrySmoke') { dependsOn tasks.named('runCoopTowerPotionCustodySmoke') }
+
+/** Original deferred BurnAndFreeze, exact coin, both native caster types,
+ * physical initial Frost item draw and persistent owner-safe Burning. */
+tasks.register('runCoopTowerFuryBurnFreezeSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        def runActor = { String mode,String seat,String mob,String burnTarget,String type,File room ->
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke$TowerFuryBurnFreezeSmoke'
+                workingDir = rootProject.projectDir
+                args mode, seat, mob, burnTarget, type, room.absolutePath
+                systemProperty 'file.encoding','UTF-8'
+            }
+        }
+        ['0','1'].each { seat ->
+            def room=java.nio.file.Files.createTempDirectory('tpd-fury-burn-freeze-').toFile()
+            try {
+                ['Experience','Haste','Healing','Invisibility','MindVision','Strength','meat'].each { type ->
+                    runActor('run',seat,'false','true',type,room)
+                    runActor('run',seat,'true','false',type,room)
+                }
+                ['thief-Healing','thief-meat'].each { type -> runActor('run',seat,'false','false',type,room) }
+                runActor('run',seat,'true','true','none',room)
+                ['true','false'].each { burnTarget ->
+                    ['true','false'].each { revoke -> runActor('pvp',seat,'false',burnTarget,revoke,room) }
+                }
+                // Actual hazardous unsupported candidates explicitly block the
+                // future Tower gate; never filter into the safe splash subset.
+                ['Frost','LiquidFlame'].each { type -> runActor('pending',seat,'false','true',type,room) }
+                ['false','true'].each { mob ->
+                    def checkpoint=java.nio.file.Files.createTempDirectory('tpd-fury-burn-freeze-room-').toFile()
+                    try {
+                        ['write','read'].each { mode ->
+                            runActor(mode,seat,mob,'true',mob=='true'?'none':'Healing',checkpoint)
+                        }
+                    } finally { delete checkpoint }
+                }
+            } finally { delete room }
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke$TowerFuryBurnFreezeNetworkSmoke'
+                workingDir = rootProject.projectDir
+                args seat
+                systemProperty 'file.encoding','UTF-8'
+            }
+        }
+    }
+}
+tasks.named('runCoopNativeWarEntrySmoke') { dependsOn tasks.named('runCoopTowerFuryBurnFreezeSmoke') }
