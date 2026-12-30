@@ -66,6 +66,10 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.mage.Eleme
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
+import com.shatteredpixel.shatteredpixeldungeon.levels.PrisonBossLevel;
+import com.shatteredpixel.shatteredpixeldungeon.levels.PrisonNewBossLevel;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Tengu;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.RogueBoss;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopActorInputs;
 
@@ -723,7 +727,8 @@ public final class CoopParty implements AutoCloseable {
     private boolean diagnosticUnblessed;
     private int nextAnkhToken=1;
     private static final class AnkhOffer {
-        final int token, death;
+        final int token;
+        int death; // rebased only by a native prison phase relocation of the downed body
         final Ankh ankh;
         Item first,second;
         boolean confirmed,expired;
@@ -771,13 +776,106 @@ public final class CoopParty implements AutoCloseable {
         if(com.shatteredpixel.shatteredpixeldungeon.Statistics.subLimation[0])return !floor.locked&&bossCount==0;
         return floor.locked&&bossCount==1;
     }
+    private boolean prisonArena(){
+        return Dungeon.depth==10&&Dungeon.branch==0
+                &&(floor.getClass()==PrisonBossLevel.class||floor.getClass()==PrisonNewBossLevel.class);
+    }
+    private boolean firstPrisonArena(){
+        if(!prisonArena())return false;
+        if(floor instanceof PrisonBossLevel){
+            PrisonBossLevel.State state=((PrisonBossLevel)floor).state();
+            if(state==PrisonBossLevel.State.WON)return !floor.locked;
+            if(state==PrisonBossLevel.State.FIGHT_PAUSE)return floor.locked&&!com.shatteredpixel.shatteredpixeldungeon.Statistics.subLimation[1];
+            if(state!=PrisonBossLevel.State.FIGHT_START&&state!=PrisonBossLevel.State.FIGHT_ARENA)return false;
+        }else{
+            PrisonNewBossLevel.State state=((PrisonNewBossLevel)floor).state;
+            if(state==PrisonNewBossLevel.State.WON)return !floor.locked;
+            if(state!=PrisonNewBossLevel.State.FIGHT)return false;
+        }
+        if(!floor.locked||com.shatteredpixel.shatteredpixeldungeon.Statistics.subLimation[1])return false;
+        for(Mob mob:floor.mobs)if((floor instanceof PrisonBossLevel?mob.getClass()==Tengu.class:mob.getClass()==RogueBoss.class)
+                &&Actor.findById(mob.id())==mob)return true;
+        return false;
+    }
     private boolean ankhRoomAllowed(Hero h){
         return diagnosticUnblessed&&Dungeon.branch==0&&!ascending()
                 &&(!Dungeon.bossLevel()&&!floor.locked
                     &&floor instanceof com.shatteredpixel.shatteredpixeldungeon.levels.RegularLevel
-                    ||firstSewerArena()&&(!floor.locked
+                    ||(firstSewerArena()||firstPrisonArena())&&(!floor.locked
                     ||h.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LockedFloor.class)!=null))
                 &&amuletHolder<0&&!h.belongings.lostInventory()&&nextAnkhToken<Integer.MAX_VALUE;
+    }
+
+    /** The native prison phase changes its existing map and may relocate
+     * downed bodies. The exact reserved Ankh/choice belongs to that same body,
+     * not the coordinate from an old, now walled-off arena. */
+    public void rebasePrisonAnkhOffer(Level level,Hero member,int oldCell){
+        if(!diagnosticUnblessed||floor!=level||!prisonArena())return;
+        int slot=slotOf(member);
+        if(slot<0||life[slot]!=Life.DOWNED)return;
+        AnkhOffer offer=ankhOffers[slot];
+        if(offer!=null&&offer.death==oldCell&&legalCell(member.pos))offer.death=member.pos;
+    }
+
+    private int markerOwner(LostBackpack pack){
+        for(int i=0;i<2;i++)if(pack.belongsToCoop(heroes()[i]))return i;
+        throw new IllegalStateException("Unknown prison inventory marker owner");
+    }
+    private int rehomeMarker(int owner,int previous){
+        Hero h=heroes()[owner],peer=heroes()[1-owner];
+        int anchor=life[owner]!=Life.LOST?h.pos:peer.pos;
+        if(!floor.insideMap(anchor)||!floor.passable[anchor]||floor.pit[anchor])
+            throw new IllegalStateException("No native prison arrival for inventory owner");
+        java.util.ArrayDeque<Integer> queue=new java.util.ArrayDeque<>();
+        boolean[] seen=new boolean[floor.length()];seen[anchor]=true;queue.add(anchor);
+        int best=-1,fallback=-1;
+        while(!queue.isEmpty()){
+            int c=queue.removeFirst();
+            if(markerCell(c)){
+                if(c==previous)return c; // same valid tile and connected component
+                if(fallback<0)fallback=c;
+                if(best<0&&Actor.findChar(c)==null&&floor.heaps.get(c)==null)best=c;
+            }
+            for(int step:new int[]{-1,1,-floor.width(),floor.width()}){
+                int n=c+step;
+                if(n>=0&&n<floor.length()&&floor.insideMap(n)&&floor.adjacent(c,n)&&!seen[n]
+                        &&floor.passable[n]&&!floor.pit[n]&&(!floor.solid[n]||floor.map[n]==Terrain.DOOR)){
+                    seen[n]=true;queue.add(n);
+                }
+            }
+        }
+        return best>=0?best:fallback;
+    }
+    /** Only called within the native D10 arena phase after flag maps and
+     * party relocation, before that actor boundary publishes/checkpoints.
+     * Ordinary native stored loot still follows the original delayed drop.
+     * Rehome only unique physical packs, never create a new pack. */
+    public void rehomePrisonAnkhMarkers(Level level,java.util.List<Item> nativeStored){
+        if(!diagnosticUnblessed||floor!=level||!prisonArena())return;
+        LostBackpack[] packs=new LostBackpack[2];int[] previous={-1,-1};
+        for(Heap heap:floor.heaps.valueList())for(Item item:heap.items.toArray(new Item[0]))
+            if(LostBackpack.isCoopMarker(item)){
+                LostBackpack pack=(LostBackpack)item;int i=markerOwner(pack);
+                if(packs[i]!=null)throw new IllegalStateException("Duplicate prison inventory marker");
+                packs[i]=pack;previous[i]=heap.pos;heap.remove(pack);
+            }
+        java.util.Iterator<Item> it=nativeStored.iterator();
+        while(it.hasNext()){
+            Item item=it.next();
+            if(LostBackpack.isCoopMarker(item)){
+                LostBackpack pack=(LostBackpack)item;int i=markerOwner(pack);
+                if(packs[i]!=null)throw new IllegalStateException("Duplicate stored prison inventory marker");
+                packs[i]=pack;it.remove();
+            }
+        }
+        for(int i=0;i<2;i++)if(packs[i]!=null){
+            int cell=rehomeMarker(i,previous[i]);
+            if(cell<0||!heroes()[i].belongings.lostInventory())
+                throw new IllegalStateException("No safe native prison inventory marker placement");
+            Heap heap=floor.drop(packs[i],cell);
+            if(heap==null||heap.pos!=cell||!heap.items.contains(packs[i]))
+                throw new IllegalStateException("Native prison inventory marker placement failed");
+        }
     }
     private boolean keeper(Hero h,Item item){
         return item!=null&&!(item instanceof Ankh)&&!(item instanceof Bag)&&item.quantity()>0
@@ -842,6 +940,39 @@ public final class CoopParty implements AutoCloseable {
                 for(int cell:cells)warnings.set(cell);
                 for(int c=0;c<floor.length();c++)if(floor.distance(c,mob.pos)<=2)warnings.set(c);
             }
+        }
+        if(floor.locked&&firstPrisonArena()){
+            for(Mob mob:floor.mobs)if(mob.isAlive()&&mob.alignment==Char.Alignment.ENEMY){
+                if(mob instanceof Tengu||mob instanceof RogueBoss)
+                    for(int c=0;c<floor.length();c++)if(floor.distance(c,mob.pos)<=2)warnings.set(c);
+                if(mob instanceof Tengu)for(Tengu.ShockerAbility shocker:mob.buffs(Tengu.ShockerAbility.class))
+                    for(int c=0;c<floor.length();c++)if(floor.distance(c,shocker.shockerPos)<=1)warnings.set(c);
+                if(mob instanceof Tengu)for(Tengu.BombAbility bomb:mob.buffs(Tengu.BombAbility.class)){
+                    int origin=bomb.bombPos;if(origin<0||origin>=floor.length())continue;
+                    java.util.ArrayDeque<Integer> queue=new java.util.ArrayDeque<>();
+                    int[] distance=new int[floor.length()];java.util.Arrays.fill(distance,-1);
+                    distance[origin]=0;queue.add(origin);
+                    while(!queue.isEmpty()){
+                        int c=queue.removeFirst();warnings.set(c);
+                        if(distance[c]>=2)continue;
+                        for(int step:com.watabou.utils.PathFinder.NEIGHBOURS8){
+                            int n=c+step;
+                            if(n>=0&&n<floor.length()&&floor.insideMap(n)&&floor.adjacent(c,n)&&!floor.solid[n]&&distance[n]<0){
+                                distance[n]=distance[c]+1;queue.add(n);
+                            }
+                        }
+                    }
+                }
+            }
+            // Native fire advances at most one octagonal step on its next
+            // scheduled spread. Avoid all neighbours of current flames as a
+            // conservative immediate landing margin, without advancing the wave.
+            com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob fire=floor.blobs.get(Tengu.FireAbility.FireBlob.class);
+            if(fire!=null&&fire.cur!=null)for(int c=0;c<fire.cur.length;c++)if(fire.cur[c]>0)
+                for(int step:com.watabou.utils.PathFinder.NEIGHBOURS8){
+                    int n=c+step;
+                    if(n>=0&&n<floor.length()&&floor.insideMap(n)&&floor.adjacent(c,n))warnings.set(n);
+                }
         }
         return warnings;
     }
@@ -938,7 +1069,15 @@ public final class CoopParty implements AutoCloseable {
         if(expiries[slot]!=null){Actor.remove(expiries[slot]);expiries[slot]=null;}
         cancelRescue(slot);clearAnkhOffer(slot);life[slot]=Life.ACTIVE;
         float debt=Math.max(0,h.cooldown());
+        boolean rogueArena=floor.locked&&floor instanceof PrisonNewBossLevel
+                &&((PrisonNewBossLevel)floor).state==PrisonNewBossLevel.State.FIGHT;
+        RogueBoss.BLiness oldSight=h.buff(RogueBoss.BLiness.class);
+        Float sightDebt=oldSight==null?null:pausedBuffs.get(oldSight);
         h.pos=destination;h.resurrect();Reason.restoreAfterFullResurrection(h);((Char)h).onRescuedFromZeroHP();
+        if(rogueArena){
+            RogueBoss.BLiness sight=Buff.affect(h,RogueBoss.BLiness.class);
+            if(sightDebt!=null)Actor.rebaseCoopActor(sight,sightDebt);
+        }
         if(floor.locked){
             // Native revivePersists retains the exact seal buff; an owner who
             // spent time downed may not regain more than the surviving peer.

@@ -1185,6 +1185,7 @@ public final class CoopDuelistSmoke {
                 case "Displacing":return new com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Displacing();
                 case "Pressurized":return new com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Pressurized();
                 case "Explosive":return new com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Explosive();
+                case "Sweeping":return new com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Sweeping();
                 case "Lucky":return new Lucky();
                 case "Corrupting":return new com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Corrupting();
                 case "Grim":return new com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Grim();
@@ -3250,6 +3251,122 @@ public final class CoopDuelistSmoke {
                 }
             }
             System.out.println("PASS native ElementalStrike "+k+" actual bomb/fuse and "+mode+" seat "+seat);
+        }
+    }
+
+    public static final class ElementalSweepingSmoke {
+        public static boolean primary(String k){return !k.equals("Sweeping");}
+        public static boolean kill(String k){return k.contains("Kill");}
+        public static boolean consent(String k){return k.endsWith("Peer");}
+        static float boost(Hero h){
+            com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.duelist.ElementalStrike.DirectedPowerTracker t=
+                    h.buff(com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.duelist.ElementalStrike.DirectedPowerTracker.class);
+            return t==null?-1f:t.enchBoost;
+        }
+        public static int fixture(CoopGeneratedRun r,int seat,String k){
+            ElementalStrikeSmoke.prepare(r,seat,"Sweeping");Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            rapier(h).level(5);
+            RingOfFuror speed=new RingOfFuror();speed.level(3);speed.identify();check(speed.collect(h.belongings.backpack),"actual Furor");
+            CoopEquipmentSmoke.equip(r,h,speed,CoopEquipment.RING);
+            int c=ElementalStrikeSmoke.geometry(r,seat,k,false);
+            Char b=Actor.findChar(c+1);b.pos=c+3;
+            Rat witness=ElementalStrikeSmoke.rat(c-3);
+            if(primary(k)){Rat m=ElementalStrikeSmoke.rat(c-1);if(kill(k))m.HP=1;}
+            if(kill(k))ElementalStrikeSmoke.armor(h).charge=25f;
+            ready(r,h);float due=Math.max(0,h.cooldown());Actor.rebaseCoopActor(p,due+.125f);
+            for(Char mob:Actor.chars())if(mob instanceof Rat){Actor.rebaseCoopActor(mob,due+30f+mob.pos%3);ElementalWitnessSmoke.fov(r,mob);}
+            r.party.refreshVision();check(ElementalFlameSmoke.cone(h,c-1).cells.contains(b.pos)
+                    &&!ElementalFlameSmoke.cone(h,c-1).cells.contains(witness.pos),"actual native far cone and outside primary sweep witness");
+            com.watabou.utils.Random.restoreCoopBase(0L);return c;
+        }
+        static void preflight(CoopGeneratedRun r,int seat,String k,int c){
+            if(!primary(k))return;
+            Hero h=r.party.heroes()[seat];int cell=c-3+r.floor.width();
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mimic special=
+                    new com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mimic();
+            special.pos=cell;special.HP=special.HT=50;special.alignment=Char.Alignment.ENEMY;special.state=special.WANDERING;
+            check(!ElementalFlameSmoke.cone(h,c-1).cells.contains(cell),"actual special outside the cone");
+            r.floor.mobs.add(special);Actor.add(special);Actor.rebaseCoopActor(special,Math.max(0,h.cooldown())+60f);
+            r.party.refreshVision();check(r.driver.advanceOne()==CoopFloorDriver.Result.NEED_INPUT,"actual world boundary after special witness added");
+            ready(r,h);float charge=ElementalStrikeSmoke.armor(h).charge,clock=ElementalStrikeSmoke.deadline(h);
+            long rng=com.watabou.utils.Random.coopBaseState(),spends=h.actionSpendCount();
+            try{CoopEquipmentSmoke.act(r,h,Kind.TARGET_ARMOR_ABILITY,c-1,0,false);}
+            finally{
+                r.floor.mobs.remove(special);Actor.remove(special);r.party.refreshVision();
+                check(r.driver.advanceOne()==CoopFloorDriver.Result.NEED_INPUT,"actual world boundary after special witness removed");
+            }
+            check(ElementalStrikeSmoke.armor(h).charge==charge&&h.actionSpendCount()==spends
+                    &&com.watabou.utils.Random.coopBaseState()==rng&&special.HP==50,
+                    "outside primary sweep safety preflight no charge, time, RNG or damage");
+            ElementalBasicCurseSmoke.close(ElementalStrikeSmoke.deadline(h),clock,"unsafe outside primary witness no action time");
+        }
+        static Bundle cast(CoopGeneratedRun r,int seat,String k,int c){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];ready(r,h);
+            Char a=Actor.findChar(c),b=Actor.findChar(c+3),w=Actor.findChar(c-3),m=Actor.findChar(c-1);
+            int mainHp=m==null?0:m.HP,pHP=p.HP;
+            float own=ElementalStrikeSmoke.deadline(h),peer=ElementalStrikeSmoke.deadline(p),charge=ElementalStrikeSmoke.armor(h).charge,delay=h.attackDelay();
+            long pSpend=p.actionSpendCount(),dealt=r.party.combatStats().run(seat).dealt,other=r.party.combatStats().run(1-seat).dealt;
+            if(consent(k))CoopWandAreaSmoke.allowFriendlyFire(r);
+            java.util.HashMap<Char,Integer> expect=new java.util.HashMap<>();
+            if(!primary(k)){
+                com.watabou.utils.Random.restoreCoopBase(0L);
+                for(Char ch:Actor.chars())if(ch.alignment==Char.Alignment.ENEMY&&ElementalFlameSmoke.cone(h,c-1).cells.contains(ch.pos))
+                    expect.put(ch,Math.round((1f+.30f*h.pointsInTalent(Talent.STRIKING_FORCE))*Hero.heroDamageIntRange(h,6,12)));
+            }
+            com.watabou.utils.Random.restoreCoopBase(0L);
+            CoopEquipmentSmoke.act(r,h,Kind.TARGET_ARMOR_ABILITY,c-1,0,true);
+            ElementalBasicCurseSmoke.close(ElementalStrikeSmoke.armor(h).charge,charge-25f,"one original charge even for native replay at exact remaining charge");
+            ElementalBasicCurseSmoke.close(ElementalStrikeSmoke.deadline(h),own+delay,"one actual attack delay after all native cones");
+            ElementalBasicCurseSmoke.close(ElementalStrikeSmoke.deadline(p),peer,"peer independent deadline");
+            check(p.actionSpendCount()==pSpend&&h.invisible==0&&p.invisible>0,"personal native visibility/time");
+            if(!consent(k))check(p.HP==pHP,"default peer protection");else check(p.HP<pHP,"actual consented native cone damage");
+            if(!primary(k)){
+                for(Char victim:expect.keySet())check(500-victim.HP==expect.get(victim),"exact original area RNG roll");
+                check(w.HP==500,"no fictitious outside attack on area-only cast");
+            }else{
+                check(w.HP<500,"actual original primary weapon sweep hits outside cone");
+                if(kill(k)){
+                    check(!m.isAlive()&&b.HP<477,"actual second native cone after a physical primary kill, even with only one cost");
+                    ElementalBasicCurseSmoke.close(boost(h),1.8f,"original second cone reinitializes Directed Power after the first native proc");
+                }else{
+                    check(m.HP<mainHp&&m.isAlive()&&b.HP>=477&&b.HP<500,"no replay without primary kill");
+                    check(boost(h)<0,"original primary native sweep consumed Directed Power");
+                }
+            }
+            long enemyLoss=500-a.HP+500-b.HP+500-w.HP+(m==null?0:mainHp-Math.max(0,m.HP));
+            check(r.party.combatStats().run(seat).dealt-dealt==enemyLoss&&r.party.combatStats().run(1-seat).dealt==other,"both native cone losses credited only true caster");
+            Bundle ids=new Bundle();ids.put("ids",new int[]{a.id(),b.id(),w.id()});ids.put("c",c);
+            Bundle proof=ElementalDisplacementSmoke.proof(r,seat,ids);
+            proof.put("mainId",m==null?0:m.id());proof.put("mainHp",m==null?0:m.HP);proof.put("mainAlive",m!=null&&m.isAlive());proof.put("boost",boost(h));return proof;
+        }
+        static void verify(CoopGeneratedRun r,int seat,Bundle b){
+            ElementalDisplacementSmoke.verify(r,seat,b);
+            Hero h=r.party.heroes()[seat];Char m=b.getInt("mainId")<=0?null:(Char)Actor.findById(b.getInt("mainId"));
+            check(b.getBoolean("mainAlive")?m!=null&&m.HP==b.getInt("mainHp"):m==null||!m.isAlive(),
+                    "native primary death/survival persistence");
+            ElementalBasicCurseSmoke.close(boost(h),b.getFloat("boost"),"actual replay Directed Power persistence");
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String k=args[1],mode=args[2],path=args[3];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-elemental-sweeping-"),"0.3.2fix1",1006);
+            if("read".equals(mode)||"after".equals(mode)){
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(path+("after".equals(mode)?"-after":"")));
+                    CoopGeneratedRun r=CoopGeneratedRun.restore(store.read())){
+                    ElementalFatalSmoke.connect(r);Bundle b=store.read().getBundle("sweeping");verify(r,seat,b);
+                    if("read".equals(mode)){
+                        Bundle root=r.checkpoint();root.put("sweeping",b);
+                        try(CoopRoomStore out=new CoopRoomStore(Paths.get(path+"-after"))){out.write(root);}
+                    }
+                }
+            }else{
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,seat==0?HeroClass.DUELIST:HeroClass.WARRIOR,
+                        seat==1?HeroClass.DUELIST:HeroClass.WARRIOR)){
+                    int c=fixture(r,seat,k);preflight(r,seat,k,c);Bundle proof=cast(r,seat,k,c);
+                    Bundle root=r.checkpoint();root.put("sweeping",proof);
+                    try(CoopRoomStore out=new CoopRoomStore(Paths.get(path))){out.write(root);}
+                }
+            }
+            System.out.println("PASS native ElementalStrike "+k+" actual sweeping reactivation and "+mode+" seat "+seat);
         }
     }
 

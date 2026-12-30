@@ -302,7 +302,7 @@ public class ElementalStrike extends ArmorAbility {
                 ||ench.getClass()==Lucky.class||ench.getClass()==Corrupting.class
                 ||ench.getClass()==Eldritch.class||ench.getClass()==Dazzling.class||ench.getClass()==Annoying.class
                 ||ench.getClass()==Elastic.class||ench.getClass()==Displacing.class||ench.getClass()==Pressurized.class
-                ||ench.getClass()==Explosive.class;
+                ||ench.getClass()==Explosive.class||ench.getClass()==Sweeping.class;
     }
     private static boolean safeCoopVictim(Hero owner,Char ch){
         CoopParty party=CoopParty.active();
@@ -312,9 +312,12 @@ public class ElementalStrike extends ArmorAbility {
                 &&!Char.hasProp(ch,Char.Property.BOSS)&&!Char.hasProp(ch,Char.Property.BOSS_MINION);
     }
     private static ConeAOE coopCone(Hero owner,int dst){
+        return coopCone(owner,dst,false);
+    }
+    private static ConeAOE coopCone(Hero owner,int dst,boolean nativeReplay){
         if(!hasCoopWeapon(owner)||Dungeon.level==null||dst<0||dst>=Dungeon.level.length()
-                ||!Dungeon.level.insideMap(dst)||dst==owner.pos||owner.fieldOfView==null
-                ||dst>=owner.fieldOfView.length||!owner.fieldOfView[dst])return null;
+                ||!Dungeon.level.insideMap(dst)||dst==owner.pos||!nativeReplay&&(owner.fieldOfView==null
+                ||dst>=owner.fieldOfView.length||!owner.fieldOfView[dst]))return null;
         MeleeWeapon weapon=(MeleeWeapon)owner.belongings.weapon();
         if(!supportedCoopEnchant(weapon.enchantment))return null;
         Ballistica aim=new Ballistica(owner.pos,dst,Ballistica.WONT_STOP);
@@ -332,6 +335,7 @@ public class ElementalStrike extends ArmorAbility {
         if(weapon.enchantment instanceof Elastic&&!safeCoopElastic(owner,dst,cone))return null;
         if(weapon.enchantment instanceof Pressurized&&!safeCoopPressurized(owner,dst,cone))return null;
         if(weapon.enchantment instanceof Explosive&&!safeCoopExplosive(owner,dst,cone))return null;
+        if(weapon.enchantment instanceof Sweeping&&!safeCoopSweeping(owner,dst))return null;
         return cone;
     }
 
@@ -436,6 +440,20 @@ public class ElementalStrike extends ArmorAbility {
     }
     private static boolean unsafeCoopBlastChar(Char ch){
         return ch instanceof NPC||ch instanceof Mimic||Char.hasProp(ch,Char.Property.BOSS)||Char.hasProp(ch,Char.Property.BOSS_MINION);
+    }
+
+    /** The ordinary primary Sweeping enchant can hit enemies outside
+     * this cone. Its original per-candidate procChanceMultiplier consumes
+     * Directed Power and other one-use boosts in Actor iteration order.
+     * Never evaluate that mutating multiplier early. Conservatively reject
+     * an unsupported hostile special anywhere in its possible primary
+     * sweep domain, while retaining the complete ordinary native loop. */
+    private static boolean safeCoopSweeping(Hero owner,int dst){
+        Char primary=Actor.findChar(dst);
+        if(!safeCoopVictim(owner,primary)||owner.isCharmedBy(primary)||!owner.canAttackWithAbility(primary))return true;
+        for(Char ch:Actor.chars())if(ch!=primary&&ch!=owner&&ch.isAlive()
+                &&ch.alignment==Char.Alignment.ENEMY&&!owner.isCharmedBy(ch)&&unsafeCoopBlastChar(ch))return false;
+        return true;
     }
 
     // Native Fire can propagate to flammable neighbours and Electricity
@@ -594,6 +612,7 @@ public class ElementalStrike extends ArmorAbility {
         if(cone==null)return false;
         MeleeWeapon weapon=(MeleeWeapon)owner.belongings.weapon();
         Weapon.Enchantment ench=weapon.enchantment;
+        if(ench instanceof Sweeping)return useSweepingForCoop(armor,owner,dst,cone,weapon);
         Char enemy=Actor.findChar(dst);
         if(!safeCoopVictim(owner,enemy)||owner.isCharmedBy(enemy)||!owner.canAttackWithAbility(enemy))enemy=null;
         float cost=chargeUse(owner);
@@ -619,6 +638,49 @@ public class ElementalStrike extends ArmorAbility {
         perCellEffect(cone,owner,ench);
         perCharEffect(cone,owner,enemy,ench,weapon);
         Invisibility.dispel(owner);
+        party.refreshVision();
+        owner.spendAndNext(owner.attackDelay());
+        return true;
+    }
+
+    /** Native Sweeping reactivates on a killed physical primary. Settle
+     * each actual native cone synchronously on the same actor turn, never
+     * substitute a doubled harm roll or charge another player's clock.
+     * In solo the previous callback schedules activate() (including its
+     * charge and Talent hook), refunds the replay charge, then the next
+     * callback performs the second physical/per-cell/per-char effects. */
+    private boolean useSweepingForCoop(ClassArmor armor,Hero owner,int dst,ConeAOE first,MeleeWeapon weapon){
+        CoopParty party=CoopParty.active();
+        ConeAOE cone=first;
+        boolean replay=false;
+        java.util.HashSet<Char> killedPrimaries=new java.util.HashSet<>();
+        while(cone!=null){
+            float cost=chargeUse(owner);
+            armor.charge-=cost;
+            Talent.onArmorAbility(owner,cost);
+            armor.updateQuickslot();
+            if(replay)armor.charge+=chargeUse(owner);
+            owner.busy();
+            Char enemy=Actor.findChar(dst);
+            if(!safeCoopVictim(owner,enemy)||owner.isCharmedBy(enemy)||!owner.canAttackWithAbility(enemy))enemy=null;
+            preAttackEffect(cone,owner,weapon.enchantment);
+            boolean again=false;
+            if(enemy!=null){
+                oldEnemyPos=enemy.pos;
+                owner.attack(enemy,1,0,Char.INFINITE_ACCURACY);
+                again=!enemy.isAlive()&&killedPrimaries.add(enemy);
+            }
+            perCellEffect(cone,owner,weapon.enchantment);
+            perCharEffect(cone,owner,enemy,weapon.enchantment,weapon);
+            Invisibility.dispel(owner);
+            if(!again)break;
+            party.refreshVision();
+            // The original reactivation is not a fresh user-target request.
+            // Recompute from the real position/world after that kill, while
+            // retaining the safe native actor boundary for newly created cells.
+            cone=coopCone(owner,dst,true);
+            replay=true;
+        }
         party.refreshVision();
         owner.spendAndNext(owner.attackDelay());
         return true;

@@ -71,6 +71,10 @@ public class LostBackpack extends Item {
 
     /** A bound marker is unique custody, not an ordinary chasm-transfer item. */
     public boolean cooperativeMarker(){return coopOwnerId>0;}
+    public boolean belongsToCoop(Hero owner){
+        CoopParty party=CoopParty.active();
+        return party!=null&&owner!=null&&coopOwnerId>0&&owner.id()==coopOwnerId&&party.slotOf(owner)==coopOwnerSeat;
+    }
     public static boolean isCoopMarker(Item item){return item instanceof LostBackpack&&((LostBackpack)item).cooperativeMarker();}
     public static boolean canMoveTopForCoop(Heap origin,int destination){
         if(origin==null||!isCoopMarker(origin.peek()))return true;

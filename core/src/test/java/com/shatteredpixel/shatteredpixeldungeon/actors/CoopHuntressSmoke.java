@@ -1929,6 +1929,313 @@ public final class CoopHuntressSmoke {
         }
     }
 
+    /** Real native D10 map phases, same-floor resurrection and physical marker custody. */
+    public static final class UnblessedPrisonSmoke {
+        static boolean tengu(CoopGeneratedRun r){return r.floor instanceof com.shatteredpixel.shatteredpixeldungeon.levels.PrisonBossLevel;}
+        static String stage(CoopGeneratedRun r){return tengu(r)?CoopTenguSmoke.prison(r).state().name():CoopRogueBossSmoke.arena(r).state.name();}
+        public static long seed(boolean rogue){return rogue?CoopRogueBossSmoke.seed():CoopTenguSmoke.seed();}
+        static com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob boss(CoopGeneratedRun r){
+            return tengu(r)?CoopTenguSmoke.boss(r):CoopRogueBossSmoke.boss(r);
+        }
+        static void assemble(CoopGeneratedRun r,boolean rogue){
+            if(rogue)CoopRogueBossSmoke.enter(r,false);else CoopTenguSmoke.arrive(r);
+            check(Dungeon.depth==10&&r.floor.locked&&boss(r).isAlive(),"actual original sealed D10");
+        }
+        static int safe(CoopGeneratedRun r,Hero h,int enemy){
+            java.util.ArrayDeque<Integer> queue=new java.util.ArrayDeque<>();
+            boolean[] seen=new boolean[r.floor.length()];queue.add(h.pos);seen[h.pos]=true;
+            while(!queue.isEmpty()){
+                int c=queue.removeFirst();
+                if(r.floor.distance(c,enemy)>=2&&r.floor.passable[c]&&!r.floor.solid[c]&&!r.floor.pit[c]
+                        &&r.floor.traps.get(c)==null&&r.floor.plants.get(c)==null&&r.floor.heaps.get(c)==null
+                        &&r.floor.getTransition(c)==null&&(Actor.findChar(c)==null||Actor.findChar(c)==h)
+                        &&(r.floor.map[c]==Terrain.EMPTY||r.floor.map[c]==Terrain.EMPTY_DECO||r.floor.map[c]==Terrain.GRASS))return c;
+                for(int step:new int[]{-1,1,-r.floor.width(),r.floor.width()}){
+                    int n=c+step;if(n>=0&&n<r.floor.length()&&r.floor.insideMap(n)&&r.floor.adjacent(c,n)
+                            &&!seen[n]&&r.floor.passable[n]&&!r.floor.pit[n]&&(!r.floor.solid[n]||r.floor.map[n]==Terrain.DOOR)){
+                        seen[n]=true;queue.add(n);
+                    }
+                }
+            }
+            throw new AssertionError("reachable native prison fixture");
+        }
+        static void prepareAnkhs(CoopGeneratedRun r,int seat){
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            CoopFirstShopSmoke.moveFixture(r,h,safe(r,h,boss(r).pos));
+            CoopFirstShopSmoke.moveFixture(r,peer,safe(r,peer,boss(r).pos));
+            check(new Ankh().collect(h.belongings.backpack)&&new Ankh().collect(peer.belongings.backpack),"actual original physical owner Ankhs");
+            r.party.enableDiagnosticUnblessed();
+        }
+        public static int fixture(CoopGeneratedRun r,int seat,boolean rogue,boolean twin){
+            assemble(r,rogue);prepareAnkhs(r,seat);
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];int death=h.pos;
+            UnblessedSmoke.die(h);if(twin)UnblessedSmoke.die(peer);r.party.refreshVision();
+            check(r.party.ankhOfferToken(seat)>0&&r.party.life(seat)==CoopParty.Life.DOWNED,"actual sealed prison private recovery");
+            return death;
+        }
+        static com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LockedFloor lock(Hero h){return UnblessedArenaSmoke.lock(h);}
+        static void direct(CoopGeneratedRun r,int seat){
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob boss=boss(r);
+            int death=h.pos,other=peer.pos,bossHP=boss.HP,bossPos=boss.pos,used=Statistics.ankhsUsed,peerHP=peer.HP,id=boss.id();
+            float now=Actor.absoluteTime(),bossDebt=boss.cooldown(),own=UnblessedArenaSmoke.allowance(lock(h)),ally=UnblessedArenaSmoke.allowance(lock(peer));
+            com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LockedFloor first=lock(h),second=lock(peer);
+            String stage=stage(r);int[] map=r.floor.map.clone();Level floor=r.floor;
+            UnblessedSmoke.confirm(r,seat,false);UnblessedSmoke.revived(r,seat,death,other,used,false);
+            check(r.floor==floor&&Dungeon.level==floor&&stage(r).equals(stage)&&r.floor.locked&&java.util.Arrays.equals(map,floor.map)
+                    &&Actor.findById(id)==boss&&boss.HP==bossHP&&boss.pos==bossPos&&boss.cooldown()==bossDebt
+                    &&Actor.absoluteTime()==now&&peer.pos==other&&peer.HP==peerHP&&lock(h)==first&&lock(peer)==second
+                    &&UnblessedArenaSmoke.allowance(lock(h))==Math.min(own,ally)&&UnblessedArenaSmoke.allowance(lock(peer))==ally,
+                    "actual same-phase body revival preserves exact native map, boss actor/phase/clock, ally and seal budgets");
+            if(!tengu(r))check(h.buff(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.RogueBoss.BLiness.class)!=null
+                    &&peer.buff(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.RogueBoss.BLiness.class)!=null,
+                    "original sealed Rogue arena sight limitation retained");
+            r.checkpoint();
+        }
+        static void checkMarker(CoopGeneratedRun r,Hero owner,Item pack){
+            check(pack!=null,"one original owner marker");
+            int at=UnblessedCustodySmoke.cell(r.floor,pack);
+            check(at>=0&&r.floor.passable[at]&&!r.floor.solid[at]&&!r.floor.pit[at]
+                    &&r.floor.getTransition(at)==null&&r.floor.traps.get(at)==null
+                    &&((com.shatteredpixel.shatteredpixeldungeon.items.LostBackpack)pack).canRecoverForCoop(owner,at),
+                    "same physical owner marker safe after native map phase");
+            java.util.ArrayDeque<Integer> queue=new java.util.ArrayDeque<>();boolean[] seen=new boolean[r.floor.length()];
+            queue.add(owner.pos);seen[owner.pos]=true;
+            while(!queue.isEmpty()){
+                int c=queue.removeFirst();
+                for(int step:new int[]{-1,1,-r.floor.width(),r.floor.width()}){
+                    int n=c+step;if(n>=0&&n<r.floor.length()&&r.floor.insideMap(n)&&r.floor.adjacent(c,n)
+                            &&!seen[n]&&r.floor.passable[n]&&!r.floor.pit[n]&&(!r.floor.solid[n]||r.floor.map[n]==Terrain.DOOR)){
+                        seen[n]=true;queue.add(n);
+                    }
+                }
+            }
+            check(seen[at],"owner can reach actual marker in current native map");r.checkpoint();
+        }
+        static void hitTengu(CoopGeneratedRun r,Hero hitter,String state){
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Tengu b=CoopTenguSmoke.boss(r);
+            for(int i=0;stage(r).equals(state);i++){
+                check(i<12,"native Tengu HP stage advances");CoopTenguSmoke.hit(r,b,hitter);CoopTenguSmoke.finishPending(r,b);
+            }
+        }
+        static void hitRogue(CoopGeneratedRun r,Hero hitter){
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.RogueBoss b=CoopRogueBossSmoke.boss(r);
+            for(int i=0;b.HP>0;i++){check(i<40,"native alternate HP cap");CoopRogueBossSmoke.hit(r,b,hitter);}
+            for(int i=0;!"WON".equals(stage(r));i++){check(i<100,"native victory event resolves");CoopTenguSmoke.next(r);}
+        }
+        static void firstMarker(CoopGeneratedRun r,int seat,boolean rogue){
+            int death=fixture(r,seat,rogue,false);
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            int other=peer.pos,used=Statistics.ankhsUsed;peer.HP=peer.HT=500;
+            UnblessedSmoke.confirm(r,seat,false);UnblessedSmoke.waitThrough(r,seat);
+            UnblessedSmoke.revived(r,seat,death,other,used,false);
+            check(r.floor.locked&&lock(h)!=null&&lock(peer)!=null,"actual expiry retains native seal");
+            UnblessedCustodySmoke.seq(r);
+        }
+        static int pausedTenguId(CoopGeneratedRun r){
+            Bundle b=new Bundle();r.floor.storeInBundle(b);
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Tengu t=(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Tengu)b.get("tengu");
+            check(t!=null,"original Tengu retained in native pause state");return t.id();
+        }
+        static void migrate(CoopGeneratedRun r,int seat,Item pack){
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];Level floor=r.floor;
+            checkMarker(r,h,pack);
+            Item ordinary=new com.shatteredpixel.shatteredpixeldungeon.items.food.Food();
+            r.floor.drop(ordinary,UnblessedCustodySmoke.cell(r.floor,pack)); // original non-marker native stored item
+            if(tengu(r)){
+                int id="FIGHT_START".equals(stage(r))?boss(r).id():pausedTenguId(r);
+                if("FIGHT_START".equals(stage(r)))hitTengu(r,peer,"FIGHT_START");
+                check("FIGHT_PAUSE".equals(stage(r))&&r.floor.locked,"actual native pause");
+                checkMarker(r,h,pack);CoopTenguSmoke.enterArena(r,id);
+                check("FIGHT_ARENA".equals(stage(r)),"actual second arena");
+                checkMarker(r,h,pack);hitTengu(r,peer,"FIGHT_ARENA");
+            }else hitRogue(r,peer);
+            check("WON".equals(stage(r))&&!r.floor.locked&&r.floor==floor&&lock(h)==null&&lock(peer)==null
+                    &&CoopTenguSmoke.countAsh(r)==1,"native victory, map phase and original single reward");
+            if(!tengu(r))check(h.buff(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.RogueBoss.BLiness.class)==null
+                    &&peer.buff(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.RogueBoss.BLiness.class)==null,"native Rogue end clears both arena statuses");
+            checkMarker(r,h,pack);
+            int count=0;for(Heap heap:r.floor.heaps.valueList())for(Item item:heap.items)if(item==ordinary)count++;
+            check(count==1,"ordinary stored loot follows native final drop exactly once");
+            UnblessedCustodySmoke.seq(r);CoopTransitionSmoke.clearThreats(r);
+            UnblessedCustodySmoke.take(r,seat,UnblessedCustodySmoke.cell(r.floor,pack));
+        }
+        static void pending(CoopGeneratedRun r,int seat,boolean rogue,java.nio.file.Path write)throws Exception{
+            assemble(r,rogue);Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            if(!rogue){int id=boss(r).id();hitTengu(r,peer,"FIGHT_START");CoopTenguSmoke.enterArena(r,id);}
+            if(rogue){
+                com.shatteredpixel.shatteredpixeldungeon.actors.mobs.RogueBoss b=CoopRogueBossSmoke.boss(r);
+                while(b.HP>25)CoopRogueBossSmoke.hit(r,b,peer);
+            }else{
+                com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Tengu b=CoopTenguSmoke.boss(r);
+                while(b.HP>b.HT/8){CoopTenguSmoke.hit(r,b,peer);CoopTenguSmoke.finishPending(r,b);}
+            }
+            prepareAnkhs(r,seat);int death=h.pos,used=Statistics.ankhsUsed;
+            UnblessedSmoke.die(h);r.party.refreshVision();int token=r.party.ankhOfferToken(seat);
+            check(token>0,"private pending owner offer before native victory");
+            if(rogue)hitRogue(r,peer);else hitTengu(r,peer,"FIGHT_ARENA");
+            check("WON".equals(stage(r))&&!r.floor.locked&&h.pos!=death&&r.party.life(seat)==CoopParty.Life.DOWNED
+                    &&r.party.ankhOfferToken(seat)==token&&AnkhSmoke.get(h,false)!=null&&Statistics.ankhsUsed==used,
+                    "native victory relocates DOWNED, retains exact pending choice and unconsumed Ankh");
+            if(write!=null){
+                try(CoopRoomStore store=new CoopRoomStore(write)){store.write(r.checkpoint());}
+            }else finishPending(r,seat);
+        }
+        static void finishPending(CoopGeneratedRun r,int seat){
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            check("WON".equals(stage(r))&&!r.floor.locked&&r.party.life(seat)==CoopParty.Life.DOWNED
+                    &&r.party.ankhOfferToken(seat)>0,"actual pending offer in relocated native final map");
+            int relocated=h.pos,other=peer.pos,used=Statistics.ankhsUsed;
+            UnblessedSmoke.confirm(r,seat,false);UnblessedSmoke.waitThrough(r,seat);
+            UnblessedSmoke.revived(r,seat,relocated,other,used,false);Item pack=UnblessedCustodySmoke.marker(r.floor,seat);
+            UnblessedCustodySmoke.seq(r);
+            checkMarker(r,h,pack);UnblessedCustodySmoke.take(r,seat,UnblessedCustodySmoke.cell(r.floor,pack));
+        }
+        static void pendingStart(CoopGeneratedRun r,int seat){
+            assemble(r,false);Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Tengu boss=CoopTenguSmoke.boss(r);
+            while(boss.HP-boss.HT/8>boss.HT/2){CoopTenguSmoke.hit(r,boss,peer);CoopTenguSmoke.finishPending(r,boss);}
+            check("FIGHT_START".equals(stage(r)),"actual first phase before native threshold");
+            prepareAnkhs(r,seat);int used=Statistics.ankhsUsed;
+            UnblessedSmoke.die(h);r.party.refreshVision();int token=r.party.ankhOfferToken(seat);
+            UnblessedSmoke.confirm(r,seat,false);
+            check(token>0&&r.party.ankhConfirmed(seat)&&r.party.life(seat)==CoopParty.Life.DOWNED,"actual confirmed first-phase reservation and team rescue priority");
+            UnblessedCustodySmoke.seq(r);hitTengu(r,peer,"FIGHT_START");
+            check("FIGHT_PAUSE".equals(stage(r))&&r.floor.locked&&r.party.ankhOfferToken(seat)==token
+                    &&r.party.ankhConfirmed(seat)&&r.party.life(seat)==CoopParty.Life.DOWNED&&Statistics.ankhsUsed==used,
+                    "actual first phase relocation preserves same confirmed unconsumed reservation");
+            int death=h.pos,other=peer.pos;r.checkpoint();
+            UnblessedSmoke.waitThrough(r,seat);UnblessedSmoke.revived(r,seat,death,other,used,false);
+            UnblessedCustodySmoke.seq(r);migrate(r,seat,UnblessedCustodySmoke.marker(r.floor,seat));
+        }
+        static void warning(CoopGeneratedRun r,int seat,boolean shock){
+            assemble(r,false);Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            int id=boss(r).id();hitTengu(r,peer,"FIGHT_START");CoopTenguSmoke.enterArena(r,id);
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Tengu b=CoopTenguSmoke.boss(r);
+            if(shock){
+                for(int n=0;b.buff(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Tengu.BombAbility.class)==null;n++){
+                    check(n<300,"actual Tengu first native bomb");CoopTenguSmoke.next(r);
+                }
+                for(int n=0;b.buff(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Tengu.BombAbility.class)!=null;n++){
+                    check(n<500,"actual pending native bomb resolves");CoopTenguSmoke.next(r);
+                }
+                CoopTenguSmoke.hit(r,b,peer);CoopTenguSmoke.finishPending(r,b);
+                for(int n=0;b.buff(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Tengu.ShockerAbility.class)==null;n++){
+                    check(n<500,"actual second native shocker");CoopTenguSmoke.next(r);
+                }
+            }else for(int n=0;b.buff(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Tengu.BombAbility.class)==null;n++){
+                check(n<300,"actual native boss chooses scheduled bomb");CoopTenguSmoke.next(r);
+            }
+            prepareAnkhs(r,seat);UnblessedSmoke.die(h);UnblessedSmoke.die(peer);r.party.refreshVision();
+            Buff hazard=shock?b.buff(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Tengu.ShockerAbility.class)
+                    :b.buff(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Tengu.BombAbility.class);
+            check(hazard!=null&&r.party.ankhOfferToken(seat)>0,"actual native pending hazard while both downed");
+            float debt=hazard.cooldown();int used=Statistics.ankhsUsed;
+            UnblessedSmoke.confirm(r,seat,false);
+            check(r.party.life(seat)==CoopParty.Life.ACTIVE&&Statistics.ankhsUsed==used+1&&hazard.cooldown()==debt
+                    &&b.buffs().contains(hazard),"actual same-phase resurrection neither removes nor advances pending hazard");
+            if(shock){
+                int at=((com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Tengu.ShockerAbility)hazard).shockerPos;
+                check(r.floor.distance(h.pos,at)>1,"native shocker adjacent warning excluded");
+            }else{
+                int at=((com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Tengu.BombAbility)hazard).bombPos;
+                com.watabou.utils.PathFinder.buildDistanceMap(at,com.watabou.utils.BArray.not(r.floor.solid,null),2);
+                check(com.watabou.utils.PathFinder.distance[h.pos]==Integer.MAX_VALUE,"native bomb blast footprint excluded");
+            }
+            r.checkpoint();
+        }
+        static void lostOwner(CoopGeneratedRun r,int seat,boolean rogue){
+            firstMarker(r,seat,rogue);Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            Item pack=UnblessedCustodySmoke.marker(r.floor,seat);UnblessedSmoke.die(h);
+            UnblessedSmoke.waitThrough(r,seat);UnblessedCustodySmoke.seq(r);
+            check(r.party.life(seat)==CoopParty.Life.LOST&&h.belongings.lostInventory(),"actual LOST owner retains physical pack");
+            if(tengu(r)){
+                int id=boss(r).id();hitTengu(r,peer,"FIGHT_START");
+                check("FIGHT_PAUSE".equals(stage(r))&&ownedPack(r,h)==pack,"spectator pack physical in native pause");
+                CoopTenguSmoke.position(r,peer,10,9);CoopTenguSmoke.step(r,peer,10,8);
+                check("FIGHT_ARENA".equals(stage(r))&&boss(r).id()==id&&ownedPack(r,h)==pack,
+                        "survivor advances native final arena with exact spectator pack");
+                hitTengu(r,peer,"FIGHT_ARENA");
+            }else hitRogue(r,peer);
+            int at=UnblessedCustodySmoke.cell(r.floor,pack);
+            check("WON".equals(stage(r))&&!r.floor.locked&&r.party.life(seat)==CoopParty.Life.LOST
+                    &&ownedPack(r,h)==pack&&at>=0&&r.floor.passable[at]&&!r.floor.pit[at]&&h.belongings.lostInventory()
+                    &&!((com.shatteredpixel.shatteredpixeldungeon.items.LostBackpack)pack).canRecoverForCoop(peer,at),
+                    "native victory retains same spectator pack, peer cannot recover it");
+            r.checkpoint();Level original=r.floor;
+            UnblessedCustodySmoke.travel(r,com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition.Type.REGULAR_EXIT);
+            check(Dungeon.depth==11&&UnblessedCustodySmoke.cell(original,pack)==at&&r.party.life(seat)==CoopParty.Life.LOST,
+                    "surviving member leaves actual prison with original retained spectator pack");
+            r.checkpoint();
+        }
+        static Item ownedPack(CoopGeneratedRun r,Hero hero){
+            Item found=null;
+            for(Heap heap:r.floor.heaps.valueList())for(Item item:heap.items)
+                if(item instanceof com.shatteredpixel.shatteredpixeldungeon.items.LostBackpack
+                        &&((com.shatteredpixel.shatteredpixeldungeon.items.LostBackpack)item).belongsToCoop(hero)){
+                    check(found==null,"exact one physical pack per owner");found=item;
+                }
+            check(found!=null,"actual owner marker");return found;
+        }
+        static void twoMarkers(CoopGeneratedRun r,int seat,boolean rogue){
+            fixture(r,seat,rogue,true);
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];int used=Statistics.ankhsUsed;
+            UnblessedSmoke.confirm(r,seat,false);Item first=ownedPack(r,h);
+            UnblessedSmoke.confirm(r,1-seat,false);
+            UnblessedSmoke.waitThrough(r,1-seat);Item second=ownedPack(r,peer);
+            check(first!=second&&Statistics.ankhsUsed==used+2&&r.party.bothActive()&&h.belongings.lostInventory()&&peer.belongings.lostInventory(),
+                    "two independent actual original Ankh revivals, two native packs");
+            h.HP=h.HT=peer.HP=peer.HT=500;
+            UnblessedCustodySmoke.seq(r);
+            checkMarker(r,h,first);checkMarker(r,peer,second);
+            if(tengu(r)){
+                int id=boss(r).id();hitTengu(r,peer,"FIGHT_START");checkMarker(r,h,first);checkMarker(r,peer,second);
+                CoopTenguSmoke.enterArena(r,id);checkMarker(r,h,first);checkMarker(r,peer,second);
+                hitTengu(r,peer,"FIGHT_ARENA");
+            }else hitRogue(r,peer);
+            check("WON".equals(stage(r))&&!r.floor.locked&&UnblessedCustodySmoke.cell(r.floor,first)!=UnblessedCustodySmoke.cell(r.floor,second),
+                    "native final map retains two distinct physical heaps");
+            checkMarker(r,h,first);checkMarker(r,peer,second);
+            UnblessedCustodySmoke.pickupMarker(r,seat,UnblessedCustodySmoke.cell(r.floor,first));
+            check(!h.belongings.lostInventory()&&peer.belongings.lostInventory()&&ownedPack(r,peer)==second,
+                    "first actual native pickup never unlocks peer inventory");
+            UnblessedCustodySmoke.pickupMarker(r,1-seat,UnblessedCustodySmoke.cell(r.floor,second));
+            check(!peer.belongings.lostInventory()&&UnblessedCustodySmoke.cell(r.floor,second)<0,"second exact marker recovered");
+            r.checkpoint();
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);boolean rogue="rogue".equals(args[1]);String mode=args[2];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-unblessed-prison-"),"0.3.2fix1",1006);
+            if("read".equals(mode)||"read-pack".equals(mode)||"read-pending".equals(mode)){
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[3]));CoopGeneratedRun r=CoopGeneratedRun.restore(store.read())){
+                    for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);UnblessedCustodySmoke.seq(r);
+                    if("read".equals(mode))direct(r,seat);
+                    else if("read-pending".equals(mode))finishPending(r,seat);
+                    else migrate(r,seat,UnblessedCustodySmoke.marker(r.floor,seat));
+                }
+            }else try(CoopGeneratedRun r=CoopGeneratedRun.start(seed(rogue),HeroClass.HUNTRESS,HeroClass.HUNTRESS)){
+                if("pending".equals(mode)||"write-pending".equals(mode))pending(r,seat,rogue,"write-pending".equals(mode)?Paths.get(args[3]):null);
+                else if("lost-owner".equals(mode))lostOwner(r,seat,rogue);
+                else if("bomb-warning".equals(mode)||"shocker-warning".equals(mode))warning(r,seat,"shocker-warning".equals(mode));
+                else if("pending-start".equals(mode))pendingStart(r,seat);
+                else if("two-markers".equals(mode))twoMarkers(r,seat,rogue);
+                else if("migrate".equals(mode)||"write-pack".equals(mode)){
+                    firstMarker(r,seat,rogue);Item pack=UnblessedCustodySmoke.marker(r.floor,seat);
+                    if("write-pack".equals(mode)){
+                        if(!rogue)hitTengu(r,r.party.heroes()[1-seat],"FIGHT_START");
+                        checkMarker(r,r.party.heroes()[seat],pack);
+                        try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[3]))){store.write(r.checkpoint());}
+                    }else migrate(r,seat,pack);
+                }else{
+                    fixture(r,seat,rogue,true);
+                    if("write".equals(mode))try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[3]))){store.write(r.checkpoint());}
+                    else direct(r,seat);
+                }
+            }
+            System.out.println("PASS actual sealed prison unblessed "+args[1]+" seat="+seat+" "+mode);
+        }
+    }
+
     /** Endgame deliberately cannot acquire the one physical Amulet while an
      * ACTIVE owner still needs to return to a retained floor. A LOST owner can
      * spectate a genuine finish/ascent without forfeiting or moving their pack. */

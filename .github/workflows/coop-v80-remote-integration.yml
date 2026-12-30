@@ -128,6 +128,10 @@ jobs:
             tasks: ":core:runCoopTowerPotionCustodySmoke"
           - scope: tower-fury-burn-freeze
             tasks: ":core:runCoopTowerFuryBurnFreezeSmoke"
+          - scope: elemental-sweeping
+            tasks: ":core:runCoopElementalSweepingSmoke"
+          - scope: tower-fury-purity
+            tasks: ":core:runCoopTowerFuryPuritySmoke"
           - scope: private-invitation
             tasks: ":core:runCoopNativeTlsSmoke"
           - scope: tower-chaos

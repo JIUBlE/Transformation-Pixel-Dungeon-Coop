@@ -301,6 +301,7 @@ public class PrisonNewBossLevel extends Level{
             PrisonBossLevel.relocateCoopParty(this,rogue,party,arena,
                     startHallway.left+1+(startHallway.top+3)*width(),pos,false);
             cleanMapState();
+            party.rehomePrisonAnkhMarkers(this,storedItems);
             rogue.pos=pos;
             rogue.state=rogue.WANDERING;
             mobs.add(rogue);
@@ -400,6 +401,7 @@ public class PrisonNewBossLevel extends Level{
                     tenguCell.left+4+(tenguCell.top+2)*width(),rogue.pos,true);
             cleanMapState();
             rogue.die(party.life(0)==CoopParty.Life.ACTIVE?party.heroes()[0]:party.heroes()[1]);
+            party.rehomePrisonAnkhMarkers(this,storedItems);
             for(Item item:storedItems)if(!(item instanceof IronKey))drop(item,randomTenguCellPos());
             storedItems.clear();
             finishCoopArenaBoundary(party);

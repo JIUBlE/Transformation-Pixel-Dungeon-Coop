@@ -3735,4 +3735,119 @@ public final class CoopConsumableSmoke {
             }finally{if(party!=null)party.close();}
         }
     }
+
+    /** Real native Fury Frost selects the original Purity bottle, including
+     * its actual connected radius-three clearing and special EternalFire
+     * global extinguish. No cast, healing, or private inventory shortcuts. */
+    public static final class TowerFuryPuritySmoke {
+        private static CoopParty party;
+        private static CoopFloorDriver driver;
+        public static int center,near,far,potionImage;
+        private static int seat;
+        private static void seed() {
+            party=TowerFuryBurnFreezeSmoke.party;driver=TowerFuryBurnFreezeSmoke.driver;
+            center=TowerFuryBurnFreezeSmoke.freeze.pos;
+            com.watabou.utils.PathFinder.buildDistanceMap(center,com.watabou.utils.BArray.not(Dungeon.level.solid,null),3);
+            near=far=-1;
+            for(int c=0;c<Dungeon.level.length();c++)if(Dungeon.level.insideMap(c)&&Dungeon.level.passable[c]
+                    &&!Dungeon.level.pit[c]&&Actor.findChar(c)==null){
+                if(com.watabou.utils.PathFinder.distance[c]==3&&near<0)near=c;
+                if(com.watabou.utils.PathFinder.distance[c]==Integer.MAX_VALUE&&Dungeon.level.distance(center,c)>6&&far<0)far=c;
+            }
+            check(near>=0&&far>=0,"actual connected radius edge and actual distant native ground cell");
+            Hero own=party.heroes()[seat],other=party.heroes()[1-seat];
+            com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene.add(ToxicGas.seedFromCast(center,5,own));
+            com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene.add(ToxicGas.seedFromCast(near,7,own));
+            com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene.add(ToxicGas.seedFromCast(far,11,other));
+            com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene.add(Freezing.seedFromCast(near,4,own));
+            com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene.add(Freezing.seedFromCast(far,6,other));
+            com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene.add(Fire.seedFromCast(near,2,own));
+            com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene.add(Fire.seedFromCast(far,3,other));
+            // The original EternalFire.clear extinguishes its entire wall
+            // when one affected cell is selected, including outside radius.
+            com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene.add(Blob.seed(near,1,
+                    com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.MagicalFireRoom.EternalFire.class));
+            com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene.add(Blob.seed(far,1,
+                    com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.MagicalFireRoom.EternalFire.class));
+            check(Blob.volumeAt(center,ToxicGas.class)==5&&Blob.volumeAt(near,ToxicGas.class)==7
+                    &&Blob.volumeAt(far,ToxicGas.class)==11,"actual native gas input values");
+            party.refreshVision();driver.journal().snapshot(0);driver.journal().snapshot(1);
+        }
+        private static void verify(boolean thief){
+            Hero other=party.heroes()[1-seat];
+            ToxicGas gas=(ToxicGas)Dungeon.level.blobs.get(ToxicGas.class);
+            Freezing cold=(Freezing)Dungeon.level.blobs.get(Freezing.class);
+            Fire fire=(Fire)Dungeon.level.blobs.get(Fire.class);
+            check(gas!=null&&cold!=null&&fire!=null
+                    &&gas.cur[center]==0&&gas.cur[near]==0&&gas.provenOwnerAt(center)==null&&gas.provenOwnerAt(near)==null
+                    &&cold.cur[near]==0&&fire.cur[near]==0&&cold.provenOwnerAt(near)==null&&fire.provenOwnerAt(near)==null,
+                    "actual Purity clears center/radius boundary and stale provenance");
+            check(gas.cur[far]==11&&cold.cur[far]==6&&fire.cur[far]==3
+                    &&gas.provenOwnerAt(far)==other&&cold.provenOwnerAt(far)==other&&fire.provenOwnerAt(far)==other,
+                    "native ordinary blobs outside connected radius retained in exact other-seat custody");
+            check(Blob.volumeAt(near,com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.MagicalFireRoom.EternalFire.class)==0
+                    &&Blob.volumeAt(far,com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.MagicalFireRoom.EternalFire.class)==0,
+                    "native special EternalFire whole-wall extinction preserved outside radius");
+            check(gas.volume==java.util.Arrays.stream(gas.cur).sum()&&cold.volume==java.util.Arrays.stream(cold.cur).sum()
+                    &&fire.volume==java.util.Arrays.stream(fire.cur).sum(),"actual native volume conservation after clearance");
+            check(new PotionOfPurity().isKnown(),"original visible Purity shatter identifies potion");
+            Char freeze=Actor.findChar(center);check(freeze!=null&&freeze.buff(Frost.class)!=null&&freeze.buff(BlobImmunity.class)==null,
+                    "native actual Frost plus shatter, not drinking or granting immunity");
+            if(thief)check(((com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Thief)freeze).item==null,"actual native Thief potion gone once");
+            else{
+                Hero h=(Hero)freeze;Item item=h.belongings.getItem(PotionOfPurity.class);
+                check(item!=null&&item.quantity()==1,"native one real bottle retained, never two consumed");
+            }
+            System.out.println("PASS original connected radius Purity clears true owned gas/cold/fire, retains far owner, native EternalFire whole wall");
+        }
+        private static void prepare(int first,boolean mob,boolean thief)throws Exception{
+            seat=first;TowerFuryBurnFreezeSmoke.prepare(seat,mob,!mob&&!thief,thief?"thief-Purity":"Purity");
+            party=TowerFuryBurnFreezeSmoke.party;driver=TowerFuryBurnFreezeSmoke.driver;
+            check(!new PotionOfPurity().isKnown(),"native Purity starts unidentified in physical fixture");
+        }
+        public static long networkFixture(int first)throws Exception{
+            prepare(first,false,false);seed();
+            // Controlled initial hazard deadlines ensure the physical wand
+            // precedes the first diffusion tick in either scheduler seat.
+            // Native Fury, item draw, Purity clear and later actors remain real.
+            for(Blob b:Dungeon.level.blobs.values())if(b instanceof ToxicGas||b instanceof Fire||b instanceof Freezing
+                    ||b instanceof com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.MagicalFireRoom.EternalFire)
+                Actor.rebaseCoopActor(b,Math.max(1f,TowerFurySmoke.owner.cooldown()+1f));
+            potionImage=TowerFuryBurnFreezeSmoke.held.image;
+            check(driver.due()==TowerFurySmoke.owner,"actual native original caster still due before physical input");
+            return TowerFuryExtraSmoke.wireSeed("BurnAndFreeze",true);
+        }
+        private static void save(java.nio.file.Path path)throws Exception{
+            java.util.Map<Integer,com.shatteredpixel.shatteredpixeldungeon.levels.Level> visited=new java.util.HashMap<>();visited.put(Dungeon.depth,Dungeon.level);
+            com.watabou.utils.Bundle saved=new com.watabou.utils.Bundle();saved.put("game",Dungeon.coopGameBundle());saved.put("peer",party.heroes()[1]);saved.put("floor",Dungeon.level);
+            saved.put("party",party.checkpoint(visited));saved.put("schedule",Actor.coopSchedule());saved.put("driver",driver.checkpoint());
+            saved.put("rng",com.watabou.utils.Random.coopBaseState());saved.put("center",center);saved.put("near",near);saved.put("far",far);
+            try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore store=new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(path)){store.write(saved);}
+        }
+        private static void restore(java.nio.file.Path path)throws Exception{
+            try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore store=new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(path)){
+                com.watabou.utils.Bundle saved=store.read();Dungeon.restoreCoopGameBundle(saved.getBundle("game"));Hero peer=(Hero)saved.get("peer");peer.enableIndependentQuickSlots();
+                com.shatteredpixel.shatteredpixeldungeon.levels.Level floor=(com.shatteredpixel.shatteredpixeldungeon.levels.Level)saved.get("floor");
+                java.util.Map<Integer,com.shatteredpixel.shatteredpixeldungeon.levels.Level> visited=new java.util.HashMap<>();visited.put(Dungeon.depth,floor);
+                Dungeon.installCoopRestoredLevel(floor,peer);party=CoopParty.restoreCheckpoint(floor,Dungeon.hero,peer,saved.getBundle("party"),saved.getBundle("schedule"),visited);
+                com.watabou.utils.Random.restoreCoopBase(saved.getLong("rng"));driver=new CoopFloorDriver(party,null,saved.getBundle("driver"));
+                center=saved.getInt("center");near=saved.getInt("near");far=saved.getInt("far");
+                check(TowerFurySmoke.pending()==null,"no repeated native Fury clearing after restart");verify(false);
+                System.out.println("PASS fresh JVM exact cleared/remaining native hazards and persistent seat source");
+            }
+        }
+        public static void main(String[] args)throws Exception{
+            String mode=args[0];seat=Integer.parseInt(args[1]);boolean mob=Boolean.parseBoolean(args[2]),thief=Boolean.parseBoolean(args[3]);
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-fury-purity-"),"0.3.2fix1",1006);
+            try{
+                if(mode.equals("read"))restore(Paths.get(args[4]));
+                else{
+                    prepare(seat,mob,thief);TowerFuryBurnFreezeSmoke.cast(mob,!mob&&!thief);seed();
+                    check(driver.due()==TowerFurySmoke.pending(),"actual deferred event precedes independent hazard evolution");
+                    TowerFuryBurnFreezeSmoke.resolve(false,false);verify(thief);
+                    if(mode.equals("write"))save(Paths.get(args[4]));
+                }
+            }finally{if(party!=null)party.close();}
+        }
+    }
 }

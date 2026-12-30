@@ -440,7 +440,7 @@ public class Potion extends Item {
 
     /** Deferred Tower Fury has the native initial Frost inventory callback,
      * not a voluntary throw. Admit only the exact verified splash-only
-     * families here; a hazardous unadapted candidate must not be rerolled
+     * and native area-clearing families here; a hazardous unadapted candidate must not be rerolled
      * into this subset or silently omitted from the original item draw. */
     public final boolean canFreezeShatterForFury(Char caster,int cell){
         com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=
@@ -455,7 +455,8 @@ public class Potion extends Item {
                 ||Challenges.isItemBlocked(this))return false;
         Class<?> type=getClass();
         return type==PotionOfExperience.class||type==PotionOfHaste.class||type==PotionOfHealing.class
-                ||type==PotionOfInvisibility.class||type==PotionOfMindVision.class||type==PotionOfStrength.class;
+                ||type==PotionOfInvisibility.class||type==PotionOfMindVision.class||type==PotionOfStrength.class
+                ||type==PotionOfPurity.class;
     }
 
     public final void freezeShatterForFury(Char caster,int cell){
