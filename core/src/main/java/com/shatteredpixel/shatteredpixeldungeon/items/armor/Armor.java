@@ -803,13 +803,13 @@ public class Armor extends EquipableItem {
 			availableUsesToID -= uses;
 			usesLeftToID -= uses;
 			if (usesLeftToID <= 0) {
-				if (ShardOfOblivion.passiveIDDisabled()){
+				if (CoopParty.active()!=null?ShardOfOblivion.passiveIDDisabled(hero):ShardOfOblivion.passiveIDDisabled()){
 					if (usesLeftToID > -1){
 						GLog.p(Messages.get(ShardOfOblivion.class, "identify_ready"), name());
 					}
 					setIDReady();
 				} else {
-					identify();
+					identifyForNativeUse(hero);
 					GLog.p(Messages.get(Armor.class, "identify"));
 					Badges.validateItemLevelAquired(this);
 				}

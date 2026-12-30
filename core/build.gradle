@@ -5207,6 +5207,12 @@ tasks.register('runCoopRatkingStarterSmoke') {
                     }
                     run(true,'services.coop.CoopFreemanContractNetworkSmoke$RatkingStarterNetworkSmoke',[seat,dual])
                 }
+                def intuition = new File(scratch, "intuition-${seat}")
+                intuition.mkdirs()
+                ['write','read'].each { mode ->
+                    run(true,'actors.CoopGeneratedRunSmoke$RatkingIntuitionSmoke',[seat,mode,intuition.absolutePath])
+                }
+                run(true,'services.coop.CoopFreemanContractNetworkSmoke$RatkingIntuitionNetworkSmoke',[seat])
             }
         } finally { scratch.deleteDir() }
     }

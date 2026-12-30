@@ -370,13 +370,13 @@ public class Ring extends KindofMisc {
 		//becomes IDed after 1 level
 		levelsToID -= levelPercent;
 		if (levelsToID <= 0){
-			if (ShardOfOblivion.passiveIDDisabled()){
+			if (CoopParty.active()!=null?ShardOfOblivion.passiveIDDisabled(hero):ShardOfOblivion.passiveIDDisabled()){
 				if (levelsToID > -1){
 					GLog.p(Messages.get(ShardOfOblivion.class, "identify_ready"), name());
 				}
 				setIDReady();
 			} else {
-				identify();
+				identifyForNativeUse(hero);
 				GLog.p(Messages.get(Ring.class, "identify"));
 				Badges.validateItemLevelAquired(this);
 			}
