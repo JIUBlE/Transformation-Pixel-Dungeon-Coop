@@ -745,19 +745,28 @@ public final class CoopDuelistNetworkSmoke {
                     for(JsonValue f:new JsonValue[]{hf,pf})check(hazard(f,cell,kind)
                             &&Math.abs(player(f,1-seat).getFloat("nextTime")-peerTime)<.001f
                             &&!harmful(player(f,1-seat),kind),"actual native cloud and unspent peer in both exact action frames");
+                    await(()->stable(a,b),a,b);
                     for(int i=0;!harmful(ElementalStrikeNetworkSmoke.enemy(h.f(),cell),kind);i++){
                         check(i<12,"native blob pulse before second cast");waitTurn(a,b);
                     }
-                    check(harmful(ElementalStrikeNetworkSmoke.enemy(p.f(),cell),kind)
-                            &&!harmful(player(h.f(),1-seat),kind)&&!harmful(player(p.f(),1-seat),kind),"same enemy native status and default peer safe");
+                    await(()->stable(a,b),a,b);
+                    JsonValue preH=h.f(),preP=p.f();
+                    check(preH.getLong("revision")==preP.getLong("revision")&&harmful(ElementalStrikeNetworkSmoke.enemy(preH,cell),kind)
+                            &&harmful(ElementalStrikeNetworkSmoke.enemy(preP,cell),kind)
+                            &&!harmful(player(preH,1-seat),kind)&&!harmful(player(preP,1-seat),kind),
+                            "same committed enemy native status and default peer safe revision "+preH.getLong("revision")+"/"+preP.getLong("revision")
+                                    +" enemy "+ElementalStrikeNetworkSmoke.enemy(preH,cell).get("buffs")+"/"+ElementalStrikeNetworkSmoke.enemy(preP,cell).get("buffs")
+                                    +" peer "+player(preH,1-seat).get("buffs")+"/"+player(preP,1-seat).get("buffs"));
                     long first=h.client.submit(Kind.FRIENDLY_FIRE_ON,-1,0);await(()->h.ack(first,true),a,b);
                     check(!h.f().getBoolean("friendlyFire"),"single vote insufficient");
                     long second=p.client.submit(Kind.FRIENDLY_FIRE_ON,-1,0);
                     await(()->p.ack(second,true)&&h.f().getBoolean("friendlyFire")&&p.f().getBoolean("friendlyFire"),a,b);
+                    await(()->stable(a,b),a,b);
                     for(int i=0;!harmful(player(h.f(),1-seat),kind);i++){
                         check(i<12,"native authorised peer pulse");waitTurn(a,b);
                     }
-                    check(harmful(player(p.f(),1-seat),kind)&&hazard(h.f(),cell,kind)&&hazard(p.f(),cell,kind),
+                    await(()->stable(a,b),a,b);
+                    check(harmful(player(h.f(),1-seat),kind)&&harmful(player(p.f(),1-seat),kind)&&hazard(h.f(),cell,kind)&&hazard(p.f(),cell,kind),
                             "both clients receive native subsequent friendly-fire status and hazard");
                     h.close();await(()->p.f().getBoolean("paused"),p);
                     try(Remote back=new Remote(server.port(),seat,seat==0?t0:t1)){
