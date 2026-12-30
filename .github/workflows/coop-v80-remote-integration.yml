@@ -138,6 +138,8 @@ jobs:
             tasks: ":core:runCoopFriendlyFireNetworkSmoke"
           - scope: tower-fury-gas
             tasks: ":core:runCoopTowerFuryGasSmoke"
+          - scope: tower-fury-liquid-fire
+            tasks: ":core:runCoopTowerFuryLiquidFireSmoke"
           - scope: war-burning-protection
             tasks: ":core:runCoopWarBurningProtectionSmoke"
           - scope: private-invitation

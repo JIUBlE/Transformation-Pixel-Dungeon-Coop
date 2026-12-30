@@ -194,3 +194,12 @@ v63 强制坠坑与便携交接：真实 Hero.move/Level.occupyCell、漂浮自�
 - 另合并原版 Unstable 16 项随机池，保留完整原版选取，不筛掉未支持的随机结果。测试覆盖原始受限条件下选中实际原版附魔、实际原版攻击及存读档/网络来源归属；[独立云端验证](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52675874271)成功。多重复杂触发等未经验证的组合仍拒绝执行；整体 ElementalStrike 皇冠入口保持关闭。v95 组合全量验收需独立确认。
 - 实际生产职业准入以 `CoopGeneratedRun.supported` 为准：WARRIOR、MAGE、HUNTRESS、ROGUE、DUELIST、CLERIC、FREEMAN、FRIAR、PRINCESS、DM400，共 10/13；SLIMEGIRL、NINJA、RATKING 仍未开放。职业准入不等于每种天赋、装备或皇冠技能均已覆盖。`CoopParty.canChooseArmorAbility` 仍明确禁止选择 ShadowClone / ElementalStrike。
 - 剩余必须真实验证：三种未开放职业和未开放能力、剩余战塔原版效果、实际 D20/D25 及可选返程相关救援边界、最终全量构建和两独立 Android 客户端验收、全量单机回归和可回滚交接。候选产物及专项 PASS 不称作正式安装包；不访问用户 VPS。
+
+### v96 下一候选：第20层与真实战塔火焰（仍非发布）
+
+- D20 真实原版 Dwarf King 三阶段、落地个人背包、死亡观战、真实胜利及 D21 转层、独立 JVM 存读档、两席 TCP 检验。隔离最终 32/32 独立进程通过（含三个额外复跑和旧版原生 King 回归）。修复：真实胜利后 ShopBoss 出现在无实际物品的合法格子上，不能压住遗失背包或 Crown；封闭房间排除原版王座格，DwarfKing 原版逻辑未改。可选 GreatShoper 返程不在此验收范围。
+- 合并独立战塔原版 Liquid Flame 候选 `b29831fb182fb88c17b7038dbcc9a7742c13dd57`，[真实原版验证](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52677807628)成功；范围内保持真实初始格、四邻传播、点燃、存读档与当前友伤许可，不替换原版效果。
+- v94 全量云端出现两项未通过（影分身不稳定附魔双客户端状态、战塔决斗第二座位伤害归属），尚需可重复根因与完整复验。它们不因其他专项通过而从交付门槛中移除。
+- v95 精确 HEAD 隐私扫描通过，跨所有 Git refs 的历史扫描发现另一公开分支的 CLI 测试路径未注册；人工审核该 fixture 使用临时目录、回环与动态生成令牌，新增该精确路径允许项，秘密内容扫描和私有目录禁令不变。历史扫描仍需在新版本真实运行确认。
+
+- v95 精确组合本地 196/196 次独立 JVM/TCP 和两个云端新专项全绿；v96 的两席 D20 + Liquid Flame 合并后新增及旧火焰回归 60/60 次独立进程全绿，完整 Java8 主源/测试源编译成功。上述为有限范围，不能证明 v94 全量失败已解决。

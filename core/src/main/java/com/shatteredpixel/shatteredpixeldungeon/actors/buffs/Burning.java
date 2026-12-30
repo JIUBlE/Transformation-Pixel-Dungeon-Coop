@@ -241,7 +241,9 @@ public class Burning extends Buff implements Hero.Doom, Buff.TotalDamage, Char.D
 		
 		if (Dungeon.level.flamable[target.pos] && Blob.volumeAt(target.pos, Fire.class) == 0) {
 			Char caster=responsibleChar(target);
-            GameScene.add(CoopParty.active()!=null && caster!=null
+            if(CoopParty.active()!=null&&caster!=null&&provenFuryActorId>0&&!(caster instanceof Hero))
+                GameScene.add(Fire.seedFromFuryBurning(target.pos,4,this));
+            else GameScene.add(CoopParty.active()!=null && caster!=null
                     ? Fire.seedFromCast(target.pos,4,caster) : Blob.seed(target.pos,4,Fire.class));
 		}
 		
@@ -311,6 +313,26 @@ public class Burning extends Buff implements Hero.Doom, Buff.TotalDamage, Char.D
         int owner=party.contains(accountable)?accountable.id():0;
         mergeOrigin(owner,owner==0&&!party.contains(caster)?caster.id():0);
         reigniteDuration(ch,DURATION);
+    }
+
+    /** Native per-cell Fire delivery after the original Fury event, not a
+     * fresh wand cast or a public origin setter. */
+    public void reigniteFromFuryFire(Char ch,Fire blob){
+        Char caster=blob==null?null:blob.provenFuryDelivery(ch);
+        if(caster==null||ch==null)throw new IllegalStateException("Invalid native Fury fire delivery");
+        if(target!=ch)return; // native attach failed (e.g. actual immunity)
+        mergeOrigin(0,caster.id());reigniteDuration(ch,DURATION);
+    }
+
+    /** A real subsequent Burning tick may seed native terrain fire, using
+     * only its already-established original monster provenance. */
+    public Char provenFuryFireSource(int cell){
+        CoopParty party=CoopParty.active();
+        if(party==null||!Actor.isCurrentActor(this)||target==null||!target.isAlive()
+                ||target.pos!=cell||Actor.findChar(cell)!=target||provenFuryActorId<=0
+                ||party.incapacitated(target)||com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(target))return null;
+        Char actor=responsibleChar(target);
+        return actor!=null&&!(actor instanceof Hero)&&actor.id()==provenFuryActorId?actor:null;
     }
 
     private void reigniteDuration(Char ch,float duration){

@@ -47,8 +47,8 @@ abstract class OwnedFlame extends Blob {
     protected static <T extends OwnedFlame> T seedFury(int cell,int amount,Class<T> type,Char caster){
         CoopParty party=CoopParty.active();
         if(party==null||!ChaosMagicFury.resolvingFor(caster)||caster.id()<=0
-                ||type!=ToxicGas.class&&type!=ParalyticGas.class&&type!=ConfusionGas.class)
-            throw new IllegalStateException("Invalid native Fury cloud source");
+                ||type!=ToxicGas.class&&type!=ParalyticGas.class&&type!=ConfusionGas.class&&type!=Fire.class)
+            throw new IllegalStateException("Invalid native Fury blob source");
         Char origin=party.combatStats().originFor(null,caster);
         int token=party.contains(origin)?origin.id():origin!=null&&!(origin instanceof Hero)&&origin.id()>0?-origin.id():0;
         return seedToken(cell,amount,type,token);
@@ -58,7 +58,7 @@ abstract class OwnedFlame extends Blob {
         CoopParty party=CoopParty.active();
         return seedToken(cell,amount,type,party!=null&&party.contains(caster)?caster.id():0);
     }
-    private static <T extends OwnedFlame> T seedToken(int cell,int amount,Class<T> type,int token){
+    protected static <T extends OwnedFlame> T seedToken(int cell,int amount,Class<T> type,int token){
         Level level=Dungeon.level;
         OwnedFlame old=type.cast(level.blobs.get(type));
         boolean occupied=old!=null&&old.cur!=null&&old.cur[cell]>0;

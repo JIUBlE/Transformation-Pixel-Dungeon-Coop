@@ -71,9 +71,11 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.PrisonNewBossLevel;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Tengu;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.RogueBoss;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.DM300;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.DwarfKing;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.HuntressBoss;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Pylon;
 import com.shatteredpixel.shatteredpixeldungeon.levels.CavesBossLevel;
+import com.shatteredpixel.shatteredpixeldungeon.levels.CityBossLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.HuntressBossLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.returnboss.BlacksmithArena;
 import com.shatteredpixel.shatteredpixeldungeon.levels.returnboss.BlacksmithEncounter;
@@ -820,8 +822,19 @@ public final class CoopParty implements AutoCloseable {
                 &&Actor.findById(mob.id())==mob&&mob.isAlive())return true;
         return false;
     }
-    private boolean sealedCavesCell(int c){
-        if(!floor.locked||!cavesArena())return true;
+    private boolean cityArena(){
+        return Dungeon.depth==20&&Dungeon.branch==0&&floor.getClass()==CityBossLevel.class;
+    }
+    private boolean firstCityArena(){
+        return cityArena()&&((CityBossLevel)floor).coopOrdinaryKingArena();
+    }
+    private boolean sealedCombatCell(int c){
+        if(!floor.locked)return true;
+        // The native King clears throne loot on death. The canonical
+        // throne is solid, but never reserve a marker on that coordinate
+        // even if a supported older map used walkable decoration there.
+        if(cityArena())return c!=CityBossLevel.throne&&((CityBossLevel)floor).coopArenaCell(c);
+        if(!cavesArena())return true;
         return floor instanceof CavesBossLevel?((CavesBossLevel)floor).containsCombatCell(c)
                 :((HuntressBossLevel)floor).coopSealedCombatCell(c);
     }
@@ -829,7 +842,7 @@ public final class CoopParty implements AutoCloseable {
         return diagnosticUnblessed&&Dungeon.branch==0&&!ascending()
                 &&(!Dungeon.bossLevel()&&!floor.locked
                     &&floor instanceof com.shatteredpixel.shatteredpixeldungeon.levels.RegularLevel
-                    ||(firstSewerArena()||firstPrisonArena()||firstCavesArena())&&(!floor.locked
+                    ||(firstSewerArena()||firstPrisonArena()||firstCavesArena()||firstCityArena())&&(!floor.locked
                     ||h.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LockedFloor.class)!=null))
                 &&amuletHolder<0&&!h.belongings.lostInventory()&&nextAnkhToken<Integer.MAX_VALUE;
     }
@@ -928,7 +941,7 @@ public final class CoopParty implements AutoCloseable {
                 &&a.whaleOwner()==0&&!a.isExtractionRaidLoot()&&ownerOf(a)==h&&h.belongings.backpack.contains(a);
     }
     private boolean markerCell(int c){
-        if(!legalCell(c)||floor.solid[c]||floor.plants.get(c)!=null||floor.getTransition(c)!=null||!sealedCavesCell(c))return false;
+        if(!legalCell(c)||floor.solid[c]||floor.plants.get(c)!=null||floor.getTransition(c)!=null||!sealedCombatCell(c))return false;
         Heap heap=floor.heaps.get(c);
         if(heap==null)return true;
         if(heap.type!=Heap.Type.HEAP)return false;
@@ -1029,6 +1042,16 @@ public final class CoopParty implements AutoCloseable {
                         if(at>=0&&at<floor.length())for(int c=0;c<floor.length();c++)if(floor.distance(c,at)<=1)warnings.set(c);
                     }
                 }
+            }
+        }
+        if(floor.locked&&firstCityArena()){
+            for(Mob mob:floor.mobs)if(mob instanceof DwarfKing&&mob.isAlive()){
+                for(int c=0;c<floor.length();c++)if(floor.distance(c,mob.pos)<=2)warnings.set(c);
+                // Native Summoning may spawn on an occupied pedestal's
+                // neighbouring square; preserve the live Buff and its clock.
+                for(int origin:((DwarfKing)mob).coopSummoningCells())
+                    if(origin>=0&&origin<floor.length())
+                        for(int c=0;c<floor.length();c++)if(floor.distance(c,origin)<=1)warnings.set(c);
             }
         }
         return warnings;
