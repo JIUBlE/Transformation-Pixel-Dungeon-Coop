@@ -544,12 +544,17 @@ public final class CoopParty implements AutoCloseable {
                      &&h.belongings.armor.isPermanentlyBound()&&ownerOf(h.belongings.armor)==h
                     :CoopEquipment.armor(h.belongings.armor)))return false;
         ArmorAbility[] choices=h.heroClass.armorAbilities();
-        return index>0&&index<=choices.length&&productionArmorChoice(choices[index-1]);
+        return index>0&&index<=choices.length&&productionArmorChoice(h,choices[index-1]);
     }
     // Keep native diagnostics usable without treating their provisional
     // abilities as eligible production choices (including checkpoint import).
-    private static boolean productionArmorChoice(ArmorAbility ability){
-        return portedArmorAbility(ability)&&!(ability instanceof ShadowClone)&&!(ability instanceof ElementalStrike);
+    private static boolean productionArmorChoice(Hero h,ArmorAbility ability){
+        return portedArmorAbility(ability)&&!(ability instanceof ElementalStrike)
+                // Only the native uncopied clone is admitted. Its copied
+                // gear ranks stay closed; reject a loaded rank as well.
+                &&(!(ability instanceof ShadowClone)
+                    ||h.rawTalentPoints(Talent.SHADOW_BLADE)==0&&h.pointsInTalent(Talent.SHADOW_BLADE)==0
+                    &&h.rawTalentPoints(Talent.CLONED_ARMOR)==0&&h.pointsInTalent(Talent.CLONED_ARMOR)==0);
     }
     public boolean canTransferClassArmor(Hero h,Item source){
         return crownUnlocked&&canTrade(h)&&!hasPendingRead(h)&&Dungeon.branch==0&&h.paralysed<=0
@@ -625,7 +630,7 @@ public final class CoopParty implements AutoCloseable {
         for(Hero h:heroes()){
             if(h.subClass!=HeroSubClass.NONE&&(!masteryUnlocked||!productionSubclassChoice(h,h.subClass)))
                 throw new IllegalArgumentException("Unadmitted native cooperative subclass");
-            if(h.armorAbility!=null&&(!crownUnlocked||armorAbilityIndex(h)==0||!productionArmorChoice(h.armorAbility)))
+            if(h.armorAbility!=null&&(!crownUnlocked||armorAbilityIndex(h)==0||!productionArmorChoice(h,h.armorAbility)))
                 throw new IllegalArgumentException("Unadmitted native cooperative crown ability");
         }
     }

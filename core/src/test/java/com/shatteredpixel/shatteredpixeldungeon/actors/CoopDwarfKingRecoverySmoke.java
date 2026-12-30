@@ -119,10 +119,14 @@ public final class CoopDwarfKingRecoverySmoke {
     static void hud(CoopGeneratedRun r,DwarfKing b){
         for(int slot=0;slot<2;slot++){
             CoopWorldJournal.Frame f=r.driver.journal().snapshot(slot);
-            check(f.boss!=null&&f.boss.kingPhase==b.coopPhase()&&f.boss.kingShield==b.shielding()
-                    &&f.boss.kingDeferred==b.coopDeferredDamage(),"native same king HUD");
             JsonValue json=new JsonReader().parse(CoopNativeProtocol.frame(f,true,r.party.inputs().lastSequence(slot)));
-            check(json.get("boss").getInt("kingPhase")==b.coopPhase(),"wire native phase");
+            if(r.party.hardcore()&&!f.renderFov()[b.pos]){
+                check(f.boss==null&&json.get("boss").isNull(),"hardcore hidden native king HUD stays private");
+            }else{
+                check(f.boss!=null&&f.boss.kingPhase==b.coopPhase()&&f.boss.kingShield==b.shielding()
+                    &&f.boss.kingDeferred==b.coopDeferredDamage(),"native same king HUD");
+                check(json.get("boss").getInt("kingPhase")==b.coopPhase(),"wire native phase");
+            }
             boolean[] fov=f.renderFov();int[] hazards=f.hazards();
             for(int cell:b.coopSummoningCells()){
                 boolean shown=false;for(int i=0;i<hazards.length;i+=2)if(hazards[i]==cell&&(hazards[i+1]&65536)!=0)shown=true;
@@ -617,6 +621,299 @@ public final class CoopDwarfKingRecoverySmoke {
                     System.out.println("PASS fresh JVM D21 native spawner and spawned actor continue");
                 }
             }
+        }
+    }
+
+    /** Natural production D20 reward and base Shadow Clone; fixture-assisted
+     * progression/damage, but no synthetic crown, ability or copied talent. */
+    public static final class BaseCloneCrownSmoke {
+        static final Class<com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone> ABILITY =
+            com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone.class;
+        static com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone.ShadowAlly clone(Hero h){
+            return CoopRogueSmoke.ShadowCloneSmoke.clone(h);
+        }
+        static void noCopy(CoopGeneratedRun r,Hero h){
+            for(Talent t:new Talent[]{Talent.SHADOW_BLADE,Talent.CLONED_ARMOR}){
+                check(h.rawTalentPoints(t)==0&&h.pointsInTalent(t)==0
+                    &&!CoopMetamorph.safe(t)&&!r.party.canUpgradeCoopTalent(h,t.ordinal()+1,0),"native copied ranks and metamorph entry remain closed");
+                CoopEquipmentSmoke.act(r,h,Kind.UPGRADE_TALENT,t.ordinal()+1,0,false);
+            }
+        }
+        static void select(CoopGeneratedRun r,Hero h){
+            Hero peer=r.party.heroes()[1-r.party.slotOf(h)];
+            Armor old=h.belongings.armor,other=peer.belongings.armor;
+            check(old!=null&&!(old instanceof ClassArmor),"personal unevolved native armor");
+            old.level(2+r.party.slotOf(h));old.inscribe(new Obfuscation());h.quickSlots().setSlot(0,old);
+            int before=old.trueLevel(),tier=old.tier;Object glyph=old.glyph;
+            check(r.party.canChooseArmorAbility(h,3),"own native crown choice exposed");
+            CoopEquipmentSmoke.act(r,h,Kind.CHOOSE_ARMOR_ABILITY,3,0,true);
+            check(h.armorAbility.getClass()==ABILITY&&h.belongings.armor instanceof ClassArmor
+                    &&h.belongings.armor!=old&&h.belongings.armor.trueLevel()==before
+                    &&h.belongings.armor.tier==tier&&h.belongings.armor.glyph==glyph
+                    &&h.quickSlots().getItem(0)==h.belongings.armor&&peer.belongings.armor==other
+                    &&h.buffs(ClassArmor.Charger.class).size()==1&&r.party.ownerOf(h.belongings.armor)==h,
+                    "native armor upgrade, glyph, quickslot, personal charger and custody preserved");
+            CoopEquipmentSmoke.act(r,h,Kind.CHOOSE_ARMOR_ABILITY,3,0,false);
+            noCopy(r,h);
+        }
+        /** Real original boss and physical Crown, no preselected ability. */
+        public static int prepareGl(CoopGeneratedRun r,int seat){
+            Hero[] heroes=r.party.heroes();Hero collector=heroes[seat];
+            prepare(r,0);enter(r);DwarfKing b=boss(r);phase2(r,b,false);clearBoss(r,b);
+            check(Dungeon.depth==20&&r.party.ledger().defeatedAt(20,0)&&!r.party.crownUnlocked(),
+                    "actual native king death before crown claim");
+            for(Hero h:heroes){check(!r.party.canChooseArmorAbility(h,3),"cannot choose before real crown");}
+            int cell=findDrop(r,KingsCrown.class);
+            moveFixture(r,collector,cell);int id=-1;
+            for(CoopWorldJournal.HeapView row:r.driver.journal().snapshot(seat).visibleHeaps)
+                if(row.cell==cell){id=row.itemHandle;check(row.pickupSlotMask==3,"actual shared native crown");}
+            check(id>0,"real crown projected");
+            CoopEquipmentSmoke.act(r,collector,Kind.PICKUP_ITEM,id,0,true);
+            check(r.party.crownUnlocked(),"one actual native crown unlock");
+            for(Heap heap:r.floor.heaps.valueList())for(Item item:heap.items)
+                check(item.getClass()!=KingsCrown.class,"single physical crown consumed");
+            CoopEquipmentSmoke.act(r,collector,Kind.PICKUP_ITEM,id,0,false);
+            CoopTransitionSmoke.clearThreats(r);
+
+            moveFixture(r,heroes[1-seat],CoopTransitionSmoke.adjacent(r.floor,collector.pos));
+            for(Hero h:heroes){
+                h.upLevel(30-h.lvl);h.HP=h.HT;
+                check(h.armorAbility==null&&r.party.canChooseArmorAbility(h,3),"actual Crown choice available; no preselected ability");
+            }
+            armorProjection(r);
+            return collector.pos;
+        }
+        static void fixture(CoopGeneratedRun r,int seat){
+            Hero[] heroes=r.party.heroes();Hero collector=heroes[seat];
+            prepare(r,0);enter(r);DwarfKing b=boss(r);phase2(r,b,false);clearBoss(r,b);
+            check(Dungeon.depth==20&&r.party.ledger().defeatedAt(20,0)&&!r.party.crownUnlocked(),
+                    "actual native king death before crown claim");
+            for(Hero h:heroes){check(!r.party.canChooseArmorAbility(h,3),"cannot choose before real crown");}
+            int cell=findDrop(r,KingsCrown.class);
+            moveFixture(r,collector,cell);int id=-1;
+            for(CoopWorldJournal.HeapView row:r.driver.journal().snapshot(seat).visibleHeaps)
+                if(row.cell==cell){id=row.itemHandle;check(row.pickupSlotMask==3,"actual shared native crown");}
+            check(id>0,"real crown projected");
+            CoopEquipmentSmoke.act(r,collector,Kind.PICKUP_ITEM,id,0,true);
+            check(r.party.crownUnlocked(),"one actual native crown unlock");
+            for(Heap heap:r.floor.heaps.valueList())for(Item item:heap.items)
+                check(item.getClass()!=KingsCrown.class,"single physical crown consumed");
+            CoopEquipmentSmoke.act(r,collector,Kind.PICKUP_ITEM,id,0,false);
+            CoopTransitionSmoke.clearThreats(r);
+            for(Hero h:heroes){h.upLevel(30-h.lvl);h.HP=h.HT;select(r,h);}
+            armorProjection(r);
+            // Keep the real two summons (both owners) on native actors. Charge
+            // fixture isolates crown path; never assigns clone or ability.
+            Hero base=heroes[seat],ranked=heroes[1-seat];
+            CoopRogueSmoke.ShadowCloneSmoke.rank(r,ranked,4);
+            for(Hero h:new Hero[]{base,ranked}){
+                ((ClassArmor)h.belongings.armor).charge=100;
+                CoopRogueSmoke.ShadowCloneSmoke.spawn(r,h);
+            }
+            CoopEquipmentSmoke.act(r,ranked,Kind.SHADOW_CLONE_SWAP,clone(base).id(),0,false);
+            CoopRogueSmoke.ShadowCloneSmoke.swap(r,base,false);
+            CoopRogueSmoke.ShadowCloneSmoke.swap(r,ranked,true);
+            CoopRogueSmoke.ShadowCloneSmoke.combat(r,ranked);
+            CoopRogueSmoke.ShadowCloneSmoke.command(r,ranked,ranked.pos);
+            CoopRogueSmoke.ShadowCloneSmoke.command(r,base,CoopRogueSmoke.ShadowCloneSmoke.safeCell(r,base,1,3));
+            for(Hero h:new Hero[]{base,ranked})
+                check(clone(h)!=null&&CoopParty.summonOwner(clone(h))==h,"actual clone after combat");
+            check(clone(heroes[0])!=clone(heroes[1]),"two distinct original owner clones");
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);boolean hardcore=Boolean.parseBoolean(args[1]);String mode=args[2];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-base-clone-crown-"),"0.3.2fix1",1006);
+            if(mode.equals("gl-ready")){
+                try(CoopGeneratedRun r=CoopGeneratedRun.startProduction(seed(),HeroClass.ROGUE,HeroClass.ROGUE,hardcore)){
+                    prepareGl(r,seat);
+                }
+            }else if(mode.equals("write")){
+                try(CoopGeneratedRun r=CoopGeneratedRun.startProduction(seed(),HeroClass.ROGUE,HeroClass.ROGUE,hardcore)){
+                    fixture(r,seat);
+                    // Preserve real active clone actors across ordinary transit.
+                    int[] ids={clone(r.party.heroes()[0]).id(),clone(r.party.heroes()[1]).id()};
+                    CoopTransitionSmoke.clearThreats(r);descend(r);check(Dungeon.depth==21,"ordinary D21 migration");
+                    for(int i=0;i<2;i++)
+                        check(clone(r.party.heroes()[i])!=null&&clone(r.party.heroes()[i]).id()==ids[i],"native migrated clone identity");
+                    com.watabou.utils.Bundle state=r.checkpoint();state.put("base_clone_ids",ids);
+                    try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[3]))){store.write(state);}
+                }
+            }else if(mode.equals("read")){
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[3]))){
+                    com.watabou.utils.Bundle state=store.read();
+                    try(CoopGeneratedRun r=CoopGeneratedRun.restoreProduction(state)){
+                        check(Dungeon.depth==21&&r.party.crownUnlocked()&&r.party.hardcore()==hardcore,"normal production D21 restore");
+                        int[] ids=state.getIntArray("base_clone_ids");
+                        for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                        CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                        for(int i=0;i<2;i++){
+                            Hero h=r.party.heroes()[i];
+                            check(h.armorAbility.getClass()==ABILITY&&h.buffs(ClassArmor.Charger.class).size()==1
+                                    &&clone(h)!=null&&clone(h).id()==ids[i]&&Actor.findById(ids[i])==clone(h)
+                                    &&CoopParty.summonOwner(clone(h))==h,"exact original restored ability and actor");
+                            noCopy(r,h);
+                        }
+                        armorProjection(r);
+                        for(int i=0;i<2;i++)CoopRogueSmoke.ShadowCloneSmoke.command(r,r.party.heroes()[i],
+                                CoopRogueSmoke.ShadowCloneSmoke.safeCell(r,r.party.heroes()[i],1,2));
+                    }
+                }
+            }else if(mode.equals("forge-raw")||mode.equals("forge-effective")){
+                // Make a controlled malformed save from the already genuine
+                // admitted D21 room, never a legitimate production action.
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[3]))){
+                    try(CoopGeneratedRun r=CoopGeneratedRun.restoreProduction(store.read())){
+                        Hero owner=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+                        check(owner.rawTalentPoints(Talent.SHADOW_BLADE)==0&&owner.pointsInTalent(Talent.SHADOW_BLADE)==0,
+                                "normal admitted saved copy rank zero");
+                        if(mode.equals("forge-raw")){
+                            owner.talents.get(3).put(Talent.SHADOW_BLADE,1);
+                            Dungeon.challenges|=Challenges.WEAKENED_TALENT;
+                            check(owner.rawTalentPoints(Talent.SHADOW_BLADE)==1&&owner.pointsInTalent(Talent.SHADOW_BLADE)==0,
+                                    "malformed raw rank hidden by original challenge");
+                        }else{
+                            Buff.affect(owner,com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.Revelation.RevelationBuff.class,5f);
+                            check(owner.rawTalentPoints(Talent.CLONED_ARMOR)==0&&owner.pointsInTalent(Talent.CLONED_ARMOR)>0,
+                                    "malformed effective copy rank with untouched raw rank");
+                        }
+                        check(peer.rawTalentPoints(Talent.SHADOW_BLADE)==0&&peer.rawTalentPoints(Talent.CLONED_ARMOR)==0,
+                                "other owner unaffected");
+                        try(CoopRoomStore bad=new CoopRoomStore(Paths.get(args[4]))){bad.write(r.checkpoint());}
+                    }
+                }
+            }else if(mode.equals("reject")){
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[3]))){
+                    boolean rejected=false;
+                    try(CoopGeneratedRun r=CoopGeneratedRun.restoreProduction(store.read())){
+                        throw new AssertionError("malformed copied-rank production save accepted");
+                    }catch(IllegalArgumentException e){
+                        check(e.getMessage().equals("Unadmitted native cooperative crown ability"),
+                                "exact production copied rank rejection");rejected=true;
+                    }
+                    check(rejected&&Dungeon.hero==null&&Dungeon.level==null&&CoopParty.active()==null,
+                            "production restore failure leaves no active authority");
+                }
+            }else throw new IllegalArgumentException("write/read/forge-raw/forge-effective/reject");
+            System.out.println("PASS natural production D20 base Shadow Clone seat="+seat+" hardcore="+hardcore+" "+mode);
+        }
+    }
+
+    /** Actual two socket native crown selection after the real generated king. */
+    public static final class BaseCloneCrownWireSmoke {
+        static final class Remote implements AutoCloseable {
+            final CoopNativeClient client;final ArrayList<JsonValue> packets=new ArrayList<>();
+            Remote(int port,int seat,String token){client=new CoopNativeClient("127.0.0.1",port,"",seat,token);}
+            JsonValue f(){return client.latest();}
+            void pump(){for(int i=0;i<256;i++){JsonValue p=client.poll();if(p==null)break;
+                check(!p.getString("type").equals("transport_error"),"native TCP transport: "+p.getString("code","unknown"));packets.add(p);}}
+            JsonValue event(int actor,Kind kind,long rev){
+                for(JsonValue p:packets)if(p.getString("type").equals("frame")&&p.getLong("revision")>rev){
+                    JsonValue e=p.get("event");
+                    if(e.getInt("actorId")==actor&&kind.name().equals(e.getString("kind",""))&&"HERO".equals(e.getString("type")))return p;
+                }return null;
+            }
+            boolean rejected(long seq){for(JsonValue p:packets)if("action_rejected".equals(p.getString("type"))&&p.getLong("sequence")==seq)return true;return false;}
+            public void close(){client.close();}
+        }
+        static void await(BooleanSupplier condition,Remote... remotes)throws Exception{
+            long end=System.nanoTime()+12_000_000_000L;
+            while(System.nanoTime()<end){for(Remote r:remotes)r.pump();if(condition.getAsBoolean())return;Thread.sleep(10);}
+            StringBuilder info=new StringBuilder();for(Remote r:remotes)if(r.f()!=null)info.append(" seat=").append(r.client.slot()).append(" rev=").append(r.f().getLong("revision")).append(" due=").append(r.f().getInt("dueSlot"));
+            throw new AssertionError("actual native socket receipt timeout"+info);
+        }
+        static boolean stable(Remote a,Remote b){return a.client.ready()&&b.client.ready()&&!a.f().getBoolean("paused")&&!b.f().getBoolean("paused")
+                    &&a.f().getLong("revision")==b.f().getLong("revision")&&a.f().getLong("inputEpoch")==b.f().getLong("inputEpoch")&&a.f().getInt("dueSlot")>=0;}
+        static JsonValue player(JsonValue f,int slot){for(JsonValue e:f.get("entities"))if(e.getInt("slot")==slot)return e;throw new AssertionError("missing native seat actor");}
+        static JsonValue clone(JsonValue f,int slot){for(JsonValue e:f.get("entities"))if("ShadowAlly".equals(e.getString("type"))&&e.getInt("summonOwnerSlot",-1)==slot)return e;return null;}
+        static boolean choice(Remote r,int id){for(JsonValue v:r.f().get("availableArmorChoices"))if(v.asInt()==id)return true;return false;}
+        static JsonValue copyFrame(Remote r){return new JsonReader().parse(CoopNativeProtocol.encode(r.f()));}
+        static void badFrame(Remote r,JsonValue frame,String reason){
+            boolean rejected=false;try{CoopNativeClient.validateFrame(frame,r.client.slot());}
+            catch(IllegalArgumentException expected){check(reason.equals(expected.getMessage()),"exact malformed crown frame rejected "+reason);rejected=true;}
+            check(rejected,"malformed crown frame accepted");
+        }
+        static void malformedOffer(Remote owner){
+            for(Talent t:new Talent[]{Talent.SHADOW_BLADE,Talent.CLONED_ARMOR}){
+                JsonValue bad=copyFrame(owner);
+                bad.get("talents").addChild(CoopNativeProtocol.object("id",t.ordinal()+1,"tier",4,"rank",1,"max",t.maxPoints(),"metamorphTypeMask",0,"ported",false,"upgradeAllowed",false));
+                badFrame(owner,bad,"base clone offered with copied raw rank");
+            }
+            JsonValue duplicate=copyFrame(owner),ids=duplicate.get("availableArmorChoices");
+            while(ids.size>0)ids.remove(0);
+            ids.addChild(new JsonValue(3));ids.addChild(new JsonValue(3));
+            badFrame(owner,duplicate,"armor choice permission");
+        }
+        static JsonValue action(Remote a,Remote b,Remote owner,Kind kind,int cell,int amount)throws Exception{
+            await(()->stable(a,b)&&a.f().getInt("dueSlot")==owner.client.slot(),a,b);
+            int actor=player(owner.f(),owner.client.slot()).getInt("id");long rev=owner.f().getLong("revision");
+            long seq=owner.client.submit(kind,cell,amount);check(seq>=0,"real queued owner action");Remote mate=owner==a?b:a;
+            await(()->owner.event(actor,kind,rev)!=null&&mate.event(actor,kind,rev)!=null,a,b);
+            JsonValue receipt=owner.event(actor,kind,rev),peer=mate.event(actor,kind,rev);
+            check(receipt.get("event").getLong("inputSequence")==seq&&peer.get("event").getLong("inputSequence")==-1
+                &&receipt.get("event").getLong("actionId")==peer.get("event").getLong("actionId"),"shared actual commit, private owner sequence");
+            await(()->stable(a,b),a,b);return receipt;
+        }
+        static void turn(Remote a,Remote b,int seat)throws Exception{
+            for(int n=0;n<80;n++){await(()->stable(a,b),a,b);int due=a.f().getInt("dueSlot");if(due==seat)return;action(a,b,due==0?a:b,Kind.WAIT,-1,0);}
+            throw new AssertionError("requested socket never due");
+        }
+        static void reject(Remote a,Remote b,Remote h,Kind k,int id)throws Exception{
+            turn(a,b,h.client.slot());int actor=player(h.f(),h.client.slot()).getInt("id");
+            float before=player(h.f(),h.client.slot()).getFloat("nextTime");long rev=h.f().getLong("revision"),seq=h.client.submit(k,id,0);check(seq>=0,"invalid wire request queued");
+            await(()->h.rejected(seq),a,b);
+            check(h.event(actor,k,rev)==null&&Math.abs(player(h.f(),h.client.slot()).getFloat("nextTime")-before)<.001f,"invalid action consumes no original time");
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);boolean hardcore=Boolean.parseBoolean(args[1]);
+            String[] tokens={CoopNativeServer.newToken(),CoopNativeServer.newToken()};CoopNativeServer server=new CoopNativeServer(0,tokens[0],tokens[1]);
+            java.util.concurrent.CountDownLatch formed=new java.util.concurrent.CountDownLatch(1);
+            java.util.concurrent.atomic.AtomicReference<Throwable> failure=new java.util.concurrent.atomic.AtomicReference<>();
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-base-clone-wire-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=CoopGeneratedRun.startProduction(seed(),HeroClass.ROGUE,HeroClass.ROGUE,hardcore)){
+                        prepare(r,0);enter(r);DwarfKing b=boss(r);phase2(r,b,false);clearBoss(r,b);CoopTransitionSmoke.clearThreats(r);
+                        int cell=findDrop(r,KingsCrown.class);Hero[] h=r.party.heroes();moveFixture(r,h[seat],cell);moveFixture(r,h[1-seat],CoopTransitionSmoke.adjacent(r.floor,cell));
+                        for(Hero member:h){member.upLevel(30-member.lvl);member.HP=member.HT;}
+                        check(Dungeon.depth==20&&r.party.ledger().defeatedAt(20,0)&&!r.party.crownUnlocked(),"actual unclaimed native crown");
+                        formed.countDown();server.serve(r);
+                    }
+                }catch(Throwable t){failure.set(t);formed.countDown();server.close();}
+            },"base-clone-wire-authority");authority.start();
+            try{
+                check(formed.await(60,java.util.concurrent.TimeUnit.SECONDS)&&failure.get()==null,"actual D20 authority ready");
+                try(Remote a=new Remote(server.port(),0,tokens[0]);Remote b=new Remote(server.port(),1,tokens[1])){
+                    Remote own=seat==0?a:b,other=seat==0?b:a;await(()->stable(a,b),a,b);
+                    check(!choice(own,3)&&!choice(other,3),"no early crown choices");
+                    JsonValue early=copyFrame(own);early.get("availableArmorChoices").addChild(new JsonValue(3));
+                    badFrame(own,early,"armor ability projection");
+                    reject(a,b,own,Kind.CHOOSE_ARMOR_ABILITY,3);turn(a,b,seat);
+                    int cell=player(own.f(),seat).getInt("cell"),handle=-1;
+                    for(JsonValue row:own.f().get("heaps"))if(row.getInt("cell")==cell&&row.getInt("pickupSlotMask")==3)handle=row.getInt("itemHandle");
+                    check(handle>0,"actual physical native crown");action(a,b,own,Kind.PICKUP_ITEM,handle,0);
+                    for(Remote owner:new Remote[]{own,other}){
+                        turn(a,b,owner.client.slot());check(choice(owner,3),"native crown choice visible to lawful owner");malformedOffer(owner);
+                        JsonValue commit=action(a,b,owner,Kind.CHOOSE_ARMOR_ABILITY,3,0);
+                        check(commit.getInt("armorAbility")==3&&owner.f().getInt("armorAbility")==3&&!choice(owner,3),"exact real selected crown");
+                        reject(a,b,owner,Kind.UPGRADE_TALENT,Talent.SHADOW_BLADE.ordinal()+1);reject(a,b,owner,Kind.UPGRADE_TALENT,Talent.CLONED_ARMOR.ordinal()+1);
+                    }
+                    for(Remote owner:new Remote[]{own,other}){
+                        turn(a,b,owner.client.slot());float charge=owner.f().getFloat("armorCharge"),cost=owner.f().getFloat("armorChargeUse");
+                        JsonValue used=action(a,b,owner,Kind.ACTIVATE_ARMOR_ABILITY,-1,0);
+                        check(cost==35&&Math.abs(used.getFloat("armorCharge")-charge+cost)<.001f&&clone(used,owner.client.slot())!=null&&used.getBoolean("armorTargeting"),"actual native charge and owner clone");
+                    }
+                    check(clone(own.f(),seat)!=null&&clone(other.f(),1-seat)!=null,"both independently owned native clones");
+                    int ownerClone=clone(own.f(),seat).getInt("id");reject(a,b,other,Kind.SHADOW_CLONE_SWAP,ownerClone);turn(a,b,seat);
+                    action(a,b,own,Kind.TARGET_ARMOR_ABILITY,player(own.f(),seat).getInt("cell"),0);
+                    other.close();await(()->own.f().getBoolean("paused"),own);
+                    try(Remote rejoined=new Remote(server.port(),1-seat,tokens[1-seat])){
+                        await(()->stable(own,rejoined),own,rejoined);
+                        check(rejoined.f().getInt("armorAbility")==3&&clone(rejoined.f(),1-seat)!=null&&clone(own.f(),seat).getInt("id")==ownerClone,
+                                "reconnect preserves own crown and both actor identities");
+                    }
+                }
+            }finally{server.close();authority.join(10000);if(failure.get()!=null)throw new AssertionError("native authority failed",failure.get());check(!authority.isAlive(),"native TCP authority stopped");}
+            System.out.println("PASS actual native D20 crown two TCP clients seat="+seat+" hardcore="+hardcore);
         }
     }
 }

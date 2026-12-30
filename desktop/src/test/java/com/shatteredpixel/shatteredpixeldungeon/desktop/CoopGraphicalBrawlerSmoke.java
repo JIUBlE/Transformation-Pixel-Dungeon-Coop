@@ -1121,6 +1121,264 @@ public final class CoopGraphicalBrawlerSmoke {
 
     // The crown copy-rank gate stays closed. This graphical fixture verifies
     // the actual map command UI on the native owned actor already summoned.
+    /** Actual controlled D20 production Crown, no injected armor ability.
+     * Both original GL clients choose/summon/command through shipping menus.
+     * Controlled native D20 boss progression is not a natural playthrough. */
+    public static final class BaseCloneCrownGraphicalSmoke {
+        static final String PREFIX="base-clone-crown-";
+        static boolean hasThird(JsonValue f){
+            for(JsonValue row:f.get("availableArmorChoices"))if(row.asInt()==3)return true;
+            return false;
+        }
+        static void noCopy(JsonValue f){
+            int blade=com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.SHADOW_BLADE.ordinal()+1;
+            int armor=com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.CLONED_ARMOR.ordinal()+1;
+            int seen=0;
+            for(JsonValue t:f.get("talents"))if(t.getInt("id")==blade||t.getInt("id")==armor){
+                check(t.getInt("rank")==0&&!t.getBoolean("ported")&&!t.getBoolean("upgradeAllowed"),
+                        "actual copied ranks remain unavailable in production projection");
+                seen++;
+            }
+            check(seen==2,"actual both copy ranks shown closed after base Crown");
+        }
+        static void nearTime(float a,float b,String what){check(Math.abs(a-b)<.001f,what+" "+a+" vs "+b);}
+        static boolean exists(Path root,String name){return java.nio.file.Files.exists(root.resolve(PREFIX+name));}
+        static boolean bothSeats(Path root,String phase){return both(root,PREFIX+phase);}
+        static void mark(Path root,String name,String value)throws Exception{marker(root,PREFIX+name,value);}
+        static int fixture(CoopGeneratedRun r,int owner){
+            int origin=com.shatteredpixel.shatteredpixeldungeon.actors.CoopDwarfKingRecoverySmoke.BaseCloneCrownSmoke.prepareGl(r,owner);
+            Hero h=r.party.heroes()[owner],peer=r.party.heroes()[1-owner];
+            r.party.refreshVision();
+            check(h.pos==origin&&h.armorAbility==null&&peer.armorAbility==null&&r.party.crownUnlocked(),
+                    "real D20 Crown consumed before either selection");
+            int spawns=0;
+            for(int offset:com.watabou.utils.PathFinder.NEIGHBOURS8){
+                int cell=origin+offset;
+                if(r.floor.adjacent(origin,cell)&&com.shatteredpixel.shatteredpixeldungeon.items.artifacts.InstructionTool.safeDroneCell(r.floor,cell)
+                        &&h.fieldOfView[cell]){
+                    check(peer.fieldOfView[cell],"every legal native spawn is physically visible to both GL clients");
+                    spawns++;
+                }
+            }
+            check(spawns>0,"actual available native base-clone spawn");
+            // Isolate a real visible, empty and reachable command cell beyond
+            // native one-cell spawn; no terrain or summon is injected.
+            com.watabou.utils.PathFinder.buildDistanceMap(origin,r.floor.passable);
+            for(int cell=0;cell<r.floor.length();cell++){
+                int distance=r.floor.distance(origin,cell);
+                if(distance<2||distance>3||!r.floor.insideMap(cell)||!r.floor.passable[cell]||r.floor.pit[cell]
+                        ||!h.fieldOfView[cell]||!peer.fieldOfView[cell]||r.floor.traps.get(cell)!=null
+                        ||r.floor.plants.get(cell)!=null||r.floor.heaps.get(cell)!=null||r.floor.getTransition(cell)!=null
+                        ||com.shatteredpixel.shatteredpixeldungeon.actors.Actor.findChar(cell)!=null
+                        ||com.watabou.utils.PathFinder.distance[cell]>3)continue;
+                return cell;
+            }
+            throw new AssertionError("no real visible safe D20 native command cell");
+        }
+        static void authority(Path room,int owner,boolean hardcore)throws Exception{
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),room,"0.3.2fix1",1006);
+            try(CoopGeneratedRun r=CoopGeneratedRun.startProduction(
+                    com.shatteredpixel.shatteredpixeldungeon.actors.CoopDwarfKingRecoverySmoke.seed(),
+                    HeroClass.ROGUE,HeroClass.ROGUE,hardcore);
+                CoopNativeServer server=new CoopNativeServer(0,System.getenv("TPD_NATIVE_SLOT0_TOKEN"),System.getenv("TPD_NATIVE_SLOT1_TOKEN"))){
+                int target=fixture(r,owner);
+                mark(room.toAbsolutePath().getParent(),"target",String.valueOf(target));
+                System.out.println("native authority listening on 127.0.0.1:"+server.port()+" (loopback plaintext)");
+                server.serve(r);
+            }
+        }
+        public static void main(String[] args)throws Exception{
+            if("authority".equals(args[0])){
+                authority(Paths.get(args[1]),Integer.parseInt(args[2]),Boolean.parseBoolean(args[3]));return;
+            }
+            int port=Integer.parseInt(args[0]),slot=Integer.parseInt(args[1]),owner=Integer.parseInt(args[3]);
+            boolean hardcore=Boolean.parseBoolean(args[4]);
+            Path root=Paths.get(args[2]),profile=root.resolve("profile-"+slot);
+            java.nio.file.Files.createDirectories(profile);
+            int target=Integer.parseInt(receipt(root,PREFIX+"target").trim());
+            String token=System.getenv("TPD_GRAPHICAL_TEST_TOKEN");
+            check(token!=null&&token.matches("[0-9a-f]{64}"),"ephemeral test token");
+            String base=profile.toAbsolutePath()+File.separator;
+            Game.version="0.3.2fix1";Game.versionCode=1006;
+            SPDSettings.set(new Lwjgl3Preferences(new Lwjgl3FileHandle(base+SPDSettings.DEFAULT_PREFS_FILE,Files.FileType.Absolute)));
+            FileUtils.setDefaultFileProperties(Files.FileType.Absolute,base);
+            Lwjgl3ApplicationConfiguration config=new Lwjgl3ApplicationConfiguration();
+            config.setTitle("Native D20 Shadow Clone Crown seat "+slot);
+            if("1".equals(System.getenv("TPD_GRAPHICAL_PORTRAIT")))config.setWindowedMode(360,720);
+            else config.setWindowedMode(900,600);
+            config.setPreferencesConfig(base,Files.FileType.Absolute);config.disableAudio(true);config.setForegroundFPS(30);
+            Method status=CoopNativeScene.class.getDeclaredMethod("statusTap",float.class,float.class);
+            status.setAccessible(true);Field pending=field("pending");
+            final String captures="game-D20-base-clone-"+(hardcore?"hardcore":"normal")+owner+"-";
+            new Lwjgl3Application(new ShatteredPixelDungeon(new DesktopPlatformSupport(){@Override public void updateSystemUI(){}}){
+                final long deadline=System.nanoTime()+130_000_000_000L;
+                int phase=0,frames=0,a=-1,b=-1,cloneId=-1;
+                long rev,epoch,generation,sequence;
+                int actor;
+                String stream;
+                float ownTime,mateTime,clock,charge;
+                boolean peerSummoned=false,arrived=false;
+                @Override public void create(){super.create();CoopNativeScene.connect("127.0.0.1",port,"",slot,token);}
+                void before(JsonValue f){
+                    rev=f.getLong("revision");stream=f.getString("stream");epoch=f.getLong("inputEpoch");
+                    generation=f.getLong("floorGeneration");sequence=f.getLong("lastSequence")+1;
+                    actor=hero(f,owner).getInt("id");ownTime=hero(f,owner).getFloat("nextTime");
+                    mateTime=hero(f,1-owner).getFloat("nextTime");clock=f.getFloat("decisionTime");
+                    charge=f.getFloat("armorCharge");
+                }
+                void committed(CoopNativeClient client,JsonValue f,Kind kind,float elapsed){
+                    CoopNativeClient.OwnActionReceipt r=client.ownActionReceipt();
+                    check(r!=null&&r.kind==kind&&r.actorId==actor&&r.sequence==sequence&&r.revision>rev
+                            &&r.revision<=f.getLong("revision")&&stream.equals(r.stream)&&r.epoch==epoch
+                            &&r.generation==generation,"exact actual native owner commit "+kind);
+                    nearTime(r.nextTime,ownTime+elapsed,"native owner action time "+kind);
+                    nearTime(hero(f,1-owner).getFloat("nextTime"),mateTime,"peer clock unchanged "+kind);
+                }
+                void waitTurn(CoopNativeScene scene,boolean ready)throws Exception{
+                    if(ready)gesture(button(scene,"等待"),"onClick");
+                }
+                boolean blocked(){
+                    return exists(root,"choice-issued")&&!exists(root,"chosen")
+                            ||exists(root,"summon-issued")&&!exists(root,"summon-committed")
+                            ||exists(root,"command-issued")&&!exists(root,"command-committed");
+                }
+                void markArrived(CoopNativeScene scene,JsonValue ally)throws Exception{
+                    if(arrived||!exists(root,"command-committed")||ally==null||ally.getInt("cell")!=target)return;
+                    check(ally.getInt("id")==cloneId,"same original native commanded clone");
+                    ShadowCloneCommandGraphicalSmoke.sprite(scene,ally);
+                    capture(root,captures+"arrived-seat-"+slot);
+                    mark(root,"arrived-"+slot,cloneId+" "+target);arrived=true;
+                }
+                void finish(JsonValue f,CoopNativeClient client)throws Exception{
+                    if(!bothSeats(root,"arrived")||client.rttMillis()<0)return;
+                    check(receipt(root,PREFIX+"arrived-0").equals(receipt(root,PREFIX+"arrived-1")),
+                            "both live native graphical projections agree on original clone actor and command destination");
+                    marker(root,"seat-"+slot+".done",f.getString("stream")+" "+a+" "+b+" "+slot+" "+f.getLong("revision")+" "+client.rttMillis());
+                    phase=99;
+                    System.out.println("PASS real D20 production Crown menu, same native base clone and actual command pointer seat="+slot+" owner="+owner+" hardcore="+hardcore);
+                }
+                @Override public void render(){
+                    super.render();
+                    try{
+                        check(System.nanoTime()<deadline,"Base Clone D20 GL timeout phase="+phase+" owner="+owner+" slot="+slot+" hardcore="+hardcore);
+                        if(phase==99){if(java.nio.file.Files.exists(root.resolve("stop")))com.badlogic.gdx.Gdx.app.exit();return;}
+                        if(!(Game.scene() instanceof CoopNativeScene))return;
+                        CoopNativeScene scene=(CoopNativeScene)Game.scene();JsonValue f=scene.frame();
+                        if(f==null||f.getBoolean("paused"))return;
+                        CoopNativeClient client=(CoopNativeClient)field("client").get(scene);
+                        boolean ready=f.getInt("dueSlot")==slot&&pending.getLong(scene)<0&&client.ready()
+                                &&client.latest().getLong("revision")==f.getLong("revision")
+                                &&client.latest().getLong("inputEpoch")==f.getLong("inputEpoch");
+                        int pa=hero(f,0).getInt("cell"),pb=hero(f,1).getInt("cell");
+                        if(a<0){a=pa;b=pb;}
+                        check(a==pa&&b==pb&&f.getInt("depth")==20&&f.getInt("branch")==0
+                                &&f.getBoolean("hardcore")==hardcore&&f.getBoolean("crownUnlocked"),
+                                "actual D20 room and independent physical players unchanged");
+                        JsonValue ally=ShadowCloneCommandGraphicalSmoke.cloneEntity(f,owner);
+                        check(ShadowCloneCommandGraphicalSmoke.cloneEntity(f,1-owner)==null,"no counterfeit peer clone");
+                        if(slot!=owner)check(f.getInt("armorAbility")==0&&hasThird(f)&&!f.getBoolean("armorTargeting"),
+                                "peer Crown choice remains independently unselected and available");
+                        if(phase==0){
+                            check(f.getInt("armorAbility")==0&&hasThird(f)&&ally==null
+                                    &&f.getString("personalFov").charAt(target)=='1',"actual own unselected Crown and visible native target");
+                            if(++frames<5)return;
+                            check(rendered(),"actual GL framebuffer");
+                            capture(root,captures+"initial-seat-"+slot);mark(root,"initial-"+slot,"ok");
+                            phase=1;frames=0;return;
+                        }
+                        if(!bothSeats(root,"initial"))return;
+                        if(slot!=owner){
+                            if(!peerSummoned&&exists(root,"summon-committed")&&ally!=null){
+                                if(++frames<5)return;
+                                ShadowCloneCommandGraphicalSmoke.sprite(scene,ally);
+                                cloneId=ally.getInt("id");
+                                capture(root,captures+"summoned-seat-"+slot);mark(root,"summoned-"+slot,"ok");
+                                peerSummoned=true;frames=0;
+                            }
+                            if(peerSummoned){
+                                if(ally!=null)check(ally.getInt("id")==cloneId,"same actual original clone on peer");
+                                markArrived(scene,ally);
+                                if(arrived){finish(f,client);return;}
+                            }
+                            if(!blocked()&&(!exists(root,"summon-committed")||bothSeats(root,"summoned")))waitTurn(scene,ready);
+                            return;
+                        }
+                        if(phase==1&&ready){
+                            SpiritHawkGraphicalSmoke.openArmor(scene,f,status);
+                            WndOptions choices=window(scene,WndOptions.class);
+                            String expected=new com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone().name();
+                            check(choices.agentMinCliOptionButtons().length==4
+                                    &&expected.equals(choices.agentMinCliOptionButtons()[2].agentMinControlText()),
+                                    "actual third Shadow Clone option offered without pending label");
+                            phase=2;frames=0;return;
+                        }
+                        if(phase==2){
+                            if(++frames<5)return;
+                            capture(root,captures+"choices-seat-"+slot);
+                            check(window(scene,WndOptions.class).agentMinSelectOption(2),"actual third Crown menu control");
+                            phase=3;frames=0;return;
+                        }
+                        if(phase==3){
+                            if(++frames<5)return;
+                            capture(root,captures+"confirm-seat-"+slot);before(f);mark(root,"choice-issued","ok");
+                            choose(scene,"确认觉醒");phase=4;frames=0;return;
+                        }
+                        if(phase==4&&f.getInt("armorAbility")==3){
+                            committed(client,f,Kind.CHOOSE_ARMOR_ABILITY,1f);
+                            nearTime(f.getFloat("armorCharge"),50f,"original physical ClassArmor charge");
+                            check(!f.getBoolean("armorTargeting")&&ally==null,"chosen base clone but not yet summoned");
+                            noCopy(f);mark(root,"chosen","ok");phase=5;return;
+                        }
+                        if(phase==5&&ready){
+                            check(f.getBoolean("armorActionAllowed")&&!f.getBoolean("armorTargeting"),"native base summon offered");
+                            nearTime(f.getFloat("armorChargeUse"),35f,"original native base clone cost");
+                            SpiritHawkGraphicalSmoke.openArmor(scene,f,status);phase=6;frames=0;return;
+                        }
+                        if(phase==6){
+                            if(++frames<5)return;
+                            capture(root,captures+"summon-menu-seat-"+slot);before(f);mark(root,"summon-issued","ok");
+                            choose(scene,"释放能力");phase=7;frames=0;return;
+                        }
+                        if(phase==7&&ally!=null){
+                            committed(client,f,Kind.ACTIVATE_ARMOR_ABILITY,1f);
+                            float after=f.getFloat("armorCharge"),spent=charge-35f;
+                            check(Math.abs(after-spent)<.001f||Math.abs(after-(spent+100/500f))<.001f,
+                                    "original 35 charge; only one native charger tick allowed");
+                            check(f.getBoolean("armorTargeting")&&f.getFloat("armorChargeUse")==0,"native zero-charge command now offered");
+                            noCopy(f);
+                            if(++frames<5)return;
+                            ShadowCloneCommandGraphicalSmoke.sprite(scene,ally);cloneId=ally.getInt("id");
+                            capture(root,captures+"summoned-seat-"+slot);mark(root,"summoned-"+slot,"ok");
+                            mark(root,"summon-committed","ok");phase=8;frames=0;return;
+                        }
+                        if(phase==8&&bothSeats(root,"summoned")&&ready){
+                            check(ally!=null&&ally.getInt("id")==cloneId&&ally.getInt("cell")!=target,"original native clone not yet at command destination");
+                            ShadowCloneCommandGraphicalSmoke.aim(scene,f,status);phase=9;frames=0;return;
+                        }
+                        if(phase==9){
+                            if(++frames<5)return;
+                            check(field("aimedKind").get(scene)==Kind.TARGET_ARMOR_ABILITY,"actual native command aim");
+                            capture(root,captures+"command-aim-seat-"+slot);before(f);mark(root,"command-issued","ok");
+                            ShadowCloneCommandGraphicalSmoke.pointer(scene,target,f);phase=10;frames=0;return;
+                        }
+                        if(phase==10&&f.getLong("revision")>rev&&pending.getLong(scene)<0){
+                            committed(client,f,Kind.TARGET_ARMOR_ABILITY,0f);
+                            nearTime(f.getFloat("decisionTime"),clock,"native zero decision time");
+                            nearTime(f.getFloat("armorCharge"),charge,"native zero command charge");
+                            check(ally!=null&&ally.getInt("id")==cloneId,"same original commanded clone");
+                            mark(root,"command-committed","ok");phase=11;return;
+                        }
+                        if(phase==11){
+                            markArrived(scene,ally);
+                            if(arrived)finish(f,client);
+                            else waitTurn(scene,ready);
+                        }
+                    }catch(Throwable t){t.printStackTrace();System.exit(1);}
+                }
+            },config);
+        }
+    }
+
     public static final class ShadowCloneCommandGraphicalSmoke {
         static JsonValue cloneEntity(JsonValue f,int owner){
             for(JsonValue e:f.get("entities"))if("ShadowAlly".equals(e.getString("type"))&&e.getInt("summonOwnerSlot",-1)==owner)return e;
