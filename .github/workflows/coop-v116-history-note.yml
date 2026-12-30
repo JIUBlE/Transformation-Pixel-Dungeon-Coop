@@ -23,9 +23,11 @@ jobs:
           path = "docs/coop-fractional-action-ledger.md"
           oid = "26c752b9107d0d84e756a738c0f547e3899c4f68"
           assert reviewed_history_design_note(path, oid)
+          assert reviewed_history_design_note(path, "8164533e6c812f995fc4e240cbce5d6ea9bfd130")
           assert not reviewed_history_design_note("docs/other.md", oid)
           assert not reviewed_history_design_note(path, "0"*40)
           assert forbidden_path(path)
           PY
           python3 scripts/privacy_guard.py --revision HEAD
+          git rev-list --objects --all | awk '$2 == "docs/coop-fractional-action-ledger.md" {print $1}' | while read -r oid; do echo "$oid $(git cat-file -t "$oid") $(git cat-file -s "$oid")"; done
           python3 scripts/privacy_guard.py --history

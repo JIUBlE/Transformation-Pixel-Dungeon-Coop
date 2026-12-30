@@ -263,20 +263,27 @@ def reviewed_history_fixture(path, oid):
     return not classify(path, git("cat-file", "blob", oid))
 
 
-# One independently published, reviewed, credential-free historical design
-# note. This does not admit docs into the current tracked tree and does not
-# endorse the note as the current gameplay/implementation contract.
+# Two exact, reviewed, credential-free historical design-note versions.
+# Neither admits a docs path into the current tracked tree nor endorses the
+# historical note as the current gameplay/implementation contract.
+HISTORICAL_DESIGN_NOTES = {
+    ("docs/coop-fractional-action-ledger.md", "26c752b9107d0d84e756a738c0f547e3899c4f68"):
+        (1517, "2fbd9273476b4ed369822b03952aa24ba827f740637cfba175db80efd539113b"),
+    ("docs/coop-fractional-action-ledger.md", "8164533e6c812f995fc4e240cbce5d6ea9bfd130"):
+        (2538, "da8cb7226a9765a890e2da24d5a559d2358fafd2235d5eb2cd891417f0241ab4"),
+}
+
+
 def reviewed_history_design_note(path, oid):
-    if (path, oid) != ("docs/coop-fractional-action-ledger.md",
-                       "26c752b9107d0d84e756a738c0f547e3899c4f68"):
+    expected = HISTORICAL_DESIGN_NOTES.get((path, oid))
+    if expected is None:
         return False
     if git("cat-file", "-t", oid).strip() != b"blob":
         return False
-    if int(git("cat-file", "-s", oid)) != 1517:
+    if int(git("cat-file", "-s", oid)) != expected[0]:
         return False
     import hashlib
-    contents = git("cat-file", "blob", oid)
-    return hashlib.sha256(contents).hexdigest() == "2fbd9273476b4ed369822b03952aa24ba827f740637cfba175db80efd539113b"
+    return hashlib.sha256(git("cat-file", "blob", oid)).hexdigest() == expected[1]
 
 
 def scan(revision=None, history=False):
