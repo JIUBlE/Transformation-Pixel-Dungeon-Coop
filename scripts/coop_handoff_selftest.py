@@ -239,6 +239,7 @@ class CandidatePackageTest(unittest.TestCase):
         candidate_needs = re.search(r"(?m)^  candidate-build:\n    needs: \[([^\]]+)\]", full)
         self.assertIsNotNone(candidate_needs)
         self.assertIn("combined-native-integration", candidate_needs[1].split(", "))
+        self.assertIn("source-input", candidate_needs[1].split(", "))
         self.assertEqual(set(re.findall(r":core:(runCoop\w+)", combined)), set(COMBINED_NATIVE_TASKS))
         fixtures = re.findall(r'(?m)^          - scope: ([-\w]+)\n            fixture: "([^"]+)"$', combined)
         self.assertEqual(tuple((scope, tuple(shlex.split(args))) for scope, args in fixtures),
@@ -250,6 +251,7 @@ class CandidatePackageTest(unittest.TestCase):
         self.assertIsNotNone(ci_env)
         checks = json.loads(ci_env[1])
         self.assertEqual(set(checks), CI_CHECKS)
+        self.assertEqual(checks["source-input"], "${{ needs['source-input'].result }}")
         self.assertEqual(checks["combined-native-integration"],
                          "${{ needs['combined-native-integration'].result }}")
         missing_native = copy.deepcopy(self.report)

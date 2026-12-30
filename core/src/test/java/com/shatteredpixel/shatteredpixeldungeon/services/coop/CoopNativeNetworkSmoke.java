@@ -3222,13 +3222,16 @@ public final class CoopNativeNetworkSmoke {
         }
         public static void main(String[] args)throws Exception{
             int victim=Integer.parseInt(args[0]);
+            boolean hardcore=args.length>1&&args[1].equals("hardcore");
             String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
             CoopNativeServer server=new CoopNativeServer(0,t0,t1);AtomicReference<Throwable> failure=new AtomicReference<>();
+            AtomicReference<int[]> nativeMarks=new AtomicReference<>();
             Thread authority=new Thread(()->{
                 try{
                     CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-construction-wire-"),"0.3.2fix1",1006);
-                    com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke.TowerConstructionSmoke.generation();
+                    com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke.TowerConstructionSmoke.generation(hardcore);
                     com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke.TowerConstructionSmoke.warning(victim);
+                    nativeMarks.set(com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke.TowerConstructionSmoke.controller.warningCells().clone());
                     java.lang.reflect.Constructor<CoopGeneratedRun> ctor=CoopGeneratedRun.class.getDeclaredConstructor(Level.class,CoopParty.class);
                     ctor.setAccessible(true);
                     try(CoopGeneratedRun run=ctor.newInstance(
@@ -3245,8 +3248,24 @@ public final class CoopNativeNetworkSmoke {
                 int hitCell=player(owner.f(),victim).getInt("cell"),safeCell=player(peer.f(),1-victim).getInt("cell");
                 int hp=player(owner.f(),victim).getInt("hp"),safeHP=player(peer.f(),1-victim).getInt("hp");
                 check(owner.f().getFloat("time")==13f&&peer.f().getFloat("time")==13f
-                        &&mine.contains(hitCell)&&!other.contains(hitCell)&&!other.contains(safeCell)
-                        &&!mine.equals(other),"actual exact t13 private rock warnings over both sockets");
+                        &&owner.f().getBoolean("hardcore")==hardcore&&peer.f().getBoolean("hardcore")==hardcore,
+                        "actual exact t13 authority time and room mode over both sockets");
+                String ownerPersonal=owner.f().getString("personalFov"),peerPersonal=peer.f().getString("personalFov");
+                String ownerRender=owner.f().getString("renderFov"),peerRender=peer.f().getString("renderFov");
+                check(ownerPersonal.charAt(hitCell)=='1'&&peerPersonal.charAt(hitCell)=='0',"actual separated personal rock geometry");
+                Set<Integer> nativeGeometry=new HashSet<>(),expectedMine=new HashSet<>(),expectedOther=new HashSet<>();
+                for(int c:nativeMarks.get())nativeGeometry.add(c);
+                check(nativeGeometry.contains(hitCell)&&!nativeGeometry.contains(safeCell),"actual authority hit/safe geometry");
+                for(int c=0;c<ownerPersonal.length();c++){
+                    boolean p=ownerPersonal.charAt(c)=='1',q=peerPersonal.charAt(c)=='1';
+                    boolean x=hardcore?p:p||q,y=hardcore?q:p||q;
+                    check((ownerRender.charAt(c)=='1')==x&&(peerRender.charAt(c)=='1')==y,"wire render mask from physical personal views");
+                    if(nativeGeometry.contains(c)&&x)expectedMine.add(c);
+                    if(nativeGeometry.contains(c)&&y)expectedOther.add(c);
+                }
+                check(mine.equals(expectedMine)&&other.equals(expectedOther)&&mine.contains(hitCell)
+                        &&other.contains(hitCell)==!hardcore&&!other.contains(safeCell)
+                        &&mine.equals(other)==!hardcore,"actual exact native t13 room-mode rock warnings over both sockets");
                 for(int i=0;i<16&&impact(owner,victim,hp)==null;i++){
                     await(()->stable(a,b)&&a.client.ready()&&b.client.ready(),a,b);
                     Remote due=a.f().getInt("dueSlot")==0?a:b;

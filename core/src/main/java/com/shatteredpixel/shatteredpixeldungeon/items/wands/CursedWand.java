@@ -611,6 +611,30 @@ public class CursedWand {
                     // eligible occupants. A distant unreviewed monster
                     // cannot cancel it; a near unreviewed recipient can.
                     if(!physicalWondrousOozeDomain(owner,positive))return false;
+                }else if(effect instanceof HealthTransfer){
+                    // Both original transfer directions can heal/damage the
+                    // struck actor. Only the actually participating class
+                    // matters, not the roster of distant monsters.
+                    if(!reviewedPhysicalWondrousRecipient(party,victim))return false;
+                    Char damage=Random.previewCoopBase(()->elementalHealthDamageRecipient(owner,victim,positive));
+                    // A real linked damage recipient makes this more than
+                    // the reviewed two-actor transfer. Keep fallback closed
+                    // for a mixed or otherwise unaudited native damage graph.
+                    if(damage.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LifeLink.class)!=null){
+                        for(Char ch:Actor.chars())if(ch.isAlive()&&!party.contains(ch)
+                                &&ch.getClass()!=com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat.class)return false;
+                    }
+                }else if(effect instanceof RandomTeleport){
+                    // Preview the real native coin without advancing RNG.
+                    // Self-displacement is independent of the struck class.
+                    Char recipient=Random.previewCoopBase(()->elementalTeleportRecipient(owner,victim,positive));
+                    if(recipient!=null&&!reviewedPhysicalWondrousRecipient(party,recipient))return false;
+                }else if(!party.contains(victim)&&(effect instanceof RandomPlant||effect instanceof SummonSheep||effect instanceof SheepPolymorph)){
+                    // These native placement/replacement callbacks have
+                    // their own exact pressure, Lotus, and polymorph checks.
+                    // Unrelated creatures cannot cancel them; keep the
+                    // unreviewed physical contact recipient closed.
+                    if(!reviewedPhysicalWondrousRecipient(party,victim))return false;
                 }else if(!ownerOnly){
                     for(Char ch:Actor.chars())if(ch.isAlive()&&!party.contains(ch)
                             &&ch.getClass()!=com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat.class)return false;
@@ -624,6 +648,23 @@ public class CursedWand {
             return true;
         }
         return applySelectedWondrous(owner,victim,bolt,effect,positive,weapon);
+    }
+
+    private static boolean reviewedPhysicalWondrousRecipient(CoopParty party,Char ch){
+        Class<?> type=ch.getClass();
+        return party.contains(ch)
+                ||type==com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat.class
+                ||type==com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Gnoll.class
+                ||type==com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Crab.class;
+    }
+
+    private static Char elementalHealthDamageRecipient(Hero owner,Char victim,boolean positive){
+        return positive||Random.Int(2)==0?victim:owner;
+    }
+
+    private static Char elementalTeleportRecipient(Hero owner,Char victim,boolean positive){
+        if(!Char.hasProp(victim,Char.Property.IMMOVABLE)&&(positive||Random.Int(2)==0))return victim;
+        return !positive&&!Char.hasProp(owner,Char.Property.IMMOVABLE)?owner:null;
     }
 
     private static Char elementalLevitationRecipient(Hero owner,Char victim,boolean positive){
@@ -645,12 +686,7 @@ public class CursedWand {
         PathFinder.buildDistanceMap(owner.pos,BArray.not(Dungeon.level.solid,null),2);
         for(int i=0;i<PathFinder.distance.length;i++)if(PathFinder.distance[i]<Integer.MAX_VALUE){
             Char ch=Actor.findChar(i);
-            if(elementalOozeRecipient(party,owner,ch,positive)&&!party.contains(ch)){
-                Class<?> type=ch.getClass();
-                if(type!=com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat.class
-                        &&type!=com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Gnoll.class
-                        &&type!=com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Crab.class)return false;
-            }
+            if(elementalOozeRecipient(party,owner,ch,positive)&&!reviewedPhysicalWondrousRecipient(party,ch))return false;
         }
         return true;
     }
@@ -867,10 +903,9 @@ public class CursedWand {
                 case 2:GameScene.add(ParalyticGas.seedFromCast(victim.pos,200,owner));break;
             }
         }else if(effect instanceof RandomTeleport){
-            if(!Char.hasProp(victim,Char.Property.IMMOVABLE)&&(positive||Random.Int(2)==0))
-                ScrollOfTeleportation.teleportDisplacedForCoop(owner,victim);
-            else if(!positive&&!Char.hasProp(owner,Char.Property.IMMOVABLE))
-                ScrollOfTeleportation.teleportBeaconForCoop(owner,owner);
+            Char recipient=elementalTeleportRecipient(owner,victim,positive);
+            if(recipient==victim)ScrollOfTeleportation.teleportDisplacedForCoop(owner,victim);
+            else if(recipient==owner)ScrollOfTeleportation.teleportBeaconForCoop(owner,owner);
         }else if(effect instanceof SelfOoze){
             // Original radius-two domain around the caster; positive-only
             // excludes the complete allied faction, not only the owner.
@@ -886,8 +921,7 @@ public class CursedWand {
             // The original heal is a fixed native depth amount, independent
             // of the reciprocal recipient's actual mitigation or HP loss.
             int damage=Dungeon.scalingDepth()*2;
-            boolean harmTarget=positive||Random.Int(2)==0;
-            Char toHeal=harmTarget?owner:victim,toDamage=harmTarget?victim:owner;
+            Char toDamage=elementalHealthDamageRecipient(owner,victim,positive),toHeal=toDamage==victim?owner:victim;
             toHeal.heal(damage/2,false);
             CursedWand source=new CursedWand();
             party.combatStats().withActorEffect(owner,toDamage,source,()->toDamage.damage(damage,source,DamageTag.MAGICAL));

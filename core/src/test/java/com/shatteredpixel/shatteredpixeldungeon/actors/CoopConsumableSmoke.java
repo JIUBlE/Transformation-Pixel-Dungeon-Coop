@@ -2503,7 +2503,8 @@ public final class CoopConsumableSmoke {
         public static com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerConstructionController controller;
         private static final int ROCK = com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeProtocol.TERRAIN_COLLAPSE_WARNING;
 
-        public static void generation() throws Exception {
+        public static void generation() throws Exception { generation(false); }
+        public static void generation(boolean hardcore) throws Exception {
             com.shatteredpixel.shatteredpixeldungeon.GamesInProgress.selectedClass=HeroClass.WARRIOR;
             Dungeon.seed=5104L;Dungeon.daily=Dungeon.dailyReplay=false;Dungeon.customSeedText="";
             Dungeon.init();com.watabou.utils.Random.initCoopBase();
@@ -2522,7 +2523,7 @@ public final class CoopConsumableSmoke {
             }
             check(spawn>=0,"actual companion spawn");
             b.viewDistance=tower.viewDistance;
-            party=CoopParty.attach(tower,a,b,spawn);
+            party=CoopParty.attach(tower,a,b,spawn,hardcore,new CoopKnowledge(hardcore));
             // Controlled fixture only: isolate environmental controller from
             // unrelated unadmitted ordinary Tower monster combat. Native
             // map/painter, randomness, warning, damage and recovery are real.

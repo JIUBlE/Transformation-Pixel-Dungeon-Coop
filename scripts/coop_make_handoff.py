@@ -45,7 +45,7 @@ DOCS = (
     "FINAL_DELIVERY_CONTRACT.md", "ACCEPTANCE_MATRIX.md", "NATIVE_SERVER_RUNTIME.md",
 )
 CI_CHECKS = {
-    "combined-native-integration", "economy", "late-game", "full-regressions", "privacy", "build-artifacts",
+    "source-input", "combined-native-integration", "economy", "late-game", "full-regressions", "privacy", "build-artifacts",
     "standalone-native-probe", "graphical-runtime-classpath",
     "two-real-desktop-clients", "assisted-full-dungeon", "native-solo-graphical-save",
     "native-friendly-fire-seat0", "native-friendly-fire-seat1", "native-alchemy-seat0",

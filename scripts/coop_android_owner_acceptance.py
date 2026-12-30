@@ -103,6 +103,31 @@ def copy_private(source, target):
         os.fsync(out.fileno())
     require(digest(source) == digest(target))
 
+def package_destination(path, private_output, owner_key_dir):
+    """Optional public package is a new ZIP, never part of private inputs."""
+    if path is None:
+        return None
+    target = path.absolute()
+    private_key = owner_key_dir.absolute().resolve()
+    require(target.suffix.lower() == ".zip" and not target.exists() and not target.is_symlink()
+            and target.parent.is_dir() and target.parent.resolve() == target.parent
+            and target != ROOT and ROOT not in target.parents
+            and target != private_output and private_output not in target.parents
+            and target != private_key and private_key not in target.parents)
+    return target
+
+
+def accepted_package_command(commit, output, package_output, sdk, server, signer):
+    # This is the original strict packer, not a second packaging implementation.
+    # Do not pass a key, password, alternate receipt or shell expression.
+    return [sys.executable, str(ROOT/"scripts/coop_pack_accepted_release.py"),
+            "--commit", commit, "--unsigned-apk", str(output/"unsigned-coop.apk"),
+            "--apk", str(output/"owner-coop.apk"), "--test-apk", str(output/"owner-android-test.apk"),
+            "--server", str(server), "--actions-receipt", str(output/"ci-build-report.json"),
+            "--android-receipt", str(output/"acceptance.json"),
+            "--owner-certificate-sha256", signer, "--sdk", str(sdk), "--output", str(package_output)]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--commit", required=True)
@@ -115,7 +140,9 @@ def main():
     parser.add_argument("--sdk", type=Path, required=True)
     parser.add_argument("--devices", nargs=2, required=True)
     parser.add_argument("--output", type=Path, required=True,
-                        help="New private directory outside the checkout; kept only after success")
+                        help="New private directory outside the checkout; kept only after actual Android acceptance")
+    parser.add_argument("--package-output", type=Path,
+                        help="Optional new outside-checkout release ZIP; invoke strict packer only after actual acceptance")
     a = parser.parse_args()
     require(SHA.fullmatch(a.commit) and HASH.fullmatch(a.owner_certificate_sha256))
     require(len(set(a.devices)) == 2 and all(re.fullmatch(r"emulator-\d+", x) for x in a.devices))
@@ -128,6 +155,9 @@ def main():
     output = a.output.absolute()
     require(output.parent.is_dir() and output.parent.resolve() == output.parent
             and ROOT != output and ROOT not in output.parents and not output.exists() and not output.is_symlink())
+    if a.package_output is not None:
+        phase("verify-package-destination")
+    package_output = package_destination(a.package_output, output, a.owner_key_dir)
     sdk = a.sdk.resolve(strict=True)
     sdk_tools(sdk)
     require(sys.platform.startswith("linux") and (sdk/"platform-tools"/"adb").is_file()
@@ -203,11 +233,31 @@ def main():
             output.rmdir()
             raise
     print("PASS exact persistent-owner-signed APK on two real API33 emulators. Physical phones not tested; no deployment.", flush=True)
+    if package_output is not None:
+        phase("package-exact-accepted-release")
+        # Bind the original actual measured receipt and persisted bytes again;
+        # the strict packer independently checks all source/artifact/receipt
+        # requirements and privacy before publishing the requested ZIP.
+        require(package_destination(package_output, output, a.owner_key_dir) == package_output)
+        _, published_receipt = read_receipt(output/"acceptance.json")
+        require(published_receipt == receipt and digest(server) == hashes["serverSha256"]
+                and digest(output/"ci-build-report.json") == a.ci_report_sha256
+                and digest(output/"unsigned-coop.apk") == hashes["unsignedApkSha256"]
+                and digest(output/"owner-coop.apk") == hashes["apkSha256"]
+                and digest(output/"owner-android-test.apk") == hashes["testApkSha256"])
+        package_env = dict(env)
+        package_env.pop("GRADLE_USER_HOME", None)
+        subprocess.run(accepted_package_command(a.commit, output, package_output, sdk, server, fp),
+                       cwd=ROOT, env=package_env, check=True)
 
 
 if __name__ == "__main__":
     try:
         main()
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError, zipfile.BadZipFile, KeyError, TypeError) as e:
-        print("Owner-local Android acceptance did not pass:", PHASE, type(e).__name__, flush=True)
+        if PHASE == "package-exact-accepted-release":
+            print("Local packaging did not pass; verified private Android inputs remain for manual retry:",
+                  type(e).__name__, flush=True)
+        else:
+            print("Owner-local Android acceptance did not pass:", PHASE, type(e).__name__, flush=True)
         raise SystemExit(1)

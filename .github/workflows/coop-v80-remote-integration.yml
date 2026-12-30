@@ -192,6 +192,10 @@ jobs:
             tasks: ":core:runCoopWondrousWeaponSmoke"
           - scope: physical-wondrous-domain
             tasks: ":core:runCoopWondrousDomainSmoke"
+          - scope: wondrous-transfer
+            tasks: ":core:runCoopWondrousTransferSmoke"
+          - scope: wondrous-placement
+            tasks: ":core:runCoopWondrousPlacementSmoke"
           - scope: physical-glyph-overgrowth
             tasks: ":core:runCoopPhysicalGlyphSmoke"
           - scope: clone-multiplicity
