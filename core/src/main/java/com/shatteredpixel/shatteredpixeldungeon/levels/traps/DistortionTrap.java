@@ -68,6 +68,8 @@ public class DistortionTrap extends Trap{
 
 	@Override
 	public void activate() {
+		boolean coop = com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active() != null;
+		if (coop && !coopOrdinarySummonFloor()) return;
 
 		int nMobs = 3;
 		if (Random.Int( 2 ) == 0) {
@@ -81,7 +83,7 @@ public class DistortionTrap extends Trap{
 
 		for (int i = 0; i < PathFinder.NEIGHBOURS8.length; i++) {
 			int p = pos + PathFinder.NEIGHBOURS8[i];
-			if (Actor.findChar( p ) == null && (Dungeon.level.passable[p] || Dungeon.level.avoid[p])) {
+			if ((!coop || Dungeon.level.insideMap(p)) && Actor.findChar( p ) == null && (Dungeon.level.passable[p] || Dungeon.level.avoid[p])) {
 				candidates.add( p );
 			}
 		}
@@ -147,13 +149,34 @@ public class DistortionTrap extends Trap{
 				mob.state = mob.WANDERING;
 			}
 			mob.pos = point;
-			GameScene.add(mob, DELAY);
+			if (coop) {
+				// Original GameScene.add: a spawned mob waits until the next
+				// whole-turn boundary; headless authority has no scene sprite.
+				Dungeon.level.mobs.add(mob);
+				Actor.addDelayed(mob, (float)Math.ceil(Actor.now() + DELAY) - Actor.now());
+				mob.spendToWhole();
+			} else GameScene.add(mob, DELAY);
 			mobs.add(mob);
 		}
 
 		//important to process the visuals and pressing of cells last, so spawned mobs have a chance to occupy cells first
 		Trap t;
 		for (Mob mob : mobs){
+			if (coop) {
+				if (!mob.isAlive() || !Dungeon.level.mobs.contains(mob)) continue;
+				// The original manual spawn pressure also activates non-entry traps.
+				// Ordinary entry traps use the same native hard-summon path as SummoningTrap.
+				t = Dungeon.level.traps.get(mob.pos);
+				if (t != null && t.active && !t.triggersOnEntry()) {
+					if (t.disarmedByActivation) t.disarm();
+					t.reveal();
+					Bestiary.setSeen(t.getClass());
+					Bestiary.countEncounter(t.getClass());
+					t.activate();
+				}
+				if (mob.isAlive() && Dungeon.level.mobs.contains(mob)) Dungeon.level.occupyCellFromSummoningTrap(mob);
+				continue;
+			}
 			//manually trigger traps first to avoid sfx spam
 			if ((t = Dungeon.level.traps.get(mob.pos)) != null && t.active){
 				if (t.disarmedByActivation) t.disarm();

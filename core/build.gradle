@@ -8031,3 +8031,14 @@ registerPrivateDiagnostic('runCoopPrivateLightningPathSmoke') { root, run ->
         run('actors.CoopWandAreaSmoke$BattlemageSmoke',[seat,'lightning'])
     }
 }
+
+registerPrivateDiagnostic('runCoopDistortionNativeSmoke') { root, run ->
+    ['0','1'].each { seat ->
+        def cls = 'actors.CoopTransitionSmoke$DistortionNativeSmoke'
+        ['1','7','19'].each { seed -> run(cls,[seat,'normal',seed]) }
+        run(cls,[seat,'rare','1'])
+        def saved = new File(root, "native-distortion-${seat}.bundle").absolutePath
+        run(cls,[seat,'write','7',saved])
+        run(cls,[seat,'read','7',saved])
+    }
+}

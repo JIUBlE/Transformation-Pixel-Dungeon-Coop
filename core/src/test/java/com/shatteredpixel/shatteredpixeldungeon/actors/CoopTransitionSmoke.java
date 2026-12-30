@@ -2244,4 +2244,128 @@ public final class CoopTransitionSmoke {
             System.out.println("PASS native graphical fixture "+mode+" seat="+owner);
         }
     }
+    /** Controlled original floor trap fixture. The native generation table,
+     * mob rewards and production entry policy remain unchanged. */
+    public static final class DistortionNativeSmoke {
+        static int center(CoopGeneratedRun r){
+            for(int c=0;c<r.floor.length();c++){
+                if(!r.floor.insideMap(c))continue;
+                boolean ok=true;
+                for(int dy=-1;dy<=1;dy++)for(int dx=-1;dx<=1;dx++){
+                    int p=c+dy*r.floor.width()+dx;
+                    if(!r.floor.insideMap(p)||!com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap.coopOrdinarySummonPressure(p)
+                            ||!r.floor.passable[p]||Actor.findChar(p)!=null||r.floor.heaps.get(p)!=null)ok=false;
+                }
+                if(ok)return c;
+            }
+            throw new AssertionError("actual generated safe nine-cell distortion geometry");
+        }
+        static long rareSeed(int candidates){
+            for(long seed=1;seed<10000;seed++){
+                com.watabou.utils.Random.pushGenerator(seed);
+                boolean found;
+                try{
+                    int n=3;
+                    if(com.watabou.utils.Random.Int(2)==0){
+                        n++;
+                        if(com.watabou.utils.Random.Int(2)==0)n++;
+                    }
+                    java.util.ArrayList<Integer> points=new java.util.ArrayList<>();
+                    for(int i=0;i<candidates;i++)points.add(i);
+                    while(n-->0&&!points.isEmpty())points.remove(com.watabou.utils.Random.index(points));
+                    found=com.watabou.utils.Random.Int(100)==0;
+                }finally{com.watabou.utils.Random.popGenerator();}
+                if(found)return seed;
+            }
+            throw new AssertionError("native Rat King rare draw");
+        }
+        static java.util.ArrayList<Mob> summoned(CoopGeneratedRun r,java.util.HashSet<Integer> prior,int c){
+            java.util.ArrayList<Mob> spawned=new java.util.ArrayList<>();
+            java.util.HashSet<Integer> occupied=new java.util.HashSet<>();
+            for(Mob mob:r.floor.mobs)if(!prior.contains(mob.id())){
+                check(mob.isAlive()&&Actor.findById(mob.id())==mob&&Actor.findChar(mob.pos)==mob,"native registered original summon");
+                check(r.floor.adjacent(c,mob.pos)&&occupied.add(mob.pos),"unique real adjacent summon cell");
+                check(mob.cooldown()>=1.99f&&mob.cooldown()<=3.01f,"original delayed actor scheduling "+mob.cooldown());
+                spawned.add(mob);
+            }
+            check(spawned.size()>=2&&spawned.size()<=5,"original 3–5 draw, with allowed original size restrictions");
+            return spawned;
+        }
+        static void frames(CoopGeneratedRun r){MiningUiSmoke.wire(r,0);MiningUiSmoke.wire(r,1);}
+        static void read(String file)throws Exception{
+            com.watabou.utils.Bundle b;
+            try(java.io.InputStream in=Files.newInputStream(Paths.get(file))){b=com.watabou.utils.Bundle.read(in);}
+            try(CoopGeneratedRun r=CoopGeneratedRun.restore(b.getBundle("room"))){
+                int c=b.getInt("cell");
+                int[] ids=b.getIntArray("ids"),cells=b.getIntArray("cells");
+                for(int i=0;i<ids.length;i++){
+                    Actor a=Actor.findById(ids[i]);
+                    check(a instanceof Mob&&r.floor.mobs.contains(a)&&((Mob)a).pos==cells[i]
+                            &&a.getClass().getName().equals(b.getString("type"+i)),"fresh JVM exact original summoned mob");
+                }
+                check(!r.floor.traps.get(c).active,"original spent trap persists");
+                frames(r);
+            }
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String mode=args[1];long seed=Long.parseLong(args[2]);
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-distortion-native-"),"0.3.2fix1",1006);
+            if(mode.equals("read")){read(args[3]);System.out.println("PASS native distortion restore seat="+seat);return;}
+            try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                clearThreats(r);
+                int c=center(r);
+                Hero owner=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+                owner.pos=c-1;peer.pos=c+1;r.party.refreshVision();MiningTerrainSmoke.untilSeat(r,seat);
+                Level.set(c,Terrain.TRAP,r.floor);
+                com.shatteredpixel.shatteredpixeldungeon.levels.traps.DistortionTrap trap=
+                        new com.shatteredpixel.shatteredpixeldungeon.levels.traps.DistortionTrap();
+                r.floor.setTrap(trap,c).reveal();
+                r.party.refreshVision();
+                check(CoopFloorDriver.safeAbilityLanding(owner,c),"ordinary native distortion trap admission");
+                java.util.HashSet<Integer> prior=new java.util.HashSet<>();
+                for(Mob mob:r.floor.mobs)prior.add(mob.id());
+                long ownerActions=owner.actionSpendCount(),peerActions=peer.actionSpendCount();
+                if(mode.equals("rare")){
+                    // Controlled RNG selects the real original 1/100 Rat King branch.
+                    owner.pos=c;r.party.refreshVision();
+                    com.watabou.utils.Random.pushGenerator(rareSeed(7));
+                    try{trap.trigger();}finally{com.watabou.utils.Random.popGenerator();}
+                }else{
+                    com.watabou.utils.Random.pushGenerator(seed);
+                    try{submit(r,seat,Kind.CELL,c);advance(r);}finally{com.watabou.utils.Random.popGenerator();}
+                    check(owner.pos==c&&owner.actionSpendCount()>ownerActions&&peer.pos==c+1
+                            &&peer.actionSpendCount()==peerActions,"actual native owner step and independent peer clock");
+                }
+                check(!trap.active,"original trap disarmed once");
+                check(Dungeon.hero==r.party.heroes()[0],"single primary pointer was not exchanged");
+                java.util.ArrayList<Mob> spawned=summoned(r,prior,c);
+                frames(r);
+                if(mode.equals("rare")){
+                    Mob king=null;
+                    for(Mob mob:spawned)if(mob.getClass()==com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.RatKing.class)king=mob;
+                    check(king!=null&&king.alignment==Char.Alignment.NEUTRAL,"actual native rare NPC preserved");
+                    for(Mob mob:spawned)if(mob!=king&&mob.alignment==Char.Alignment.ENEMY)mob.destroyWithoutRewards();
+                    int id=king.id(),exit=r.floor.exit();
+                    check(Actor.findChar(exit)==null,"controlled unoccupied actual original exit");
+                    // Only fixture position is accelerated; scheduler invokes native NPC departure.
+                    king.pos=exit;Actor.rebaseCoopActor(king,0);r.party.refreshVision();
+                    for(int i=0;r.floor.mobs.contains(king)&&i<100;i++){
+                        Actor due=r.driver.due();
+                        if(due instanceof Hero)submit(r,r.party.slotOf((Hero)due),Kind.WAIT,-1);
+                        advance(r);
+                    }
+                    check(!r.floor.mobs.contains(king)&&Actor.findById(id)==null,"actual native headless Rat King departure");
+                    frames(r);
+                }else if(mode.equals("write")){
+                    com.watabou.utils.Bundle saved=new com.watabou.utils.Bundle();
+                    int[] ids=new int[spawned.size()],cells=new int[ids.length];
+                    for(int i=0;i<ids.length;i++){Mob mob=spawned.get(i);ids[i]=mob.id();cells[i]=mob.pos;saved.put("type"+i,mob.getClass().getName());}
+                    saved.put("room",r.checkpoint());saved.put("cell",c);saved.put("ids",ids);saved.put("cells",cells);
+                    try(java.io.OutputStream out=Files.newOutputStream(Paths.get(args[3]))){check(com.watabou.utils.Bundle.write(saved,out),"actual persisted original distortion");}
+                }
+                System.out.println("PASS native distortion "+mode+" seat="+seat+" seed="+seed+" count="+spawned.size());
+            }
+        }
+    }
+
 }

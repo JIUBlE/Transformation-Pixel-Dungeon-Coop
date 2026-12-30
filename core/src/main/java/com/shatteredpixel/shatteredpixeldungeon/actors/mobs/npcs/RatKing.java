@@ -102,6 +102,10 @@ public class RatKing extends NPC {
 		if (Dungeon.depth < 5){
 			if (pos == Dungeon.level.exit()){
 				destroy();
+				if (com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active() != null) {
+					if (sprite != null) sprite.killAndErase();
+					return true;
+				}
 				sprite.killAndErase();
 			} else {
 				target = Dungeon.level.exit();
@@ -109,6 +113,10 @@ public class RatKing extends NPC {
 		} else if (Dungeon.depth > 5){
 			if (pos == Dungeon.level.entrance()){
 				destroy();
+				if (com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active() != null) {
+					if (sprite != null) sprite.killAndErase();
+					return true;
+				}
 				sprite.killAndErase();
 			} else {
 				target = Dungeon.level.entrance();

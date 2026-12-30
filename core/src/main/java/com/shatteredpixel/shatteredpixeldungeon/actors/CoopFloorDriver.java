@@ -486,6 +486,8 @@ public final class CoopFloorDriver {
             return (floor.passable[cell]||floor.avoid[cell])&&com.shatteredpixel.shatteredpixeldungeon.levels.traps.DisarmingTrap.coopLandingAllowed(hero,cell);
         if(trap.getClass()==com.shatteredpixel.shatteredpixeldungeon.levels.traps.GuardianTrap.class)
             return (floor.passable[cell]||floor.avoid[cell])&&com.shatteredpixel.shatteredpixeldungeon.levels.traps.GuardianTrap.coopPlacementSupported();
+        if(trap.getClass()==com.shatteredpixel.shatteredpixeldungeon.levels.traps.DistortionTrap.class)
+            return (floor.passable[cell]||floor.avoid[cell])&&com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap.coopOrdinarySummonFloor();
         // Explicit native steps may enter supported live traps, including
         // Terrain.TRAP (AVOID rather than PASSABLE). Never block spent traps.
         return (floor.passable[cell]||floor.avoid[cell])
