@@ -3429,3 +3429,35 @@ tasks.register('runCoopShadowCloneOrdinaryGearSmoke') {
     }
 }
 tasks.named('runCoopRogueSmoke') { dependsOn tasks.named('runCoopShadowCloneOrdinaryGearSmoke') }
+
+/** Remaining positive glyphs and complete original random enchant dispatch. */
+tasks.register('runCoopShadowClonePositiveFinishSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        ['0','1'].each { seat ->
+            ['glyph','random'].each { kind ->
+                def room = java.nio.file.Files.createTempDirectory('tpd-shadow-positive-finish-room-').toFile()
+                try {
+                    ['write','read'].each { phase ->
+                        javaexec {
+                            classpath = sourceSets.test.runtimeClasspath
+                            mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke$ShadowClonePositiveFinishSmoke'
+                            workingDir = rootProject.projectDir
+                            args seat, phase, room.absolutePath, kind
+                            systemProperty 'file.encoding','UTF-8'
+                        }
+                    }
+                } finally { delete room }
+            }
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRogueNetworkSmoke$ShadowClonePositiveFinishNetworkSmoke'
+                workingDir = rootProject.projectDir
+                args seat
+                systemProperty 'file.encoding','UTF-8'
+            }
+        }
+    }
+}
+tasks.named('runCoopRogueSmoke') { dependsOn tasks.named('runCoopShadowClonePositiveFinishSmoke') }

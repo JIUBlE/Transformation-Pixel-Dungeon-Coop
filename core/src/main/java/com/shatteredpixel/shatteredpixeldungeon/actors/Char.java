@@ -1383,7 +1383,9 @@ public abstract class Char extends Actor {
 		if(buff(Ninja_Energy.WaterSmooth.class)!=null && Dungeon.level.water[this.pos]){
 			speed *= 2f;
 		}
-		if(this!=hero){
+		// All party heroes apply their own movement glyph once in
+        // Hero.speed()/Armor.speedFactor(). The second seat is not an NPC.
+        if(CoopParty.active()==null?this!=hero:!CoopParty.active().contains(this)){
 			speed *= Swiftness.speedBoost(this, glyphLevel(Swiftness.class));
 			speed *= Flow.speedBoost(this, glyphLevel(Flow.class));
 			speed *= Bulk.speedBoost(this, glyphLevel(Bulk.class));

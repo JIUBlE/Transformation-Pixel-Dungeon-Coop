@@ -3904,4 +3904,192 @@ public final class CoopRogueSmoke {
             else try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.ROGUE,HeroClass.ROGUE)){write(r,seat,args[2],gear);}
         }
     }
+
+    /** Original random enchant dispatch and remaining passive positive glyphs. */
+    public static final class ShadowClonePositiveFinishSmoke {
+        static final int WATER=com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.WATER;
+        static final int GRASS=com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.HIGH_GRASS;
+        static final int EMPTY=com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.EMPTY;
+        static final Class<com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Flow.FlowTracker> FLOW=
+                com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Flow.FlowTracker.class;
+        static com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone.ShadowAlly copy(Hero h){
+            return ShadowCloneSmoke.clone(h);
+        }
+        static int adjacent(CoopGeneratedRun r,Char actor){
+            for(int d:com.watabou.utils.PathFinder.NEIGHBOURS8){
+                int c=actor.pos+d;
+                if(r.floor.adjacent(actor.pos,c)&&InstructionTool.safeDroneCell(r.floor,c))return c;
+            }
+            throw new AssertionError("native actor adjacent cell fixture");
+        }
+        static void passive(CoopGeneratedRun r,Hero h,Hero p,Bundle v){
+            p.STR=30;
+            ShadowCloneMoreGearSmoke.armor(r,p,12,null);
+            CoopFirstShopSmoke.untilDue(r,p);copy(p).pos=adjacent(r,p);r.party.refreshVision();
+            float heroStealth=p.stealth(),cloneStealth=copy(p).stealth(),heroSpeed=p.speed(),cloneSpeed=copy(p).speed();
+            ShadowCloneMoreGearSmoke.armor(r,p,12,new com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Obfuscation());
+            int lvl=p.belongings.armor.buffedLvl();
+            ShadowCloneSmoke.near(p.stealth(),heroStealth+1+lvl/3f,"actual original personal Obfuscation stealth");
+            ShadowCloneSmoke.near(copy(p).stealth(),cloneStealth,"original copied Obfuscation proc is no-op, clone has no worn glyph");
+            check(copy(p).glyphLevel(com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Obfuscation.class)<0,"no fabricated copied passive glyph");
+            ShadowCloneMoreGearSmoke.armor(r,p,12,new com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Swiftness());
+            float noEnemyBoost=1.2f+.04f*p.belongings.armor.buffedLvl();
+            ShadowCloneSmoke.near(p.speed(),heroSpeed*noEnemyBoost,"native actual Swiftness once for either hero seat");
+            // Physical clone speed must be measured in the same following
+            // geometry, not accidentally doubled by its own catch-up rule.
+            CoopFirstShopSmoke.untilDue(r,p);copy(p).pos=adjacent(r,p);r.party.refreshVision();
+            ShadowCloneSmoke.near(copy(p).speed(),cloneSpeed,"copied passive Swiftness no owner armor movement on clone");
+            Rat near=CoopWandAreaSmoke.rat(r,adjacent(r,p),5000,5000);Actor.rebaseCoopActor(near,250f);
+            ShadowCloneSmoke.near(p.speed(),heroSpeed,"native Swiftness disables near real hostile");
+            ShadowCloneThirdGearSmoke.remove(r,near);
+
+            ShadowCloneMoreGearSmoke.armor(r,p,12,new com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Flow());
+            CoopFirstShopSmoke.untilDue(r,p);
+            int wetFrom=p.pos,wetTo=adjacent(r,p);
+            ShadowCloneThirdGearSmoke.terrain(wetFrom,WATER);ShadowCloneThirdGearSmoke.terrain(wetTo,WATER);
+            r.party.refreshVision();
+            ShadowCloneSmoke.near(p.speed(),heroSpeed*2f,"native actual Flow speed exactly doubled, never squared on seat one");
+            act(r,p,Kind.CELL,wetTo,0,true);
+            check(p.pos==wetTo&&p.buff(FLOW)!=null&&h.buff(FLOW)==null&&copy(p).buff(FLOW)==null,"real native water step grants only personal Flow tracker");
+            check(copy(p).glyphLevel(com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Flow.class)<0,"clone has no copied passive Flow level");
+            int dry=adjacent(r,p);ShadowCloneThirdGearSmoke.terrain(dry,EMPTY);
+            act(r,p,Kind.CELL,dry,0,true);
+            ShadowCloneSmoke.near(p.speed(),heroSpeed*2f,"original Flow aftereffect continues on dry cell");
+            ShadowCloneThirdGearSmoke.terrain(wetFrom,EMPTY);ShadowCloneThirdGearSmoke.terrain(wetTo,EMPTY);r.party.refreshVision();
+
+            ShadowCloneMoreGearSmoke.armor(r,p,12,new com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Camouflage());
+            CoopFirstShopSmoke.untilDue(r,p);int grass=adjacent(r,p);
+            ShadowCloneThirdGearSmoke.terrain(grass,GRASS);r.party.refreshVision();
+            act(r,p,Kind.CELL,grass,0,true);
+            check(p.pos==grass&&p.invisible>0&&p.buff(Invisibility.class)!=null&&h.invisible==0,"native physical owner grass step grants personal Camouflage");
+            int cloneGrass=adjacent(r,copy(p));ShadowCloneThirdGearSmoke.terrain(cloneGrass,GRASS);r.party.refreshVision();
+            copy(p).move(cloneGrass);r.party.refreshVision();
+            check(copy(p).pos==cloneGrass&&copy(p).invisible==0&&copy(p).buff(Invisibility.class)==null,
+                    "native physical clone grass step does not gain unowned passive Camouflage");
+
+            ShadowCloneMoreGearSmoke.armor(r,p,12,new com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.AntiMagic());
+            int magic=45,heroHP=p.HP,copyHP=copy(p).HP,peerHP=h.HP;
+            p.damage(magic,com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfMagicMissile.class,DamageTag.MAGICAL);
+            copy(p).damage(magic,com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfMagicMissile.class,DamageTag.MAGICAL);
+            check(heroHP-p.HP<magic&&copyHP-copy(p).HP==magic&&h.HP==peerHP&&copy(p).isAlive()
+                    &&copy(p).glyphLevel(com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.AntiMagic.class)<0,
+                    "native magic mitigation applies only where original worn glyph exists, not physical copied on-hit armor");
+            Invisibility invisible=p.buff(Invisibility.class);
+            check(invisible!=null&&p.invisible>0,"actual remaining personal Camouflage actor");
+            v.put("invisibility",invisible.id());v.put("invisibilityTime",ShadowCloneSmoke.time(invisible));
+        }
+        static void checkRandomPool()throws Exception{
+            java.lang.reflect.Field f=com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Unstable.class.getDeclaredField("randomEnchants");
+            f.setAccessible(true);Class<?>[] actual=(Class<?>[])f.get(null);
+            String[] original={"Blazing","Blocking","Blooming","Chilling","Kinetic","Corrupting","Elastic","Grim","Lucky","Shocking","Vampiric","Sweeping","Venomous","Vorpal","Eldritch","Crystal"};
+            check(actual.length==original.length,"original full Unstable native random pool not pruned");
+            for(int i=0;i<actual.length;i++)check(actual[i].getSimpleName().equals(original[i]),"original random dispatch class "+i);
+        }
+        static int seen(Rat target,Hero owner){
+            int mask=0;
+            Poison poison=target.buff(Poison.class);
+            if(poison!=null){check(poison.responsibleChar(target)==owner,"actual random Venomous source");mask|=1;}
+            Burning burning=target.buff(Burning.class);
+            if(burning!=null){check(burning.responsibleChar(target)==owner,"actual random Blazing source");mask|=2;}
+            Bleeding bleeding=target.buff(Bleeding.class);
+            if(bleeding!=null){check(bleeding.responsibleChar(target)==owner,"actual random Vorpal source");mask|=4;}
+            if(target.buff(Chill.class)!=null)mask|=8;
+            if(copy(owner).buff(com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Blocking.BlockBuff.class)!=null)mask|=16;
+            return mask;
+        }
+        static Buff dot(Rat target){
+            if(target.buff(Poison.class)!=null)return target.buff(Poison.class);
+            if(target.buff(Burning.class)!=null)return target.buff(Burning.class);
+            return target.buff(Bleeding.class);
+        }
+        static Rat unstable(CoopGeneratedRun r,Hero h,Bundle v)throws Exception{
+            checkRandomPool();
+            ShadowCloneMoreGearSmoke.kinetic(r,h);
+            Buff stored=copy(h).buff(ShadowCloneMoreGearSmoke.KINETIC);
+            check(stored!=null,"native saved overkill bonus before random weapon swap");
+            ShadowCloneOrdinaryGearSmoke.weapon(r,h,new com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Sword(),30,
+                    new com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Unstable());
+            Rat rat=ShadowCloneGearSmoke.target(r,h);rat.HP=rat.HT=50000;
+            Actor.rebaseCoopActor(rat,600f);ShadowCloneSmoke.command(r,h,rat.pos);
+            check(copy(h).buff(ShadowCloneMoreGearSmoke.KINETIC)==stored,"real conserved native state survives physical equipment swap until actual attack");
+            int effects=0,seat=r.party.slotOf(h);boolean spent=false;
+            for(int i=0;i<2000&&(!spent||Integer.bitCount(effects)<2||dot(rat)==null);i++){
+                Actor due=r.driver.due();int hp=rat.HP;
+                long dealt=r.party.combatStats().run(seat).dealt,peer=r.party.combatStats().run(1-seat).dealt;
+                CoopWandAreaSmoke.next(r);
+                if(due==copy(h)){
+                    // Blooming and Elastic still go through the same actual
+                    // pool. Preserve every native result; observed status can
+                    // be produced only by the unchanged random dispatcher.
+                    check(r.party.combatStats().run(seat).dealt==dealt+hp-rat.HP&&r.party.combatStats().run(1-seat).dealt==peer,
+                            "actual random native copy damage has exact owner");
+                    int e=seen(rat,h);effects|=e;
+                    if(copy(h).buff(ShadowCloneMoreGearSmoke.KINETIC)!=stored)spent=true;
+                }
+            }
+            Buff effect=dot(rat);
+            check(spent&&Integer.bitCount(effects)>=2&&effect!=null&&rat.isAlive(),"real unchanged Unstable dispatch, actual conserved damage consumption and varied delayed status");
+            v.put("enemy",rat.id());v.put("dot",effect.id());v.put("dotTime",ShadowCloneSmoke.time(effect));
+            v.put("observed",effects);
+            return rat;
+        }
+        static void write(CoopGeneratedRun r,int seat,String path,boolean glyphs)throws Exception{
+            ShadowCloneGearSmoke.configure(r,seat,false);Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            Bundle v=new Bundle();if(glyphs)passive(r,h,p,v);else unstable(r,h,v);
+            Bundle root=r.checkpoint();root.put("positive_clone_verify",v);
+            try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){store.write(root);}
+            System.out.println("PASS native copied "+(glyphs?"five passive positive glyphs and actual hero speed/steps":"full Unstable random dispatch and real copied status")+" seat="+seat);
+        }
+        static void read(int seat,String path,boolean glyphs)throws Exception{
+            try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){
+                Bundle root=store.read(),v=root.getBundle("positive_clone_verify");
+                try(CoopGeneratedRun r=CoopGeneratedRun.restore(root)){
+                    Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+                    for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                    CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                    if(glyphs){
+                        Buff invisible=p.buff(Invisibility.class);
+                        check(invisible!=null&&invisible.id()==v.getInt("invisibility")&&p.invisible>0&&h.invisible==0&&copy(p).invisible==0,
+                                "fresh JVM original personal Camouflage only, native physical clone unaffected");
+                        ShadowCloneSmoke.near(ShadowCloneSmoke.time(invisible),v.getFloat("invisibilityTime"),"saved personal Invisibility deadline");
+                        check(p.glyphLevel(com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.AntiMagic.class)>=0
+                                &&copy(p).glyphLevel(com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.AntiMagic.class)<0,
+                                "exact current genuine worn glyph after fresh JVM");
+                    }else{
+                        Rat enemy=(Rat)Actor.findById(v.getInt("enemy"));Buff effect=(Buff)Actor.findById(v.getInt("dot"));
+                        check(effect!=null&&effect.target==enemy&&((Char.DeathAttribution)effect).responsibleChar(enemy)==h
+                                &&h.belongings.weapon() instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Sword
+                                &&((com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon)h.belongings.weapon()).enchantment instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Unstable,
+                                "fresh JVM actual random copied native source and equipped dispatcher");
+                        ShadowCloneSmoke.near(ShadowCloneSmoke.time(effect),v.getFloat("dotTime"),"stored random copied effect deadline");
+                        boolean tick=false;
+                        for(int i=0;i<500&&!tick;i++){
+                            Actor due=r.driver.due();int hp=enemy.HP;long dealt=r.party.combatStats().run(seat).dealt,peer=r.party.combatStats().run(1-seat).dealt;
+                            CoopWandAreaSmoke.next(r);
+                            if(due==effect){
+                                check(enemy.HP<hp&&r.party.combatStats().run(seat).dealt==dealt+hp-enemy.HP&&r.party.combatStats().run(1-seat).dealt==peer,
+                                        "continued native random delayed effect real owner damage after restore");
+                                tick=true;
+                            }
+                        }
+                        check(tick,"actual restored random proc ticked");
+                    }
+                    System.out.println("PASS fresh JVM native copied "+(glyphs?"passive actual glyph and personal invisibility":"Unstable and random delayed actor continuation")+" seat="+seat);
+                }
+            }
+        }
+        public static int[] networkFixture(CoopGeneratedRun r,int seat){
+            ShadowCloneGearSmoke.configure(r,seat,false);
+            Hero h=r.party.heroes()[seat];
+            ShadowCloneOrdinaryGearSmoke.weapon(r,h,new com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Sword(),30,
+                    new com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Unstable());
+            Rat enemy=ShadowCloneGearSmoke.target(r,h);enemy.HP=enemy.HT=50000;Actor.rebaseCoopActor(enemy,600f);return new int[]{enemy.pos,enemy.id()};
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);boolean glyphs="glyph".equals(args[3]);
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-shadow-positive-"),"0.3.2fix1",1006);
+            if("read".equals(args[1]))read(seat,args[2],glyphs);
+            else try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.ROGUE,HeroClass.ROGUE)){write(r,seat,args[2],glyphs);}
+        }
+    }
 }
