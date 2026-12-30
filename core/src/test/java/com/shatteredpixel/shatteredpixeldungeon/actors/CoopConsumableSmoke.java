@@ -1511,6 +1511,13 @@ public final class CoopConsumableSmoke {
             Hero a=party.heroes()[0],b=party.heroes()[1];WarEquipmentLoans book=battle.loans();
             Item weapon=book.loan(loanIds[0]).item(),armor=book.loan(loanIds[1]).item(),wand=book.loan(rangedIds[0]).item();
             fillNativePack(a);fillNativePack(b);
+            // Specialized wand storage can still accept native wands when ordinary weapon slots are full.
+            boolean wandFull=false;
+            for(int i=0;i<200;i++){
+                Wand filler=new WandOfMagicMissile();
+                if(!filler.collect(b.belongings.backpack)){wandFull=true;break;}
+            }
+            check(wandFull,"controlled specialized wand storage also full");
             int heaps=groundItemCount(weapon);
             int armorHeaps=groundItemCount(armor);
             check(battle.startWave(a),"real native wave starts with controlled full packs");
@@ -1528,6 +1535,8 @@ public final class CoopConsumableSmoke {
             Actor.addDelayed(new Actor(){
                 {actPriority=VFX_PRIO;}
                 @Override protected boolean act(){
+                    warrior.damage(10000,actualEnemy,DamageTag.PHYSICAL);
+                    check(warrior.isAlive()&&warrior.HP==1,"native warrior one-time lethal protection used, not bypassed");
                     warrior.damage(10000,actualEnemy,DamageTag.PHYSICAL);
                     Actor.remove(this);return true;
                 }
@@ -1575,6 +1584,11 @@ public final class CoopConsumableSmoke {
                     &&!com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(b),
                     "native cleanup and restriction release are not blocked by full inventories");
             first=party.warReturnIds(a);second=party.warReturnIds(b);
+            System.out.println("War escrow diagnostic owner counts="+first.size()+","+second.size()
+                    +" wandOwner="+party.slotOf(party.ownerOf(wand))+" pack sizes="+a.belongings.backpack.items.size()+"/"+a.belongings.backpack.capacity()
+                    +","+b.belongings.backpack.items.size()+"/"+b.belongings.backpack.capacity());
+            for(long id:first)System.out.println("War escrow seat0 id="+id+" type="+party.warReturnItem(a,id).getClass().getSimpleName());
+            for(long id:second)System.out.println("War escrow seat1 id="+id+" type="+party.warReturnItem(b,id).getClass().getSimpleName());
             check(first.size()==1&&second.size()==2&&party.warReturnItem(a,first.get(0))==weapon
                     &&party.warReturnItem(b,second.get(0))==armor&&party.warReturnItem(b,second.get(1))==wand
                     &&!party.claimWarReturn(a,first.get(0))&&!party.claimWarReturn(b,second.get(1)),
@@ -1633,7 +1647,7 @@ public final class CoopConsumableSmoke {
                             &&((Wand)items[2]).curCharges==1&&((Wand)items[2]).partialCharge==0.375f,"fresh JVM real exact equipment and charge state");
                     for(Hero owner:owners){
                         java.util.List<Item> fillers=new java.util.ArrayList<>();
-                        for(Item item:owner.belongings)if(item instanceof Shortsword&&item.level()==0)fillers.add(item);
+                        for(Item item:owner.belongings)if(item instanceof Shortsword&&item.level()==0||item instanceof WandOfMagicMissile&&item.level()==0)fillers.add(item);
                         for(Item filler:fillers)filler.detachAll(owner.belongings.backpack);
                     }
                     for(int i=0;i<3;i++)check(party.claimWarReturn(owners[i],ids[i])
