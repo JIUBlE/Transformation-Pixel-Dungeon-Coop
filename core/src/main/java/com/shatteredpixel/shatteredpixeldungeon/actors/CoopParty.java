@@ -12,6 +12,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.DarkHook;
 import com.shatteredpixel.shatteredpixeldungeon.Challenges;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ChaosMagicFury;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.TimeStasis;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.Torch;
@@ -1178,6 +1179,7 @@ public final class CoopParty implements AutoCloseable {
     }
 
     private void leaveFloor(){
+        ChaosMagicFury.cancelForCoopFloorDeparture();
         for(Hero h:heroes())Challenge.finishForCoop(h,true);
         for (Hero h : heroes()) {
             Level.beforeCoopTransition(h);

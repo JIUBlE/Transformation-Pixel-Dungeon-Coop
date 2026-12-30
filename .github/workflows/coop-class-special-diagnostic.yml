@@ -1,8 +1,8 @@
-name: Isolated native Tower chaos diagnostic (not release)
+name: Isolated native deferred Tower Fury diagnostic (not release)
 on:
   push:
     branches:
-      - coop/v89-chaos-ci
+      - coop/v90-fury-ci
   workflow_dispatch:
 
 permissions:
@@ -21,5 +21,5 @@ jobs:
           java-version: '17'
       - name: Privacy check
         run: python3 scripts/privacy_guard.py --revision HEAD
-      - name: Java compile, encoding, actual chaos event matrix and dual authenticated clients
-        run: bash ./gradlew :core:verifyMessageEncoding :core:test --tests '*MessageEncodingRegressionTest' :core:runCoopTowerChaosSmoke --configure-on-demand --no-problems-report --console=plain --no-daemon
+      - name: Java compile, encoding, actual Fury deferred actor matrix and dual authenticated clients
+        run: bash ./gradlew :core:verifyMessageEncoding :core:test --tests '*MessageEncodingRegressionTest' :core:runCoopTowerFurySmoke --configure-on-demand --no-problems-report --console=plain --no-daemon

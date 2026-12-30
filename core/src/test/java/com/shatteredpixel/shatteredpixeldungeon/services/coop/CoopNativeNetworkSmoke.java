@@ -3291,4 +3291,67 @@ public final class CoopNativeNetworkSmoke {
             }
         }
     }
+    public static final class TowerFuryNetworkSmoke {
+        private static JsonValue reward(Remote r){
+            for(JsonValue f:r.packets)if("frame".equals(f.getString("type"))
+                    &&CoopSlimeNetworkSmoke.buff(player(f,0),"Invulnerability")
+                    &&CoopSlimeNetworkSmoke.buff(player(f,1),"Invulnerability")
+                    &&CoopSlimeNetworkSmoke.buff(player(f,0),"Bless")
+                    &&CoopSlimeNetworkSmoke.buff(player(f,1),"Bless"))return f;
+            return null;
+        }
+        public static void main(String[] args)throws Exception {
+            int seat=Integer.parseInt(args[0]);long seed=Long.parseLong(args[1]);
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);AtomicReference<Throwable> failure=new AtomicReference<>();
+            java.util.concurrent.atomic.AtomicInteger aim=new java.util.concurrent.atomic.AtomicInteger(-1);
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-fury-wire-"),"0.3.2fix1",1006);
+                    com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke.TowerFurySmoke.prepare(seat);
+                    aim.set(com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke.TowerFurySmoke.aim);
+                    com.watabou.utils.Random.restoreCoopBase(seed);
+                    java.lang.reflect.Constructor<CoopGeneratedRun> ctor=CoopGeneratedRun.class.getDeclaredConstructor(Level.class,CoopParty.class);
+                    ctor.setAccessible(true);
+                    try(CoopGeneratedRun run=ctor.newInstance(Dungeon.level,
+                            com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke.TowerFurySmoke.party)){server.serve(run);}
+                }catch(Throwable t){failure.set(t);server.close();}
+            },"native-fury-authority");authority.start();
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                await(()->stable(a,b)&&a.client.ready()&&b.client.ready(),a,b);
+                check(a.f().getInt("dueSlot")==seat&&reward(a)==null&&reward(b)==null,"actual input owner at original negative Fury boundary");
+                Remote own=seat==0?a:b,peer=seat==0?b:a;
+                JsonValue wand=TowerChaosNetworkSmoke.wand(own),foreign=TowerChaosNetworkSmoke.wand(peer);
+                int handle=wand.getInt("handle"),charge=wand.getInt("wandCharges"),otherCharge=foreign.getInt("wandCharges");
+                int actor=player(own.f(),seat).getInt("id");
+                float time=own.f().getFloat("time"),next=player(own.f(),seat).getFloat("nextTime");
+                float peerNext=player(peer.f(),1-seat).getFloat("nextTime");
+                long bad=own.client.submit(Kind.ZAP_WAND,foreign.getInt("handle"),aim.get());
+                check(bad>=0,"real foreign wand request");
+                await(()->own.rejected(bad)||own.ack(bad,false),a,b);await(()->stable(a,b),a,b);
+                check(reward(a)==null&&reward(b)==null&&own.f().getFloat("time")==time
+                        &&player(own.f(),seat).getFloat("nextTime")==next
+                        &&TowerChaosNetworkSmoke.wand(own).getInt("wandCharges")==charge,"foreign action cannot schedule Fury");
+                long rev=own.f().getLong("revision");long seq=own.client.submit(Kind.ZAP_WAND,handle,aim.get());
+                check(seq>=0,"real authenticated physical cast");
+                await(()->own.event(actor,"ZAP_WAND",rev)!=null&&peer.event(actor,"ZAP_WAND",rev)!=null,a,b);
+                await(()->reward(a)!=null&&reward(b)!=null,a,b);
+                JsonValue x=reward(a),y=reward(b);
+                check(x.getLong("revision")==y.getLong("revision")&&x.getFloat("time")==next&&y.getFloat("time")==next
+                        &&player(x,seat).getFloat("nextTime")==next+1f&&player(y,seat).getFloat("nextTime")==next+1f
+                        &&player(x,1-seat).getFloat("nextTime")==peerNext&&player(y,1-seat).getFloat("nextTime")==peerNext,
+                        "native original deferred effect at same actual caster due time; only physical action spends a turn"
+                                +" due="+next+" preframe="+time+" effect="+x.getFloat("time")
+                                +" ownerAfter="+player(x,seat).getFloat("nextTime")+" peerBefore="+peerNext+" peerAfter="+player(x,1-seat).getFloat("nextTime"));
+                await(()->stable(a,b),a,b);
+                check(TowerChaosNetworkSmoke.wand(own).getInt("wandCharges")==charge-1
+                        &&TowerChaosNetworkSmoke.wand(peer).getInt("wandCharges")==otherCharge,"only caster loses physical charge");
+                System.out.println("PASS two real TCP seats owner="+seat+" native deferred mass invulnerability+bless same revision/time, foreign denial and one physical charge");
+            }finally{
+                server.close();authority.join(10000);check(!authority.isAlive(),"actual Fury authority stopped");
+                if(failure.get()!=null)throw new AssertionError("native Fury authority failure",failure.get());
+            }
+        }
+    }
+
 }

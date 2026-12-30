@@ -646,6 +646,8 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
             castContext=null;
         }
         finishWandUse(owner,owner,true,chaos,effectiveLevel);
+        if (owner.buff(WildMagic.WildMagicTracker.class) == null)
+            com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ChaosMagicFury.onCompletedCast(owner,target);
         return true;
     }
 

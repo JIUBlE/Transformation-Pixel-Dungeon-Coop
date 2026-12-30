@@ -4214,3 +4214,44 @@ tasks.register('runCoopTowerChaosSmoke') {
     }
 }
 tasks.named('runCoopNativeWarEntrySmoke') { dependsOn tasks.named('runCoopTowerChaosSmoke') }
+
+/** Native deferred negative-Fury subset. The full original null-origin
+ * effect table is retained; unadapted selections remain gate blockers. */
+tasks.register('runCoopTowerFurySmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        def runActor = { String mode, String effect, String seat, File room ->
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke$TowerFurySmoke'
+                workingDir = rootProject.projectDir
+                args mode, effect, seat, room.absolutePath
+                systemProperty 'file.encoding','UTF-8'
+            }
+        }
+        ['0','1'].each { seat ->
+            ['MassInvuln','Levitate','HealthTransfer','Alarm','NONE'].each { effect ->
+                def room = java.nio.file.Files.createTempDirectory('tpd-fury-room-').toFile()
+                try {
+                    ['write','read'].each { phase -> runActor(phase,effect,seat,room) }
+                } finally { delete room }
+            }
+            def room = java.nio.file.Files.createTempDirectory('tpd-fury-lifecycle-').toFile()
+            try {
+                ['cancel','downed','mob','revoke','depart'].each { mode -> runActor(mode,'NONE',seat,room) }
+            } finally { delete room }
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke$TowerFuryNetworkSmoke'
+                workingDir = rootProject.projectDir
+                // Fixed native RNG state, calibrated against the original
+                // seven random draws of this real controlled Disintegration
+                // cast; the full native table selects MassInvuln afterwards.
+                args seat,'36619075569115'
+                systemProperty 'file.encoding','UTF-8'
+            }
+        }
+    }
+}
+tasks.named('runCoopNativeWarEntrySmoke') { dependsOn tasks.named('runCoopTowerFurySmoke') }
