@@ -1,8 +1,8 @@
-name: v123 native mine armored boss, warning and reciprocal stair GL (diagnostic only)
+name: v123 fixed original armored boss sprite and reciprocal mine GL (diagnostic only)
 on:
   push:
     branches:
-      - coop/v123-mining-branch-gl-diagnostic
+      - coop/v123-mining-branch-sprite-fix-diagnostic
   workflow_dispatch:
 permissions:
   contents: read

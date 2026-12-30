@@ -1439,6 +1439,13 @@ public final class CoopNativeScene extends PixelScene {
                     }else im.alpha(feint?.6f:.55f);
                 }catch(RuntimeException ignored){}
             }
+            else if("GnollGeomancerSprite".equals(e.getString("spriteType",null))){
+                // Actual visible public native RockArmor state, not a local
+                // combat simulation or extra/private actor disclosure.
+                boolean armored=false;
+                for(JsonValue buff:e.get("buffs"))if("RockArmor".equals(buff.asString())){armored=true;break;}
+                im=new CoopNativeSpriteCatalog.GeomancerImage(armored);
+            }
             else if("PylonSprite".equals(e.getString("spriteType",null)))im=new Image(Assets.Sprites.PYLON,e.getBoolean("hostile")?10:0,0,10,20);
             else if("DM300Sprite".equals(e.getString("spriteType",null)))im=CoopNativeSpriteCatalog.dm300(shown.get("boss")!=null&&!shown.get("boss").isNull()&&shown.get("boss").getBoolean("supercharged",false));
             else if("WardSprite".equals(e.getString("spriteType",null))) im=CoopNativeSpriteCatalog.ward(e.getInt("summonTier",1));
@@ -1578,7 +1585,7 @@ public final class CoopNativeScene extends PixelScene {
     }
     private boolean visible(int cell,int w,String fov){return cell>=0&&cell<fov.length()&&cell%w>=left&&cell%w<left+cols&&cell/w>=top&&cell/w<top+rows&&fov.charAt(cell)=='1';}
     private void place(Image im,int at,int w){
-        float scale=Math.min(1f,16f/Math.max(im.width,im.height));im.scale.set(scale);
+        float scale=im instanceof CoopNativeSpriteCatalog.GeomancerImage?1.25f:Math.min(1f,16f/Math.max(im.width,im.height));im.scale.set(scale);
         im.x=originX+(at%w-left)*TILE+(TILE-im.width*scale)/2;
         im.y=originY+(at/w-top)*TILE+TILE-im.height*scale;
     }

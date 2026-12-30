@@ -1893,9 +1893,54 @@ public final class CoopTransitionSmoke {
         static com.watabou.utils.Bundle state(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollGeomancer m){
             com.watabou.utils.Bundle b=new com.watabou.utils.Bundle();m.storeInBundle(b);return b;
         }
-        static void prepareHazard(CoopGeneratedRun r,int seat,boolean throwing){
+        /** Choose from the CURRENT physical generated map before a native
+         * ability decision. A native fall may replace an old approach with a
+         * boulder or consume a throw source; never keep a stale fixed target. */
+        static int chooseHazardTarget(CoopGeneratedRun r,int seat,boolean throwing){
             com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollGeomancer m=boss(r);
             Hero owner=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];Level floor=r.floor;
+            if(m.fieldOfView==null)m.fieldOfView=new boolean[floor.length()];
+            floor.updateFieldOfView(m,m.fieldOfView);
+            // Retreat the fixture peer to an actually walkable place outside
+            // boss FOV so native AI cannot substitute the untested target.
+            int refuge=-1;
+            if(floor.insideMap(floor.entrance())&&floor.passable[floor.entrance()]&&!m.fieldOfView[floor.entrance()]
+                    &&(Actor.findChar(floor.entrance())==null||Actor.findChar(floor.entrance())==peer))refuge=floor.entrance();
+            else for(int c=0;c<floor.length();c++)if(floor.insideMap(c)&&floor.passable[c]&&!floor.pit[c]
+                    &&floor.traps.get(c)==null&&!m.fieldOfView[c]&&(Actor.findChar(c)==null||Actor.findChar(c)==peer)){
+                if(refuge<0||floor.distance(c,m.pos)>floor.distance(refuge,m.pos))refuge=c;
+            }
+            check(refuge>=0,"actual native peer refuge outside boss FOV");
+            peer.pos=refuge;
+            int chosen=-1,best=0,old=owner.pos;
+            for(int c=0;c<floor.length();c++){
+                Char occupant=Actor.findChar(c);
+                if(!floor.insideMap(c)||!m.fieldOfView[c]||!floor.passable[c]||floor.pit[c]||floor.traps.get(c)!=null
+                        ||floor.getTransition(c)!=null||occupant!=null&&occupant!=owner||floor.distance(c,m.pos)<2)continue;
+                boolean barricade=false;
+                for(int off:PathFinder.NEIGHBOURS8)if(floor.map[c+off]==Terrain.BARRICADE||floor.map[c+off]==Terrain.ENTRANCE)barricade=true;
+                if(!throwing){
+                    if(!barricade){chosen=c;break;}
+                    continue;
+                }
+                owner.pos=c;
+                int rocks=0;
+                for(int i=0;i<floor.length();i++)if(m.fieldOfView[i]&&floor.map[i]==Terrain.MINE_BOULDER
+                        &&new com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica(i,c,
+                        com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica.PROJECTILE).collisionPos==c)rocks++;
+                if(rocks<2)continue;
+                // Native AI always prefers a throw next to a barricade.
+                // Else retain the legal cell with the most physical sources.
+                if(barricade){chosen=c;break;}
+                if(rocks>best){chosen=c;best=rocks;}
+            }
+            owner.pos=old;
+            if(chosen>=0){owner.pos=chosen;r.party.refreshVision();m.aggro(owner);}
+            return chosen;
+        }
+        static void prepareHazard(CoopGeneratedRun r,int seat,boolean throwing){
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollGeomancer m=boss(r);
+            Hero owner=r.party.heroes()[seat];Level floor=r.floor;
             if(throwing){
                 // Actual original second HP bracket supports two boulders.
                 owner.belongings.weapon().upgrade(100);killLink(r,seat);strip(r,seat);attack(r,seat,m);
@@ -1913,46 +1958,33 @@ public final class CoopTransitionSmoke {
                 // artificial timers or pending actors.
                 for(int i=0;i<floor.length();i++)if(floor.map[i]==Terrain.MINE_BOULDER)Level.set(i,Terrain.EMPTY);
             }
-            if(m.fieldOfView==null)m.fieldOfView=new boolean[floor.length()];
-            floor.updateFieldOfView(m,m.fieldOfView);
-            peer.pos=floor.entrance();
-            int chosen=-1;
-            for(int c=0;c<floor.length();c++){
-                if(!floor.insideMap(c)||!m.fieldOfView[c]||!floor.passable[c]||floor.pit[c]||floor.traps.get(c)!=null
-                        ||floor.getTransition(c)!=null||Actor.findChar(c)!=null||floor.distance(c,m.pos)<2)continue;
-                boolean barricade=false;
-                for(int off:PathFinder.NEIGHBOURS8)if(floor.map[c+off]==Terrain.BARRICADE||floor.map[c+off]==Terrain.ENTRANCE)barricade=true;
-                if(!throwing&&barricade)continue;
-                int rocks=0;
-                if(throwing){
-                    owner.pos=c;
-                    for(int i=0;i<floor.length();i++)if(m.fieldOfView[i]&&floor.map[i]==Terrain.MINE_BOULDER
-                            &&new com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica(i,c,
-                            com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica.PROJECTILE).collisionPos==c)rocks++;
-                    if(rocks<2)continue;
-                }
-                chosen=c;if(!throwing||barricade)break;
-            }
+            int chosen=chooseHazardTarget(r,seat,throwing);
             check(chosen>=0,"actual native multi-boulder/rockfall target geometry");
-            owner.pos=chosen;r.party.refreshVision();m.aggro(owner);
             for(int i=0;i<1000;i++){
                 com.watabou.utils.Bundle b=state(m);
                 if(throwing&&b.contains("rock_from_pos")){
                     int count=0;for(int c:b.getIntArray("rock_from_pos"))if(c>=0)count++;
                     if(count==2&&b.getInt("rock_to_pos")==owner.pos)return;
                 }
-                if(!throwing&&m.buff(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollGeomancer.GnollRockFall.class)!=null)return;
-                // If native AI first chooses fall, its actual warning and
-                // damage resolve; original alternating preference then throws.
-                // Restore the fixture target to its selected cell only when
-                // no pending attack is awaiting resolution.
-                if(m.coopThrowWarningCells().length==0&&m.buff(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollGeomancer.GnollRockFall.class)==null
-                        &&floor.passable[chosen]&&Actor.findChar(chosen)==null){owner.pos=chosen;r.party.refreshVision();m.aggro(owner);}
-                if(throwing&&m.buff(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollGeomancer.GnollRockFall.class)!=null){
-                    // Native warning is left to expire; don't let an earlier
-                    // random warning obstruct its own next real throw geometry.
-                    owner.pos=peer.pos==floor.entrance()?adjacent(floor,peer.pos):floor.entrance();
-                    r.party.refreshVision();
+                com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollGeomancer.GnollRockFall pending=
+                        m.buff(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollGeomancer.GnollRockFall.class);
+                if(!throwing&&pending!=null)return;
+                // Let every original scheduled attack resolve. If the native
+                // random choice was a fall, controlled fixture retreat avoids
+                // its warned cells. Re-select CURRENT feasible physical
+                // geometry after resolution, rather than teleport back into
+                // a now-solid previous target.
+                if(throwing&&pending!=null){
+                    java.util.HashSet<Integer> warned=new java.util.HashSet<>();for(int c:pending.warningCells())warned.add(c);
+                    if(warned.contains(owner.pos)){
+                        for(int c=0;c<floor.length();c++)if(floor.insideMap(c)&&floor.passable[c]&&!floor.pit[c]
+                                &&floor.traps.get(c)==null&&!warned.contains(c)&&Actor.findChar(c)==null){
+                            owner.pos=c;r.party.refreshVision();break;
+                        }
+                    }
+                }else if(!b.contains("rock_from_pos")){
+                    chosen=chooseHazardTarget(r,seat,throwing);
+                    check(chosen>=0,"actual remaining native physical target after prior warning");
                 }
                 MiningGnollHazardSmoke.tick(r);
             }

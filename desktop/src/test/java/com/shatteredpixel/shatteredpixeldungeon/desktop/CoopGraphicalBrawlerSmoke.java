@@ -2020,8 +2020,13 @@ public final class CoopGraphicalBrawlerSmoke {
                                         &&f.getInt("miningGeomancerId")== (slot==owner?m.getInt("id"):-1),
                                         "actual original native armored boss sprite/private physical capability");
                                 java.util.Map<?,?> drawn=(java.util.Map<?,?>)field("drawn").get(scene);
-                                check(drawn.get(m.getInt("id")) instanceof com.watabou.noosa.Image
-                                        &&((com.watabou.noosa.Image)drawn.get(m.getInt("id"))).visible,"actual drawn original boss image");
+                                Object live=drawn.get(m.getInt("id"));
+                                check(live instanceof com.watabou.noosa.Image,"actual drawn original boss, not fallback square");
+                                com.watabou.noosa.Image sprite=(com.watabou.noosa.Image)live;
+                                check(sprite.visible&&sprite.width==12f&&sprite.height==16f&&sprite.scale.x==1.25f
+                                        &&sprite.texture==com.watabou.gltextures.TextureCache.get(com.shatteredpixel.shatteredpixeldungeon.Assets.Sprites.GNOLL_GEOMANCER)
+                                        &&Math.abs(sprite.frame().top-.5f)<.001f,
+                                        "original native armored statue 21st atlas frame and original 1.25 scale");
                                 shield=m.getInt("shield");picture("armor-before");
                                 if(slot!=owner){ShadowCloneCommandGraphicalSmoke.pointer(scene,target,f);next(1);}
                                 else {marker(root,"mine-owner-ready","ok");next(2);}
