@@ -160,10 +160,14 @@ jobs:
             tasks: ":core:runCoopUnblessedHallsSmoke"
           - scope: unblessed-post-amulet-ascent
             tasks: ":core:runCoopUnblessedAscentSmoke"
+          - scope: unblessed-production
+            tasks: ":core:runCoopUnblessedProductionSmoke"
           - scope: wand-wondrous-temperature
             tasks: ":core:runCoopElementalWondrousTemperatureSmoke"
           - scope: wand-wondrous-identity
             tasks: ":core:runCoopElementalWondrousIdentitySmoke"
+          - scope: wand-wondrous-spawn
+            tasks: ":core:runCoopElementalWondrousSpawnSmoke"
           - scope: invitation
             tasks: ":core:runCoopConnectionCodeSmoke"
     steps:
@@ -200,6 +204,10 @@ jobs:
             fixture: "--wondrous-disguise-fixture seat0"
           - scope: wondrous-disguise-seat1
             fixture: "--wondrous-disguise-fixture seat1"
+          - scope: unblessed-seat0
+            fixture: "--unblessed-fixture seat0"
+          - scope: unblessed-seat1
+            fixture: "--unblessed-fixture seat1"
           - scope: hawk-seat0
             fixture: "--hawk-fixture seat0"
           - scope: hawk-seat1

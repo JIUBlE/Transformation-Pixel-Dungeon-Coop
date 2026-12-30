@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only merged into the separate instrumentation APK for the nondebuggable
+     release probe. Never merged into either production app variant. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <queries>
+        <package android:name="com.Transform.Transformpixeldungeon.coop" />
+    </queries>
+    <application>
+        <provider
+            android:name="com.shatteredpixel.shatteredpixeldungeon.android.CoopAndroidProbeMailbox"
+            android:authorities="com.Transform.Transformpixeldungeon.coop.test.tpd-probe"
+            android:exported="true"
+            android:grantUriPermissions="false" />
+    </application>
+</manifest>

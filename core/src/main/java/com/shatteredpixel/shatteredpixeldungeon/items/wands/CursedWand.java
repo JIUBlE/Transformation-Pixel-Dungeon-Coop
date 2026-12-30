@@ -357,6 +357,10 @@ public class CursedWand {
         // origin selects exactly this native effect, without wand proc.
         if(effect instanceof Explosion)return Bomb.coopBlastAllowed(bolt.collisionPos);
         if(effect instanceof SummonSheep)return FlockTrap.coopCastAllowed(bolt.collisionPos);
+        if(effect instanceof RandomAreaEffect)return Random.previewCoopBase(()->elementalTrapAreaAllowed(owner,bolt.collisionPos,Random.Int(3)));
+        if(effect instanceof RandomPlant)return elementalPlantAllowed(bolt.collisionPos);
+        if(effect instanceof SummonMonsters)return positive?ScrollOfMirrorImage.coopCurseImagesAllowed(bolt.collisionPos)
+                :SummoningTrap.coopCastAllowed(bolt.collisionPos);
         if(effect instanceof LightningBolt||effect instanceof HeroShapeShift||effect instanceof AbortRetryFail)return true;
         if(effect instanceof Geyser)return elementalGeyserAllowed(owner,bolt.collisionPos);
         if(effect instanceof SheepPolymorph)return SheepPolymorph.coopAllowed(Actor.findChar(bolt.collisionPos));
@@ -371,6 +375,50 @@ public class CursedWand {
                 ||effect instanceof RandomTeleport||effect instanceof SelfOoze||effect instanceof HealthTransfer
                 ||effect instanceof Levitate||effect instanceof MassInvuln||effect instanceof Alarm
                 ||effect instanceof CurseEquipment&&positive;
+    }
+
+    private static boolean elementalTrapAreaAllowed(Hero owner,int center,int kind){
+        Level floor=Dungeon.level;
+        ArrayList<Integer> cells=new ArrayList<>();
+        for(int delta:PathFinder.NEIGHBOURS9){
+            int cell=center+delta;
+            if(cell<0||cell>=floor.length())return false;
+            if(!floor.solid[cell]){
+                if(!floor.insideMap(cell))return false;
+                cells.add(cell);
+            }
+        }
+        switch(kind){
+            case 0:return com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.duelist.ElementalStrike.coopFireDomainAllowed(owner,cells);
+            case 1:return com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.duelist.ElementalStrike.coopColdDomainAllowed(owner,cells);
+            case 2:return com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.duelist.ElementalStrike.coopElectricDomainAllowed(owner,cells);
+            default:return false;
+        }
+    }
+
+    /** The complete current native seed default pool is audited for ordinary
+     * ground plants. The occupied target is not a Lotus pressure callback. */
+    private static boolean elementalPlantAllowed(int cell){
+        Level floor=Dungeon.level;
+        if(!com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap.coopOrdinarySummonFloor()
+                ||!com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap.coopOrdinarySummonPressure(cell)
+                ||Dungeon.isChallenged(Challenges.NO_HERBALISM))return false;
+        for(Char ch:Actor.chars())if(ch instanceof WandOfRegrowth.Lotus&&((WandOfRegrowth.Lotus)ch).inRange(cell))return false;
+        // Fail closed if the default seed pool gains an unaudited class.
+        for(Class<?> type:Generator.Category.SEED.classes)
+            if(type!=com.shatteredpixel.shatteredpixeldungeon.plants.Rotberry.Seed.class
+                    &&type!=com.shatteredpixel.shatteredpixeldungeon.plants.Sungrass.Seed.class
+                    &&type!=com.shatteredpixel.shatteredpixeldungeon.plants.Fadeleaf.Seed.class
+                    &&type!=com.shatteredpixel.shatteredpixeldungeon.plants.Icecap.Seed.class
+                    &&type!=com.shatteredpixel.shatteredpixeldungeon.plants.Firebloom.Seed.class
+                    &&type!=com.shatteredpixel.shatteredpixeldungeon.plants.Sorrowmoss.Seed.class
+                    &&type!=com.shatteredpixel.shatteredpixeldungeon.plants.Swiftthistle.Seed.class
+                    &&type!=com.shatteredpixel.shatteredpixeldungeon.plants.Blindweed.Seed.class
+                    &&type!=com.shatteredpixel.shatteredpixeldungeon.plants.Stormvine.Seed.class
+                    &&type!=com.shatteredpixel.shatteredpixeldungeon.plants.Earthroot.Seed.class
+                    &&type!=com.shatteredpixel.shatteredpixeldungeon.plants.Mageroyal.Seed.class
+                    &&type!=com.shatteredpixel.shatteredpixeldungeon.plants.Starflower.Seed.class)return false;
+        return true;
     }
 
     /** Before the native random direction and water conversion, validate
@@ -473,6 +521,25 @@ public class CursedWand {
             ((LightningBolt)effect).cooperativeEffect(null,owner,bolt,positive);
         }else if(effect instanceof SummonSheep){
             new FlockTrap().set(bolt.collisionPos).activate();
+        }else if(effect instanceof RandomAreaEffect){
+            int kind=Random.Int(3);
+            if(!elementalTrapAreaAllowed(owner,bolt.collisionPos,kind))
+                throw new IllegalStateException("Unsettled native area trap");
+            switch(kind){
+                case 0:{BurningTrap trap=new BurningTrap();trap.pos=bolt.collisionPos;trap.activateFromCursedCast(owner);break;}
+                case 1:{ChillingTrap trap=new ChillingTrap();trap.pos=bolt.collisionPos;trap.activateFromCursedCast(owner);break;}
+                case 2:{ShockingTrap trap=new ShockingTrap();trap.pos=bolt.collisionPos;trap.activateFromCursedCast(owner);break;}
+            }
+        }else if(effect instanceof RandomPlant){
+            // The native default seed roll, real couching and grass
+            // conversion. Later ground pressure is environmental, not
+            // fabricated caster-owned delayed damage.
+            Plant.Seed seed=Generator.randomCoopDefaultSeed(owner.randomMode);
+            if(!seed.ordinaryCoopSeed())throw new IllegalStateException("Unsettled native seed pool");
+            Dungeon.level.plant(seed,bolt.collisionPos);
+        }else if(effect instanceof SummonMonsters){
+            if(positive)ScrollOfMirrorImage.spawnCoopCurseImages(owner,bolt.collisionPos);
+            else new SummoningTrap().set(bolt.collisionPos).activate();
         }else if(effect instanceof HeroShapeShift){
             // Actual caster, native 1000-turn cosmetic transformation.
             effect.effect(null,owner,bolt,positive);

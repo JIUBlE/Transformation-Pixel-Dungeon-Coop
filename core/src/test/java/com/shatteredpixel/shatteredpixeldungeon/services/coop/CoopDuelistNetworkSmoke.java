@@ -2577,4 +2577,118 @@ public final class CoopDuelistNetworkSmoke {
         }
     }
 
+
+    public static final class ElementalWondrousSpawnNetworkSmoke {
+        static boolean area(String k){return com.shatteredpixel.shatteredpixeldungeon.actors.CoopDuelistSmoke.ElementalWondrousSpawnSmoke.areaKind(k);}
+        static boolean plant(String k){return com.shatteredpixel.shatteredpixeldungeon.actors.CoopDuelistSmoke.ElementalWondrousSpawnSmoke.plant(k);}
+        static boolean positive(String k){return k.startsWith("Positive");}
+        static boolean unsafe(String k){return k.endsWith("Unsafe");}
+        static boolean consent(String k){return k.endsWith("Peer")||k.contains("BottleUnsafe");}
+        static String hazard(String k){return com.shatteredpixel.shatteredpixeldungeon.actors.CoopDuelistSmoke.ElementalWondrousSpawnSmoke.hazard(k);}
+        static int count(String k){return com.shatteredpixel.shatteredpixeldungeon.actors.CoopDuelistSmoke.ElementalWondrousSpawnSmoke.count(k);}
+        static JsonValue byId(JsonValue f,int id){return ElementalDisplacementNetworkSmoke.byId(f,id);}
+        static int plantImage(JsonValue f,int c){
+            JsonValue cells=f.get("plants");for(int i=0;i<cells.size;i+=2)if(cells.getInt(i)==c)return cells.getInt(i+1);
+            return -1;
+        }
+        static java.util.Map<Integer,Integer> spawns(JsonValue f,int[] initial,String k,int seat,int c,int w){
+            java.util.TreeMap<Integer,Integer> out=new java.util.TreeMap<>();
+            for(JsonValue e:f.get("entities")){
+                int id=e.getInt("id"),cell=e.getInt("cell");
+                if(e.getInt("slot",-1)>=0||java.util.Arrays.binarySearch(initial,id)>=0)continue;
+                check(cell!=c&&Math.abs(cell%w-c%w)<=1&&Math.abs(cell/w-c/w)<=1,"actual native adjacent spawn");
+                check(positive(k)?e.getString("type").equals("MirrorImage")&&e.getInt("summonOwnerSlot")==seat:
+                        e.getString("alignment").equals("ENEMY")&&e.getInt("summonOwnerSlot")==-1,"actual native summon identity/owner");
+                out.put(id,cell);
+            }
+            return out;
+        }
+        static void cast(Remote a,Remote b,int seat,int target,String k,int c,int w,int[] initial,float delay)throws Exception{
+            Remote h=seat==0?a:b,p=seat==0?b:a;CoopMissileNetworkSmoke.due(a,b,seat);
+            JsonValue prior=h.f();int owner=player(prior,seat).getInt("id"),victim=ElementalStrikeNetworkSmoke.enemy(prior,c).getInt("id");
+            float charge=prior.getFloat("armorCharge"),own=player(prior,seat).getFloat("nextTime"),peer=player(p.f(),1-seat).getFloat("nextTime");
+            if(unsafe(k)){
+                long rev=prior.getLong("revision"),seq=h.client.submit(Kind.TARGET_ARMOR_ABILITY,target,0);
+                await(()->h.ack(seq,false)||h.rejected(seq),a,b);await(()->stable(a,b),a,b);
+                for(JsonValue f:new JsonValue[]{h.f(),p.f()})check(Math.abs(player(f,seat).getFloat("nextTime")-own)<.004f
+                        &&Math.abs(player(f,1-seat).getFloat("nextTime")-peer)<.002f&&byId(f,victim).getInt("hp")==480
+                        &&spawns(f,initial,k,seat,c,w).isEmpty()&&plantImage(f,c)==plantImage(prior,c)
+                        &&f.get("terrain").getInt(c)==prior.get("terrain").getInt(c)
+                        &&!ElementalFlameNetworkSmoke.hazard(f,c,hazard(k)),"unsafe native full domain unchanged in both recipients");
+                check(Math.abs(h.f().getFloat("armorCharge")-charge)<.002f&&h.event(owner,"TARGET_ARMOR_ABILITY",rev)==null
+                        &&p.event(owner,"TARGET_ARMOR_ABILITY",rev)==null,"unsafe native no action receipt or charge");
+                return;
+            }
+            long action=ElementalDotNetworkSmoke.cast(a,b,seat,target);JsonValue hf=FeintNetworkSmoke.actionFrame(h,action),pf=FeintNetworkSmoke.actionFrame(p,action);
+            check(Math.abs(hf.getFloat("armorCharge")-charge+25f)<.002f,"single native debit");
+            for(JsonValue f:new JsonValue[]{hf,pf}){
+                check(Math.abs(player(f,seat).getFloat("nextTime")-own-delay)<.004f&&Math.abs(player(f,1-seat).getFloat("nextTime")-peer)<.002f
+                        &&player(f,seat).getInt("hp")==60&&player(f,1-seat).getInt("hp")==100&&byId(f,victim).getInt("hp")==480,
+                        "no instant native damage or secondary actor action");
+                if(area(k)){
+                    check(ElementalFlameNetworkSmoke.hazard(f,c,hazard(k))&&ElementalFlameNetworkSmoke.hazard(f,player(f,1-seat).getInt("cell"),hazard(k)),
+                            "actual native selected trap hazard in both exact committed frames");
+                }else if(plant(k)){
+                    check(plantImage(f,c)==com.shatteredpixel.shatteredpixeldungeon.actors.CoopDuelistSmoke.ElementalWondrousSpawnSmoke.expectedPlantImage(k)
+                            &&f.get("terrain").getInt(c)==com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.GRASS,"actual native selected plant sprite and grass both frames");
+                }else{
+                    java.util.Map<Integer,Integer> rows=spawns(f,initial,k,seat,c,w);
+                    check(rows.size()==count(k)&&rows.equals(spawns(hf,initial,k,seat,c,w)),"same exact native spawn ids/cells/owner both committed frames");
+                }
+            }
+            if(area(k)){
+                await(()->stable(a,b),a,b);
+                for(int i=0;!ElementalFlameNetworkSmoke.harmful(byId(h.f(),victim),hazard(k));i++){
+                    check(i<30,"actual native delayed hazard");ElementalFlameNetworkSmoke.waitTurn(a,b);
+                }
+                for(JsonValue f:new JsonValue[]{h.f(),p.f()})
+                    check(ElementalFlameNetworkSmoke.harmful(byId(f,victim),hazard(k))&&
+                            (consent(k)?ElementalFlameNetworkSmoke.harmful(player(f,1-seat),hazard(k)):
+                            !ElementalFlameNetworkSmoke.harmful(player(f,1-seat),hazard(k))&&player(f,1-seat).getInt("hp")==100),
+                            "native hazard pulse obeys both-seat collateral consent");
+            }
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String k=args[1],t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();AtomicReference<Float> delay=new AtomicReference<>();
+            AtomicReference<Integer> width=new AtomicReference<>(), center=new AtomicReference<>();AtomicReference<int[]> initial=new AtomicReference<>();
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-native-wondrous-spawn-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,seat==0?HeroClass.DUELIST:HeroClass.WARRIOR,seat==1?HeroClass.DUELIST:HeroClass.WARRIOR)){
+                        center.set(com.shatteredpixel.shatteredpixeldungeon.actors.CoopDuelistSmoke.ElementalWondrousSpawnSmoke.fixture(r,seat,k));
+                        width.set(r.floor.width());initial.set(com.shatteredpixel.shatteredpixeldungeon.actors.CoopDuelistSmoke.ElementalWondrousSpawnSmoke.ids(r));
+                        delay.set(r.party.heroes()[seat].attackDelay());ready.countDown();server.serve(r);
+                    }
+                }catch(Throwable t){failure.set(t);server.close();}
+                finally{ready.countDown();}
+            },"native-wondrous-spawn-authority");authority.start();
+            try{
+                check(ready.await(60,java.util.concurrent.TimeUnit.SECONDS)&&failure.get()==null,"native spawn fixture "+failure.get());
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                    Remote h=seat==0?a:b,p=seat==0?b:a;CoopMissileNetworkSmoke.due(a,b,seat);int target=player(h.f(),seat).getInt("cell")+1;
+                    if(consent(k)){
+                        await(()->stable(a,b),a,b);long first=h.client.submit(Kind.FRIENDLY_FIRE_ON,-1,0);await(()->h.ack(first,true),a,b);
+                        check(!h.f().getBoolean("friendlyFire"),"one vote cannot enable collateral damage");
+                        long second=p.client.submit(Kind.FRIENDLY_FIRE_ON,-1,0);await(()->p.ack(second,true)&&h.f().getBoolean("friendlyFire")&&p.f().getBoolean("friendlyFire"),a,b);
+                    }
+                    cast(a,b,seat,target,k,center.get(),width.get(),initial.get(),delay.get());
+                    await(()->stable(a,b),a,b);
+                    int ownHp=player(h.f(),seat).getInt("hp"),peerHp=player(h.f(),1-seat).getInt("hp");float charge=h.f().getFloat("armorCharge");
+                    int pl=plantImage(h.f(),center.get());
+                    h.close();await(()->p.f().getBoolean("paused"),p);
+                    try(Remote back=new Remote(server.port(),seat,seat==0?t0:t1)){
+                        await(()->stable(seat==0?back:p,seat==0?p:back),back,p);
+                        check(back.f().getInt("armorAbility")==2&&player(back.f(),seat).getInt("hp")==ownHp
+                                &&player(back.f(),1-seat).getInt("hp")==peerHp&&Math.abs(back.f().getFloat("armorCharge")-charge)<.002f
+                                &&plantImage(back.f(),center.get())==pl,"actual native area/plant/summon authenticated reconnect");
+                    }
+                }
+            }finally{server.close();authority.join(15000);}
+            check(!authority.isAlive()&&failure.get()==null,"native spawn authority stopped "+failure.get());
+            System.out.println("PASS real TCP Wondrous "+k+" original null-origin spawn seat "+seat);
+        }
+    }
+
 }

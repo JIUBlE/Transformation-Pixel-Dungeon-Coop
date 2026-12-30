@@ -24,6 +24,7 @@ package com.shatteredpixel.shatteredpixeldungeon.levels.traps;
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Electricity;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
@@ -40,7 +41,18 @@ public class ShockingTrap extends Trap {
 	}
 
 	@Override
-	public void activate() {
+	public void activate() { activate(null); }
+
+    /** Same native trap volume, pressure and assist tracker; only a real
+     * cursed cast carries its authority owner into the deferred blob. */
+    public void activateFromCursedCast(Hero caster){
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        if(party==null||!party.contains(caster)||party.incapacitated(caster)||!Actor.isCurrentActor(caster))
+            throw new IllegalStateException("Invalid native area cast");
+        activate(caster);
+    }
+
+    private void activate(Hero caster) {
 		
 		if (Dungeon.level.heroFOV[pos]){
 			Sample.INSTANCE.play( Assets.Sounds.LIGHTNING );
@@ -49,7 +61,7 @@ public class ShockingTrap extends Trap {
 		for( int i : PathFinder.NEIGHBOURS9) {
 			int p = pos + i;
 			if (!Dungeon.level.solid[p]) {
-				GameScene.add(Blob.seed(pos + i, 10, Electricity.class));
+				GameScene.add(caster==null ? Blob.seed(pos + i, 10, Electricity.class) : Electricity.seedFromCast(p,10,caster));
 			}
 			if (Actor.findChar(p) instanceof Mob){
 				Buff.prolong(Actor.findChar(pos+i), Trap.HazardAssistTracker.class, HazardAssistTracker.DURATION);

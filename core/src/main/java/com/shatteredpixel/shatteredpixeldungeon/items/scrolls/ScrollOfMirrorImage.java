@@ -107,20 +107,48 @@ public class ScrollOfMirrorImage extends Scroll {
         return spawnCoopImagesAt(reader,drone.pos,1);
     }
 
+    /** Admission includes every possible cell in the original occupied
+     * target mirror selection. Never silently prune an unaudited candidate. */
+    public static boolean coopCurseImagesAllowed(int origin){
+        com.shatteredpixel.shatteredpixeldungeon.levels.Level level=Dungeon.level;
+        if(!com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap.coopOrdinarySummonFloor()
+                ||!level.insideMap(origin)||Actor.findChar(origin)==null)return false;
+        for(int delta:PathFinder.NEIGHBOURS9){
+            int cell=origin+delta;
+            if(cell<0||cell>=level.length())return false;
+            if(Actor.findChar(cell)==null&&level.passable[cell]
+                    &&(!coopImageCell(origin,cell)
+                    ||!com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap.coopOrdinarySummonPressure(cell)))return false;
+        }
+        return true;
+    }
+
+    public static int spawnCoopCurseImages(Hero reader,int origin){
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        if(party==null||!party.contains(reader)||party.incapacitated(reader)||!Actor.isCurrentActor(reader)
+                ||!coopCurseImagesAllowed(origin))throw new IllegalStateException("Unsettled native mirror spawn");
+        return spawnCoopImagesAt(reader,origin,NIMAGES);
+    }
+
+    private static boolean coopImageCell(int origin,int cell){
+        com.shatteredpixel.shatteredpixeldungeon.levels.Level level=Dungeon.level;
+        if(!level.insideMap(cell)||!level.adjacent(origin,cell)||!level.passable[cell]||level.pit[cell]
+                ||Actor.findChar(cell)!=null||level.traps.get(cell)!=null||level.plants.get(cell)!=null)return false;
+        int terrain=level.map[cell];
+        if(terrain!=com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.EMPTY
+                &&terrain!=com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.EMPTY_DECO
+                &&terrain!=com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.GRASS
+                &&terrain!=com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.EMBERS)return false;
+        return com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob.volumeAt(cell,
+                com.shatteredpixel.shatteredpixeldungeon.actors.blobs.SacrificialFire.class)<=0;
+    }
+
     private static int spawnCoopImagesAt(Hero reader,int origin,int limit){
         com.shatteredpixel.shatteredpixeldungeon.levels.Level level=Dungeon.level;
         ArrayList<Integer> cells=new ArrayList<>();
         for(int delta:PathFinder.NEIGHBOURS9){
             int cell=origin+delta;
-            if(!level.insideMap(cell)||!level.adjacent(origin,cell)||!level.passable[cell]||level.pit[cell]
-                    ||Actor.findChar(cell)!=null||level.traps.get(cell)!=null||level.plants.get(cell)!=null)continue;
-            int terrain=level.map[cell];
-            if(terrain!=com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.EMPTY
-                    &&terrain!=com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.EMPTY_DECO
-                    &&terrain!=com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.GRASS
-                    &&terrain!=com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.EMBERS)continue;
-            if(com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob.volumeAt(cell,
-                    com.shatteredpixel.shatteredpixeldungeon.actors.blobs.SacrificialFire.class)>0)continue;
+            if(!coopImageCell(origin,cell))continue;
             cells.add(cell);
         }
         int count=0;

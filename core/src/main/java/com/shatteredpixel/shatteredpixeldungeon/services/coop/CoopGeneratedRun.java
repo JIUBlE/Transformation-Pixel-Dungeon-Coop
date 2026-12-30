@@ -199,8 +199,24 @@ public final class CoopGeneratedRun implements AutoCloseable {
         }
     }
 
+    /** Disabled-capability factory retained for isolated actor regressions. */
     public static CoopGeneratedRun start(long seed, HeroClass first, HeroClass second) {
         return startInternal(seed,first,second,false,false);
+    }
+    /** Normal dedicated authority uses the fixed admitted mainline policy. */
+    public static CoopGeneratedRun startProduction(long seed,HeroClass first,HeroClass second){
+        CoopGeneratedRun run=start(seed,first,second);
+        try{run.party.admitProductionUnblessed();return run;}
+        catch(RuntimeException|Error e){run.close();throw e;}
+    }
+    /** Reject diagnostic/unknown origin before restoring or opening a listener.
+     * Genuine old normal rooms pass ordinary restore validation first, then
+     * acquire the same production policy without changing existing life states. */
+    public static CoopGeneratedRun restoreProduction(Bundle root)throws IOException{
+        CoopParty.requireProductionUnblessedOrigin(root.getBundle("party"));
+        CoopGeneratedRun run=restore(root);
+        try{run.party.admitProductionUnblessed();return run;}
+        catch(RuntimeException|Error e){run.close();throw e;}
     }
 
     // Package-private, explicit isolated test profile. Normal production start

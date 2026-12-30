@@ -646,9 +646,15 @@ public final class GenerationPlan {
 
         /** The live boundary; pure callers supply the same values directly. */
         public static Context capture() {
+            return capture(Dungeon.hero != null && Dungeon.hero.randomMode);
+        }
+
+        /** A real per-hero default seed roll may have its own random mode.
+         * The other entry-time generation context remains the shared floor. */
+        static Context capture(boolean randomMode) {
             GoldIngot ingot = Dungeon.hero == null ? null : Dungeon.hero.belongings.getItem(GoldIngot.class);
             return new Context(Dungeon.seed, Dungeon.depth, Dungeon.branch, Dungeon.scalingDepth(),
-                    Dungeon.hero != null && Dungeon.hero.randomMode,
+                    randomMode,
                     ParchmentScrap.curseChanceMultiplier(), ParchmentScrap.enchantChanceMultiplier(),
                     ExoticCrystals.consumableExoticChance(),
                     Dungeon.hero != null && Dungeon.hero.pointsInTalent(Talent.KEBI) > 1,

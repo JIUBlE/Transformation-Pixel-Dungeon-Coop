@@ -855,7 +855,12 @@ public final class CoopNativeScene extends PixelScene {
         while(budget-->0&&(p=client.poll())!=null){
             switch(p.getString("type")){
                 case "frame":case "snapshot":
-                    if(frame!=null&&(!frame.getString("stream").equals(p.getString("stream"))||frame.getLong("inputEpoch")!=p.getLong("inputEpoch"))){clearPath();pending=-1;if(!frame.getString("stream").equals(p.getString("stream"))){lastReadToken=0;lastAnkhToken=0;}zapHandle=-1;zapFlashes.clear();}
+                    if(frame!=null&&(!frame.getString("stream").equals(p.getString("stream"))||frame.getLong("inputEpoch")!=p.getLong("inputEpoch"))){
+                        clearPath();pending=-1;if(!frame.getString("stream").equals(p.getString("stream")))lastReadToken=0;
+                        // A reconnect or invalidated authority epoch makes all old menu
+                        // selections stale, even when the physical offer token survives.
+                        closeAnkhWindow();lastAnkhToken=0;zapHandle=-1;zapFlashes.clear();
+                    }
                     if("snapshot".equals(p.getString("type"))){motions.clear();zapFlashes.clear();}
                     else {
                         JsonValue move=p.get("event");
@@ -949,7 +954,12 @@ public final class CoopNativeScene extends PixelScene {
         if(frame!=shown){if(shown==null||frame==null||shown.getLong("floorGeneration")!=frame.getLong("floorGeneration")||frame.getBoolean("spectator")){zapHandle=-1;clearPath();}shown=frame;rebuildMap();}
         if(shown!=null){
             int offer=shown.getInt("ankhOfferToken");
-            if(offer!=lastAnkhToken){
+            // Do not mark an offer displayed while its real menu is suppressed
+            // by a disconnected/paused room. Reopening a fresh private modal on
+            // the first valid snapshot must not require the player to guess a button.
+            if(shown.getBoolean("paused")||disconnected){
+                closeAnkhWindow();lastAnkhToken=0;
+            }else if(offer!=lastAnkhToken){
                 lastAnkhToken=offer;closeAnkhWindow();
                 if(offer>0&&!shown.getBoolean("ankhConfirmed")){clearPath();ankhMenu();}
             }
@@ -2710,16 +2720,17 @@ public final class CoopNativeScene extends PixelScene {
         if(ankhSelectionWindow!=null&&ankhSelectionWindow.parent!=null)ankhSelectionWindow.hide();
         ankhSelectionWindow=null;
     }
-    private boolean currentAnkh(String stream,long generation,int token){
+    private boolean currentAnkh(String stream,long generation,long epoch,int token){
         return shown!=null&&!disconnected&&!shown.getBoolean("paused")&&stream.equals(shown.getString("stream"))
-                &&generation==shown.getLong("floorGeneration")&&token>0&&shown.getInt("ankhOfferToken")==token;
+                &&generation==shown.getLong("floorGeneration")&&epoch==shown.getLong("inputEpoch")
+                &&token>0&&shown.getInt("ankhOfferToken")==token;
     }
     private abstract class AnkhWindow extends WndOptions{
-        final String stream;final long generation;final int token;
+        final String stream;final long generation,epoch;final int token;
         AnkhWindow(String title,String message,String... choices){
-            super(title,message,choices);stream=shown.getString("stream");generation=shown.getLong("floorGeneration");token=shown.getInt("ankhOfferToken");
+            super(title,message,choices);stream=shown.getString("stream");generation=shown.getLong("floorGeneration");epoch=shown.getLong("inputEpoch");token=shown.getInt("ankhOfferToken");
         }
-        boolean current(){return currentAnkh(stream,generation,token);}
+        boolean current(){return currentAnkh(stream,generation,epoch,token);}
         @Override protected boolean optionCurrent(int index){return current();}
         @Override public void update(){super.update();if(!current())hide();}
     }

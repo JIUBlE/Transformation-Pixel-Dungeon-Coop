@@ -47,6 +47,7 @@ def main():
     mode.add_argument("--war-fixture",action="store_true",help="Test actual original War command/owner-private weapon dialogues; branch admission remains closed")
     mode.add_argument("--wondrous-disguise-fixture",choices=["seat0","seat1"],help="Native Wondrous appearance on two actual GL clients")
     mode.add_argument("--shadow-command-fixture",choices=["seat0","seat1"],help="Native Shadow Clone private unknown map commands in two actual GL clients")
+    mode.add_argument("--unblessed-fixture",choices=["seat0","seat1"],help="Two actual production lostpack GUI seats and owner-only marker")
     mode.add_argument("--ankh-fixture",choices=["seat0","seat1"],help="Two actual GL clients: native Ankh cancellation, personal blessing and shared Health well pickup")
     mode.add_argument("--brawler-fixture",action="store_true",help="Equip and toggle original Force rings on both real graphical clients")
     mode.add_argument("--buff-fixture",action="store_true",help="Inspect explicitly attached native buffs on two real D1 clients")
@@ -61,6 +62,13 @@ def main():
     parser.add_argument("--journey-depth",type=int,choices=range(2,12),default=2,help="Optional additional natural floors, requires --journey")
     parser.add_argument("--screenshots",type=Path,help="Save actual rendered per-seat gameplay PNGs in this directory")
     args=parser.parse_args()
+    if args.unblessed_fixture:
+        command=[sys.executable,str(ROOT/"scripts"/"coop_unblessed_graphical_smoke.py"),
+                 "--server",str(args.server),"--classpath",str(args.classpath),"--seat",args.unblessed_fixture[-1]]
+        if args.screenshots:
+            command+=["--screenshots",str(args.screenshots)]
+        subprocess.run(command,cwd=ROOT,check=True)
+        return
     if args.journey_depth!=2 and not args.journey:
         parser.error("--journey-depth requires --journey")
     if bool(args.recall_fixture)!=bool(args.recall_checkpoint):

@@ -533,6 +533,14 @@ public class ElementalStrike extends ArmorAbility {
     public static boolean coopFireDomainAllowed(Hero owner,Iterable<Integer> cells){
         return safeCoopCellEffects(owner,-1,cells,new Blazing());
     }
+    /** Native null-origin RandomAreaEffect has the same full hazard
+     * domains, but no primary melee arc. */
+    public static boolean coopColdDomainAllowed(Hero owner,Iterable<Integer> cells){
+        return safeCoopCellEffects(owner,-1,cells,new Chilling());
+    }
+    public static boolean coopElectricDomainAllowed(Hero owner,Iterable<Integer> cells){
+        return safeCoopCellEffects(owner,-1,cells,new Shocking());
+    }
     private static boolean safeCoopCellEffects(Hero owner,int dst,ConeAOE cone,Weapon.Enchantment ench){
         return safeCoopCellEffects(owner,dst,cone.cells,ench);
     }

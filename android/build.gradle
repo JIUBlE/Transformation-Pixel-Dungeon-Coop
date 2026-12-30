@@ -1,7 +1,11 @@
 apply plugin: 'com.android.application'
 
+// Explicit, isolated instrumentation-only selection; normal APK builds unchanged.
+def coopReleaseProbe = project.findProperty('coopReleaseInstrumentation') == 'true'
+
 android {
     namespace 'com.shatteredpixel.shatteredpixeldungeon.android'
+    testBuildType = coopReleaseProbe ? 'coopRelease' : 'debug'
     compileSdk appAndroidCompileSDK
     compileOptions.sourceCompatibility = compileOptions.targetCompatibility = appJavaCompatibility
     compileOptions{encoding "UTF-8"}
@@ -68,6 +72,10 @@ android {
     sourceSets {
         main {
             jniLibs.srcDirs = ['libs']
+        }
+        if (coopReleaseProbe) {
+            // This manifest declares a test APK mailbox, never a production provider.
+            androidTest.manifest.srcFile 'src/coopReleaseProbe/AndroidManifest.xml'
         }
     }
 }

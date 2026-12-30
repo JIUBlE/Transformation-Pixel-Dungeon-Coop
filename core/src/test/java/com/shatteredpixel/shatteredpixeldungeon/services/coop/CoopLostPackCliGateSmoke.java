@@ -106,6 +106,9 @@ public final class CoopLostPackCliGateSmoke {
             }
             check(!authority.isAlive(),"local CLI child stopped");
         }
+        if(!rejected)try(CoopRoomStore store=new CoopRoomStore(room)){
+            com.shatteredpixel.shatteredpixeldungeon.actors.CoopUnblessedProductionSmoke.origin(store.read());
+        }
         System.out.println("PASS native LostPack production CLI gate "+args[0]);
     }
 }

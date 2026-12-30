@@ -482,12 +482,9 @@ public final class CoopNativeServer implements AutoCloseable {
             CoopHeadlessRuntime.initialize(Paths.get(args[0]),Paths.get(args[1]),"0.3.2fix1",1006);
             boolean resumed=store.exists();
             Bundle saved=resumed?store.read():null;
-            // Local actor diagnostics may persist a private unblessed Ankh
-            // capability to test restoration. A production CLI must never
-            // gain that capability by importing a diagnostic room checkpoint.
-            if(resumed&&saved.getBundle("party").getBoolean("diagnostic_unblessed"))
-                throw new IOException("Diagnostic unblessed room is not admitted by production CLI");
-            try(CoopGeneratedRun run=resumed?CoopGeneratedRun.restore(saved):CoopGeneratedRun.start(seed,a,b);
+            // All normal dedicated rooms use the fixed original-mainline
+            // policy; diagnostic origins can never enter this CLI.
+            try(CoopGeneratedRun run=resumed?CoopGeneratedRun.restoreProduction(saved):CoopGeneratedRun.startProduction(seed,a,b);
                 CoopNativeServer server=new CoopNativeServer(Integer.parseInt(args[2]),t0,t1,bind,tls)){
                 if(com.shatteredpixel.shatteredpixeldungeon.Dungeon.seed!=seed
                         ||run.party.heroes()[0].heroClass!=a||run.party.heroes()[1].heroClass!=b)
