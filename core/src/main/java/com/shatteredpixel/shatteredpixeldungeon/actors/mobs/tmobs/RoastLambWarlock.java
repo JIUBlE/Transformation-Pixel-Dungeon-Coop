@@ -175,7 +175,8 @@ public class RoastLambWarlock extends Mob implements MagicalRangedAttack {
 		WarOwned.inherit(sheep, this);
 		GameScene.add(sheep);
 		Dungeon.level.occupyCell(sheep);
-		CellEmitter.get(cell).burst(Speck.factory(Speck.WOOL), 4);
+		// The native authority registers the very same sheep without a render scene.
+		if (sheep.sprite != null) CellEmitter.get(cell).burst(Speck.factory(Speck.WOOL), 4);
 	}
 
 	protected void playFlockSounds() {

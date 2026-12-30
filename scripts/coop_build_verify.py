@@ -20,7 +20,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 NETWORK_TASKS = [
-    "runCoopNativeNetworkSmoke", "runCoopNativeTlsSmoke", "runCoopLatencySmoke",
+    "runCoopNativeNetworkSmoke", "runCoopConnectionCodeSmoke", "runCoopNativeTlsSmoke", "runCoopLatencySmoke",
     "runCoopNativeProjectionSmoke", "runCoopNativeRestartSmoke",
     "runCoopWandNetworkSmoke", "runCoopWandSupportNetworkSmoke",
     "runCoopWandFireNetworkSmoke", "runCoopWandCursedNetworkSmoke",
@@ -55,6 +55,7 @@ COMBINED_NATIVE_TASKS = (
     "runCoopAnkhSmoke", "runCoopTowerConstructionSmoke", "runCoopObscuraRevivalSmoke",
     "runCoopMagicFeatherSmoke", "runCoopTattekiEnchantSmoke",
     "runCoopElementalFatalSmoke", "runCoopShadowCloneBurstCurseSmoke", "runCoopOrdinaryTowerMigrationSmoke",
+    "runCoopElementalLootSmoke", "runCoopElementalWitnessSmoke", "runCoopTowerSpecialSmoke", "runCoopChaosTowerLifecycleSmoke",
 )
 SPECIAL_GRAPHICAL_FIXTURES = (
     ("war-command", ("--war-fixture",)),

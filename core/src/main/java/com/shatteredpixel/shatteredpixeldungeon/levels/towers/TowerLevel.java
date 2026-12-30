@@ -95,13 +95,21 @@ public class TowerLevel extends RegularLevel {
         super.registerCoopRestoredRespawner();
         // Restore the saved native clock without start(), extra arrival
         // offsets, RNG rolls, warning regeneration or advancing time.
-        if (!(this instanceof TowerBossLevel) && feeling == Feeling.CONSTRUCTION
-                && constructionController != null) Actor.add(constructionController);
+        if (!(this instanceof TowerBossLevel)) {
+            if (feeling == Feeling.CONSTRUCTION && constructionController != null) Actor.add(constructionController);
+            if (feeling == Feeling.CHAOS) {
+                if (chaosController == null) throw new IllegalArgumentException("Missing native chaos controller");
+                chaosController.validateCoopRestore();
+                Actor.add(chaosController);
+            }
+        }
     }
 
     @Override public void onBeforeLevelLeave() {
-        if (com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active() != null
-                && constructionController != null) constructionController.pauseForCoopDeparture();
+        if (com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active() != null) {
+            if (constructionController != null) constructionController.pauseForCoopDeparture();
+            if (chaosController != null) chaosController.pauseForCoopDeparture();
+        }
         super.onBeforeLevelLeave();
     }
 
@@ -186,6 +194,20 @@ public class TowerLevel extends RegularLevel {
                 && candidate.feeling == Feeling.NONE
                 && ((TowerLevel)candidate).constructionController == null
                 && ((TowerLevel)candidate).chaosController == null;
+    }
+
+    /** Explicit CHAOS lifecycle diagnostic only. The generated layout may
+     * not have begun its native timer yet; every persisted/installed CHAOS
+     * floor must have the real original controller and a valid clock.
+     * Other special feelings and boss/production entry remain excluded. */
+    public static boolean chaosCoopDiagnosticFloor(Level candidate,int depth,boolean requireClock) {
+        if(ordinaryCoopDiagnosticFloor(candidate,depth))return true;
+        if(!ordinaryCoopDiagnosticDepth(depth)||!(candidate instanceof TowerLevel)
+                ||candidate instanceof TowerBossLevel||candidate.feeling!=Feeling.CHAOS)return false;
+        TowerLevel tower=(TowerLevel)candidate;
+        if(tower.constructionController!=null||requireClock&&tower.chaosController==null)return false;
+        if(tower.chaosController!=null)tower.chaosController.validateCoopRestore();
+        return true;
     }
 
 	private int generationTowerFloor = -1;

@@ -48,7 +48,6 @@ import com.shatteredpixel.shatteredpixeldungeon.ui.StyledButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.TitleBackground;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Window;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndOptions;
-import com.shatteredpixel.shatteredpixeldungeon.windows.WndCoop;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndSettings;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndVictoryCongrats;
 import com.watabou.glwrap.Blending;
@@ -181,12 +180,7 @@ public class TitleScene extends PixelScene {
 
         btnCoop = new StyledButton(GREY_TR, "双人联机", 8) {
             @Override protected void onClick() {
-                TitleScene.this.addToFront(new com.shatteredpixel.shatteredpixeldungeon.windows.WndOptions("双人联机", "使用正式原版引擎联机，或进入旧版独立试炼。", "原版地牢联机（开发版）", "旧版试炼"){
-                    @Override protected void onSelect(int index){
-                        if(index==0)new com.shatteredpixel.shatteredpixeldungeon.windows.WndCoopNativeConnect().open();
-                        else TitleScene.this.addToFront(new WndCoop());
-                    }
-                });
+                new com.shatteredpixel.shatteredpixeldungeon.windows.WndCoopNativeConnect().open();
             }
         };
         btnCoop.agentMinControlId("menu.coop");

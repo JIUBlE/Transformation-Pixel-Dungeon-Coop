@@ -110,6 +110,16 @@ jobs:
             tasks: ":core:runCoopOrdinaryTowerMigrationSmoke"
           - scope: elemental-basic-curses
             tasks: ":core:runCoopElementalBasicCurseSmoke"
+          - scope: elemental-loot
+            tasks: ":core:runCoopElementalLootSmoke"
+          - scope: elemental-witness
+            tasks: ":core:runCoopElementalWitnessSmoke"
+          - scope: tower-special
+            tasks: ":core:runCoopTowerSpecialSmoke"
+          - scope: chaos-tower-lifecycle
+            tasks: ":core:runCoopChaosTowerLifecycleSmoke"
+          - scope: invitation
+            tasks: ":core:runCoopConnectionCodeSmoke"
     steps:
       - uses: actions/checkout@v4
         with:

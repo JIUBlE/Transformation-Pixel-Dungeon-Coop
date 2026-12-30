@@ -618,6 +618,8 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
             if (eligible) Buff.affect(owner,Barrier.class).setShield(1+2*owner.pointsInTalent(Talent.BACKUP_BARRIER));
         }
         int effectiveLevel=buffedLvl();
+        com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerChaosController chaos =
+                com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerChaosController.active();
         castContext = new CastContext(owner,effectiveLevel,target,Math.max(1,curCharges),
                 owner.lvl,this instanceof WandOfWarding ? ((WandOfWarding)this).coopCapacity(owner) : 0,
                 new EffectState(),null,null);
@@ -643,7 +645,9 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
         } finally {
             castContext=null;
         }
-        finishWandUse(owner,owner,true);
+        finishWandUse(owner,owner,true,chaos,effectiveLevel);
+        if (owner.buff(WildMagic.WildMagicTracker.class) == null)
+            com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ChaosMagicFury.onCompletedCast(owner,target);
         return true;
     }
 
@@ -1226,10 +1230,11 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
 			chaosFloor = null;
 			return;
 		}
-        finishWandUse(hero,curUser,false);
+        finishWandUse(hero,curUser,false,null,-1);
     }
 
-    private void finishWandUse(Hero hero,Hero curUser,boolean cooperative){
+    private void finishWandUse(Hero hero,Hero curUser,boolean cooperative,
+            com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerChaosController chaos,int castLevel){
 		boolean staffCast = hero != null && isStaffWand(hero);
 		FocusedCasting focusedCasting = hero == null ? null : hero.buff(FocusedCasting.class);
 		boolean discountedStaffCast = staffCast && focusedCasting != null
@@ -1357,7 +1362,11 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
         else Invisibility.dispel();
 		updateQuickslot();
 		if (!cooperative) finishChaosCast(chargeBeforeUse);
-        else afterCoopCharge(curUser);
+        else {
+            if (chaos != null)
+                chaos.onCoopWandCast(curUser, castLevel, Math.max(0, chargeBeforeUse - curCharges - partialCharge));
+            afterCoopCharge(curUser);
+        }
 		int quickCasting = curUser.pointsInTalent(Talent.QUICK_CASTING);
 		float castTime = quickCasting >= 2 ? 0.5f : quickCasting == 1 ? 0.67f : TIME_TO_ZAP;
 		curUser.spendAndNext( castTime + TwoHandedGreatsword.extraActionDelay(curUser) );

@@ -4415,3 +4415,129 @@ tasks.register('runCoopOrdinaryTowerMigrationSmoke') {
         }
     }
 }
+
+// Single-seat private invitation generator, parser, and actual dual TCP authority.
+tasks.register('runCoopConnectionCodeSmoke', JavaExec) {
+    group = 'verification'
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopConnectionCodeSmoke'
+    workingDir = rootProject.projectDir
+}
+
+// Original crown loot/witness domains. Write/read/after in independent JVMs and dual-socket tests.
+[
+    'Loot':['Lucky','LuckyMiss','LuckyPrimary','LuckyKill','Corrupting','CorruptingMiss','CorruptingPrimary'],
+    'Witness':['Eldritch','EldritchPrimary','Dazzling','DazzlingMiss','DazzlingPrimary','Annoying','AnnoyingMiss','AnnoyingPrimary']
+].each { family, kinds ->
+    tasks.register("runCoopElemental${family}Smoke") {
+        group = 'verification'
+        dependsOn testClasses, configurations.testRuntimeClasspath
+        doLast {
+            def run = { String klass, List arguments ->
+                javaexec {
+                    classpath = sourceSets.test.runtimeClasspath
+                    mainClass = "com.shatteredpixel.shatteredpixeldungeon.${klass}"
+                    workingDir = rootProject.projectDir
+                    args arguments
+                    systemProperty 'file.encoding','UTF-8'
+                }
+            }
+            ['0','1'].each { seat ->
+                kinds.each { kind ->
+                    def room = java.nio.file.Files.createTempDirectory('tpd-elemental-').toFile()
+                    try {
+                        ['write','read','after'].each { mode ->
+                            run('actors.CoopDuelistSmoke$Elemental'+family+'Smoke',[seat,kind,mode,room.absolutePath])
+                        }
+                        run('services.coop.CoopDuelistNetworkSmoke$Elemental'+family+'NetworkSmoke',[seat,kind])
+                    } finally { room.deleteDir() }
+                }
+            }
+        }
+    }
+}
+
+// Diagnostic special tower domains, not production progression admission.
+tasks.register('runCoopTowerSpecialSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        def run = { String klass, List arguments ->
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = "com.shatteredpixel.shatteredpixeldungeon.${klass}"
+                workingDir = rootProject.projectDir
+                args arguments
+                systemProperty 'file.encoding','UTF-8'
+            }
+        }
+        def actor = 'actors.CoopTowerSpecialSmoke$'
+        def wire = 'services.coop.CoopTowerSpecialNetworkSmoke$'
+        def room = { Closure body ->
+            def dir=java.nio.file.Files.createTempDirectory('tpd-tower-special-').toFile()
+            try { body(dir.absolutePath) } finally { dir.deleteDir() }
+        }
+        ['TALENT','SPAWNING','FORESIGHT','FURY'].eachWithIndex { event, i ->
+            ['true','false'].eachWithIndex { positive, j ->
+                room { path ->
+                    ['write','read'].each { mode -> run(actor+'TowerChaosSmoke',[mode,event,positive,""+((i+j)%2),path]) }
+                }
+            }
+        }
+        room { path ->
+            ['resolved-write','resolved-read'].each { mode -> run(actor+'TowerChaosSmoke',[mode,'FORESIGHT','true','1',path]) }
+            ['revisit','downed'].each { mode -> run(actor+'TowerChaosSmoke',[mode,'FORESIGHT','true','0',path]) }
+        }
+        ['0','1'].each { seat ->
+            run(wire+'TowerChaosNetworkSmoke',[seat])
+            ['MassInvuln','Levitate','HealthTransfer','Alarm','NONE'].each { effect ->
+                room { path ->
+                    ['write','read'].each { mode -> run(actor+'TowerFurySmoke',[mode,effect,seat,path]) }
+                }
+            }
+            room { path ->
+                ['cancel','downed','mob','revoke','depart'].each { mode -> run(actor+'TowerFurySmoke',[mode,'NONE',seat,path]) }
+            }
+            run(wire+'TowerFuryNetworkSmoke',[seat,'36619075569115'])
+            ['false','true'].each { mob ->
+                ['SelfOoze','RandomTeleport'].each { effect ->
+                    (effect=='SelfOoze'?['true']:['true','false']).each { target ->
+                        room { path ->
+                            ['write','read'].each { mode -> run(actor+'TowerFuryExtraSmoke',[mode,effect,seat,mob,target,path]) }
+                        }
+                    }
+                }
+            }
+            room { path ->
+                [['SelfOoze','revoke-before'],['RandomTeleport','revoke-before'],['SelfOoze','revoke-after']].each { pair ->
+                    run(actor+'TowerFuryExtraSmoke',[pair[1],pair[0],seat,'false','true',path])
+                }
+            }
+            ['SelfOoze','RandomTeleport'].each { effect -> run(wire+'TowerFuryExtraNetworkSmoke',[seat,effect]) }
+        }
+    }
+}
+
+tasks.register('runCoopChaosTowerLifecycleSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        ['0','1'].each { seat ->
+            ['current','retained'].each { state ->
+                def room = java.nio.file.Files.createTempDirectory('tpd-chaos-lifecycle-').toFile()
+                try {
+                    ['write','read'].each { phase ->
+                        javaexec {
+                            classpath = sourceSets.test.runtimeClasspath
+                            mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopChaosTowerLifecycleSmoke'
+                            workingDir = rootProject.projectDir
+                            args seat,state+'-'+phase,room.absolutePath
+                            systemProperty 'file.encoding','UTF-8'
+                        }
+                    }
+                } finally { room.deleteDir() }
+            }
+        }
+    }
+}

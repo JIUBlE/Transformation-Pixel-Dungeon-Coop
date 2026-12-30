@@ -41,7 +41,7 @@ public class WndTextInput extends Window {
 	protected TextInput textBox;
 	private final RedButton positiveBtn, negativeBtn;
 	private final int maxLength;
-	private final boolean multiLine;
+	private final boolean multiLine, secret;
 	private String agentMinInputId;
 
 	protected RedButton btnCopy;
@@ -49,7 +49,13 @@ public class WndTextInput extends Window {
 
 	public WndTextInput(final String title, final String body, final String initialValue, final int maxLength,
 	                           final boolean multiLine, final String posTxt, final String negTxt) {
+        this(title, body, initialValue, maxLength, multiLine, posTxt, negTxt, false);
+    }
+
+    public WndTextInput(final String title, final String body, final String initialValue, final int maxLength,
+                        final boolean multiLine, final String posTxt, final String negTxt, final boolean secret) {
 		super();
+        this.secret = secret;
 		this.maxLength = maxLength;
 		this.multiLine = multiLine;
 
@@ -89,7 +95,7 @@ public class WndTextInput extends Window {
 		}
 
 		int textSize = (int)PixelScene.uiCamera.zoom * (multiLine ? 6 : 9);
-		textBox = new TextInput(Chrome.get(Chrome.Type.TOAST_WHITE), multiLine, textSize){
+		textBox = new TextInput(Chrome.get(Chrome.Type.TOAST_WHITE), multiLine, textSize, secret){
 			@Override
 			public void enterPressed() {
 				//triggers positive action on enter pressed, only with non-multiline though.
@@ -100,7 +106,7 @@ public class WndTextInput extends Window {
 			@Override
 			public void onChanged() {
 				super.onChanged();
-				if (btnCopy != null) btnCopy.enable(!getText().isEmpty());
+				if (btnCopy != null) btnCopy.enable(!secret && !getText().isEmpty());
 			}
 
 			@Override
@@ -141,11 +147,11 @@ public class WndTextInput extends Window {
 			@Override
 			protected void onClick() {
 				super.onClick();
-				textBox.copyToClipboard();
+				if (!secret) textBox.copyToClipboard();
 			}
 		};
 		btnCopy.icon(Icons.COPY.get());
-		btnCopy.enable(!textBox.getText().isEmpty());
+		btnCopy.enable(!secret && !textBox.getText().isEmpty());
 		add(btnCopy);
 
 		btnPaste = new RedButton(""){
@@ -224,13 +230,14 @@ public class WndTextInput extends Window {
 	}
 
 	public final void agentMinCliExpose(String id, String negativeAction) {
+        if (secret) return;
 		positiveBtn.agentMinControlId(id + ".submit");
 		if (negativeBtn != null) negativeBtn.agentMinControlId(id + "." + negativeAction);
 		agentMinInputId = id;
 	}
 
 	public final String agentMinCliInputId() { return agentMinInputId; }
-	public final String agentMinCliText() { return textBox.getText(); }
+	public final String agentMinCliText() { return secret ? "" : textBox.getText(); }
 	public final int agentMinCliMaxLength() { return maxLength; }
 	public final boolean agentMinCliMultiline() { return multiLine; }
 
@@ -242,8 +249,8 @@ public class WndTextInput extends Window {
 		return textBox.canDisplayText(text) ? null : "UNSUPPORTED_TEXT";
 	}
 
-	public final void agentMinCliFill(String text) { textBox.setTextWithMatchingFont(text); }
-	public final void agentMinCliSubmit() { positiveBtn.agentMinActivate(); }
+	public final void agentMinCliFill(String text) { if(!secret) textBox.setTextWithMatchingFont(text); }
+	public final void agentMinCliSubmit() { if(!secret) positiveBtn.agentMinActivate(); }
 
 	@Override
 	public void offset(int xOffset, int yOffset) {

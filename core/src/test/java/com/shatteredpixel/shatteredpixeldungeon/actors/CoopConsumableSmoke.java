@@ -1668,7 +1668,11 @@ public final class CoopConsumableSmoke {
                 a.attack(boss,1f,0f,1f,DamageTag.PHYSICAL);
                 check(boss.buff(WarVictory.TargetProtection.class)==marker,"both attacks share one original target-turn protection");
             }
-            if(savePath!=null){saveActiveReward(savePath,party,tower,driver,battle);return;}
+            if(savePath!=null){
+                saveActiveReward(savePath,party,tower,driver,battle);
+                verifyNativeFlock(party,tower,battle); // exercise after the exact saved duel state, without altering it
+                return;
+            }
             tower.onBeforeLevelLeave();
             check(battle.cleanupComplete(),"actual native duel exit cleanup");
             for(Hero h:party.heroes())check(h.buff(WarVictory.WandRecharge.class)==null&&h.buff(WarVictory.WornRecharge.class)==null
@@ -1679,6 +1683,69 @@ public final class CoopConsumableSmoke {
                     "private escrow wand keeps earned original charge after duel exit");
             System.out.println("PASS actual native War "+(win?"three-win all survivor roles":"zero-win defeat")
                     +" both separate owners' entry resources, source-bound rewards/penalties, real damage and cleanup");
+        }
+        /** Real tower ranged attack, not the visual effect or a substitute sheep.
+         * Exercise each physical seat after the saved duel snapshot. */
+        private static void verifyNativeFlock(CoopParty party,
+                com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossLevel tower,
+                WarBattleController battle){
+            for(Hero target:party.heroes()){
+                Hero peer=party.heroes()[1-party.slotOf(target)];
+                com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.RoastLambWarlock caster=
+                        new com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.RoastLambWarlock();
+                int origin=target.pos, birth=-1;
+                // Place an actual witness caster on ordinary free legal arena terrain.
+                for(int center=0;center<tower.length()&&birth<0;center++){
+                    if(!tower.isBossArenaCell(center)||!tower.insideMap(center)||!tower.passable[center]
+                            ||tower.pit[center]||tower.traps.get(center)!=null||Actor.findChar(center)!=null)continue;
+                    int free=0;
+                    for(int offset:com.watabou.utils.PathFinder.NEIGHBOURS8){
+                        int cell=center+offset;
+                        if(tower.insideMap(cell)&&!tower.solid[cell]&&!tower.pit[cell]
+                                &&tower.traps.get(cell)==null&&Actor.findChar(cell)==null)free++;
+                    }
+                    if(free<4)continue;
+                    target.pos=center;
+                    for(int cell=0;cell<tower.length();cell++){
+                        if(!tower.isBossArenaCell(cell)||!tower.insideMap(cell)||!tower.passable[cell]
+                                ||tower.pit[cell]||tower.traps.get(cell)!=null||Actor.findChar(cell)!=null)continue;
+                        caster.pos=cell;
+                        if(caster.canRangedAttack(target)){birth=cell;break;}
+                    }
+                    if(birth<0)target.pos=origin;
+                }
+                check(birth>=0,"native legal ranged sheep fixture for actual seat");
+                check(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarOwned.install(caster,
+                        battle.ownerId(),battle.encounterToken(),battle.waveIndex(),
+                        com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarOwned.Role.SHADOW)!=null,
+                        "actual encounter-owned caster fixture");
+                com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene.add(caster);
+                check(Actor.findById(caster.id())==caster&&caster.sprite==null,"actual headless ranged caster actor");
+                java.util.Set<Integer> expected=new java.util.HashSet<>();
+                for(int offset:com.watabou.utils.PathFinder.NEIGHBOURS8){
+                    int cell=target.pos+offset;
+                    if(tower.insideMap(cell)&&!tower.solid[cell]&&!tower.pit[cell]&&Actor.findChar(cell)==null)
+                        expected.add(cell);
+                }
+                check(expected.size()>=4,"actual legal sheep footprint");
+                int hp=target.HP,peerHP=peer.HP;
+                check(caster.doRangedAttack(target),"actual native synchronous flock attack");
+                for(int cell:expected){
+                    Char child=Actor.findChar(cell);
+                    check(child instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Sheep
+                            &&tower.mobs.contains(child)&&Actor.findById(child.id())==child&&child.sprite==null
+                            &&child.cooldown()>0,"actual scheduled headless sheep on each native cell");
+                    com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarOwned owned=
+                            child.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarOwned.class);
+                    check(owned!=null&&owned.belongsTo(battle.ownerId(),battle.encounterToken())
+                            &&owned.role()==com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarOwned.Role.SHADOW,
+                            "native sheep inherits exact encounter owner/token and troop role");
+                    ((com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob)child).destroyWithoutRewards();
+                }
+                check(target.HP==hp&&peer.HP==peerHP,"original flock never damages either seat");
+                caster.destroyWithoutRewards();target.pos=origin;
+            }
+            System.out.println("PASS actual native headless tower warlock flocks both seats, inherited ownership and native scheduling");
         }
         private static Buff[] actualRewards(Hero owner){
             return new Buff[]{owner.buff(WarVictory.WandRecharge.class),owner.buff(WarVictory.WornRecharge.class),
@@ -1755,6 +1822,12 @@ public final class CoopConsumableSmoke {
                 CoopFloorDriver driver,long[] sequence,
                 com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore store)throws Exception{
             Hero a=party.heroes()[0],b=party.heroes()[1];
+            // Hero.restoreFromBundle recomputes normal HT (the level-1 fixture
+            // restores only 20), so reapply the same controlled duel health
+            // used before checkpointing. Merely assigning HP after a native
+            // defeat does not revive a downed party seat.
+            check(party.bothActive(),"both actual seats active before timed duel troop");
+            a.HT=b.HT=1000; a.HP=a.HT; b.HP=b.HT;
             // Actual native P2 timed reinforcement and second-seat lethal recovery.
             com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob troop=null;
             for(int tick=0;tick<75&&troop==null;tick++){
@@ -1764,9 +1837,12 @@ public final class CoopConsumableSmoke {
                             &&(owned.role()==com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarOwned.Role.SHADOW
                             ||owned.role()==com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarOwned.Role.REINFORCEMENT)){troop=mob;break;}
                 }
-                if(troop==null){a.HP=a.HT;b.HP=b.HT;advanceRewardClock(party,driver,sequence);}
+                if(troop==null){
+                    check(party.bothActive(),"both actual seats remain active while waiting for timed duel troop");
+                    a.HP=a.HT;b.HP=b.HT;advanceRewardClock(party,driver,sequence);
+                }
             }
-            check(troop!=null,"actual native timed duel troop");
+            check(troop!=null&&party.bothActive(),"actual native timed duel troop with both reward participants alive");
             a.HT=b.HT=1000;a.HP=500;b.HP=500;troop.HP=1;
             for(ShieldBuff shield:troop.buffs(ShieldBuff.class))if(shield.shielding()>0)shield.absorbDamage(shield.shielding());
             troop.damage(1000,b,DamageTag.PHYSICAL,DamageTag.NO_ARMOR);
