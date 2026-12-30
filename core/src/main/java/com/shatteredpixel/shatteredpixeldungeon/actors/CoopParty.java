@@ -2936,6 +2936,8 @@ public final class CoopParty implements AutoCloseable {
             return true;
         }
         if(kind==Kind.INTERACT_BOSS){
+            if(miningDiagnostic&&quantity==0&&Actor.findById(cell) instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.CrystalSpire)
+                return canStrikeSpire(h,(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.CrystalSpire)Actor.findById(cell));
             if(miningDiagnostic&&quantity==0&&Actor.findById(cell) instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith)
                 return ((com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith)Actor.findById(cell)).canAcceptForCoop(h);
             return Dungeon.branch==0&&quantity==0
@@ -3085,6 +3087,40 @@ public final class CoopParty implements AutoCloseable {
         return (int)Math.min(Integer.MAX_VALUE,amount);
     }
 
+    private boolean hasNativeMinePick(Hero owner){
+            int picks=0;
+        for(Hero member:heroes())for(Item item:member.belongings){
+            if(item instanceof com.shatteredpixel.shatteredpixeldungeon.items.quest.Pickaxe){
+                if(member!=owner||item.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.quest.Pickaxe.class
+                        ||item.quantity()!=1||!member.belongings.contains(item))return false;
+                picks++;
+            }
+        }
+        return picks==1&&owner.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.quest.Pickaxe.class)!=null;
+    }
+
+    /** Exact viewer-private native special interaction capability. */
+    public int miningSpireId(Hero owner){
+        if(!miningDiagnostic||Dungeon.branch!=1)return -1;
+        for(Mob mob:floor.mobs)if(mob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.CrystalSpire
+                &&canStrikeSpire(owner,(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.CrystalSpire)mob))return mob.id();
+        return -1;
+    }
+
+    /** Native special interaction, not a weapon attack or generic CELL bypass. */
+    public boolean canStrikeSpire(Hero owner,com.shatteredpixel.shatteredpixeldungeon.actors.mobs.CrystalSpire spire){
+        return miningDiagnostic&&Dungeon.branch==1&&floor.getClass()==com.shatteredpixel.shatteredpixeldungeon.levels.MiningLevel.class
+                &&com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith.Quest.given()
+                &&com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith.Quest.started()
+                &&!com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith.Quest.completed()
+                &&!com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith.Quest.bossBeaten()
+                &&canTrade(owner)&&!hasPendingRead(owner)&&owner.paralysed<=0&&!WarCommander.protects(owner)
+                &&!owner.belongings.lostInventory()&&spire!=null&&spire.getClass()==com.shatteredpixel.shatteredpixeldungeon.actors.mobs.CrystalSpire.class
+                &&spire.isAlive()&&floor.mobs.contains(spire)&&Actor.findById(spire.id())==spire
+                &&floor.insideMap(spire.pos)&&floor.adjacent(owner.pos,spire.pos)
+                &&owner.fieldOfView!=null&&owner.fieldOfView[spire.pos]&&hasNativeMinePick(owner);
+    }
+
     private boolean mineTerrainAllowed(Hero owner,int cell,int terrain){
         if(!miningDiagnostic||Dungeon.branch!=1||floor.getClass()!=com.shatteredpixel.shatteredpixeldungeon.levels.MiningLevel.class
                 ||!com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith.Quest.given()
@@ -3095,15 +3131,7 @@ public final class CoopParty implements AutoCloseable {
                 ||floor.map[cell]!=terrain||owner.fieldOfView==null||!owner.fieldOfView[cell]
                 ||Actor.findChar(cell)!=null||floor.traps.get(cell)!=null||floor.getTransition(cell)!=null
                 ||floor.heaps.get(cell)!=null)return false;
-        int picks=0;
-        for(Hero member:heroes())for(Item item:member.belongings){
-            if(item instanceof com.shatteredpixel.shatteredpixeldungeon.items.quest.Pickaxe){
-                if(member!=owner||item.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.quest.Pickaxe.class
-                        ||item.quantity()!=1||!member.belongings.contains(item))return false;
-                picks++;
-            }
-        }
-        if(picks!=1||owner.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.quest.Pickaxe.class)==null)return false;
+        if(!hasNativeMinePick(owner))return false;
         if(terrain==Terrain.WALL&&owner.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Hunger.class)==null)return false;
         if(terrain==Terrain.WALL_DECO){
             // Ordinary full-backpack fallback may create a physical heap,
@@ -3357,6 +3385,8 @@ public final class CoopParty implements AutoCloseable {
             return h.actionSpendCount()!=before;
         }
         if(kind==Kind.INTERACT_BOSS){
+            if(miningDiagnostic&&Actor.findById(cell) instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.CrystalSpire)
+                return ((com.shatteredpixel.shatteredpixeldungeon.actors.mobs.CrystalSpire)Actor.findById(cell)).strikeForCoop(h);
             if(miningDiagnostic&&Actor.findById(cell) instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith)
                 return ((com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith)Actor.findById(cell)).acceptForCoop(h);
             if(!((com.shatteredpixel.shatteredpixeldungeon.levels.PrisonNewBossLevel)floor).coopTrigger(h,cell))return false;
@@ -3630,6 +3660,9 @@ public final class CoopParty implements AutoCloseable {
     }
 
     private boolean visibleThreat(Mob mob) {
+        if(mob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.CrystalSpire)
+            return mob.isAlive()&&((com.shatteredpixel.shatteredpixeldungeon.actors.mobs.CrystalSpire)mob).coopActivated()
+                    &&floor.heroFOV[mob.pos];
         if(mob instanceof com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.SentryRoom.Sentry)
             return mob.isAlive() && (floor.heroFOV[mob.pos] ||
                     ((com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.SentryRoom.Sentry)mob).coopCharging());
@@ -3644,6 +3677,8 @@ public final class CoopParty implements AutoCloseable {
         if(com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb.hasCoopFuse(floor))return true;
         for (Mob mob : floor.mobs.toArray(new Mob[0])) {
             if (visibleThreat(mob)) return true;
+            if(mob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.CrystalSpire&&mob.isAlive()
+                    &&((com.shatteredpixel.shatteredpixeldungeon.actors.mobs.CrystalSpire)mob).coopWarningCells().length>0)return true;
             if (!mob.isAlive() || mob.alignment != Char.Alignment.ENEMY) continue;
             if (mob.state == mob.HUNTING && contains(mob.enemy()) && !incapacitated(mob.enemy())) return true;
         }

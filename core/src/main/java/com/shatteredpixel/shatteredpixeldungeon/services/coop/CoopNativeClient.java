@@ -1030,20 +1030,22 @@ public final class CoopNativeClient implements AutoCloseable {
     private static void validateMining(JsonValue f,int w,int h,int slot){
         JsonValue targets=f.get("miningTargets"),boss=f.get("miningBossBeaten");
         int branch=f.getInt("branch"),npc=warInt(f,"miningNpcId",-1,Integer.MAX_VALUE),
+                spire=warInt(f,"miningSpireId",-1,Integer.MAX_VALUE),
                 quest=warInt(f,"miningQuestType",0,2),stair=warInt(f,"miningStairCell",-1,w*h-1),
                 graphic=warInt(f,"miningStairGraphic",0,3),transition=warInt(f,"miningTransitionCell",-1,w*h-1),
                 ore=warInt(f,"miningTeamOre",-1,Integer.MAX_VALUE);
         if(targets==null||!targets.isArray()||targets.size>16||(targets.size&1)!=0||boss==null||!boss.isBoolean()
-                ||npc==0||npc>0&&(branch!=0||quest==0)||targets.size>0&&(branch!=1||quest==0)
+                ||npc==0||npc>0&&(branch!=0||quest==0)||spire==0||spire>0&&(branch!=1||quest!=1||ore<0||boss.asBoolean())||targets.size>0&&(branch!=1||quest==0)
                 ||ore>=0&&(branch!=1||quest==0)||ore<0&&boss.asBoolean()
                 ||stair<0&&graphic!=0||graphic==3&&branch!=1||graphic>0&&graphic<=2&&branch!=0
                 ||stair>=0&&(branch!=0&&branch!=1)||transition>=0&&(transition!=stair||quest==0)
                 ||quest>0&&npc<0&&transition<0&&ore<0)
             throw new IllegalArgumentException("native mining capability");
-        JsonValue me=null,smith=null;
+        JsonValue me=null,smith=null,crystal=null;
         for(JsonValue e:f.get("entities")){
             if(e.getInt("slot",-1)==slot)me=e;
             if(e.getInt("id")==npc)smith=e;
+            if(e.getInt("id")==spire)crystal=e;
         }
         String own=f.getString("personalFov"),render=f.getString("renderFov");
         if(stair>=0&&(!"ACTIVE".equals(me.getString("life"))||own.charAt(stair)!='1'||render.charAt(stair)!='1'))
@@ -1054,6 +1056,11 @@ public final class CoopNativeClient implements AutoCloseable {
             throw new IllegalArgumentException("private native mining NPC");
         boolean pick=false;
         for(JsonValue item:f.get("inventory"))if("Pickaxe".equals(item.getString("knownType",""))&&item.getInt("quantity")==1)pick=true;
+        if(spire>0&&(!pick||me==null||crystal==null||!"CrystalSpire".equals(crystal.getString("type"))
+                ||!"ACTIVE".equals(me.getString("life"))||crystal.getInt("cell")<0
+                ||own.charAt(crystal.getInt("cell"))!='1'||render.charAt(crystal.getInt("cell"))!='1'
+                ||!mineAdjacent(me.getInt("cell"),crystal.getInt("cell"),w)))
+            throw new IllegalArgumentException("private native crystal spire capability");
         java.util.HashSet<Integer> seen=new java.util.HashSet<>();
         for(int i=0;i<targets.size;i+=2){
             JsonValue at=targets.get(i),terrain=targets.get(i+1);

@@ -1950,6 +1950,12 @@ public final class CoopNativeScene extends PixelScene {
                 if(!near(my,cell,w)){notice="请与队友共同接近店主，再确认挑战";return;}
                 returnBossMenu(e.getInt("id"));return;
             }
+            if("CrystalSpire".equals(e.getString("type"))&&shown.getInt("branch")==1){
+                if(shown.getInt("miningSpireId",-1)==e.getInt("id")&&near(my,cell,w)&&visibleToSelf(shown,cell))
+                    send(Kind.INTERACT_BOSS,e.getInt("id"),0);
+                else notice="需要本人持有矿镐，并靠近水晶尖塔";
+                return;
+            }
             if("Blacksmith".equals(e.getString("type"))&&shown.getInt("miningNpcId",-1)==e.getInt("id")
                     &&near(my,cell,w)&&visibleToSelf(shown,cell)){
                 miningNpcMenu(e.getInt("id"));return;

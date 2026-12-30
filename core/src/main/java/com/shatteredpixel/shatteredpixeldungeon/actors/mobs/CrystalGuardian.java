@@ -26,6 +26,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.DamageTag;
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Cripple;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Doom;
@@ -87,6 +88,9 @@ public class CrystalGuardian extends Mob{
 		return super.act();
 	}
 
+	@Override protected Hero negativeTalentOwner(Char target){
+		return CoopParty.active()==null?super.negativeTalentOwner(target):target instanceof Hero&&CoopParty.active().contains(target)?(Hero)target:null;
+	}
 	@Override
 	public int damageRoll() {
 		return Random.NormalIntRange( 10, 16 );
@@ -124,7 +128,7 @@ public class CrystalGuardian extends Mob{
 	public int defenseProc(Char enemy, int damage, DamageTag... damageTags) {
 		if (recovering){
 			//this triggers before blocking, so the dmg as block-bypassing
-			sprite.showStatusWithIcon(CharSprite.NEGATIVE, Integer.toString(damage), FloatingText.PHYS_DMG_NO_BLOCK);
+			if(sprite!=null)sprite.showStatusWithIcon(CharSprite.NEGATIVE, Integer.toString(damage), FloatingText.PHYS_DMG_NO_BLOCK);
 			HP = Math.max(1, HP-damage);
 			damage = -1;
 		}
@@ -199,7 +203,7 @@ public class CrystalGuardian extends Mob{
 		if (Dungeon.level.map[pos] == Terrain.MINE_CRYSTAL){
 			Level.set(pos, Terrain.EMPTY);
 			GameScene.updateMap(pos);
-			if (Dungeon.level.heroFOV[pos]){
+			if (sprite!=null&&Dungeon.level.heroFOV[pos]){
 				Splash.at(pos, 0xFFFFFF, 5);
 				Sample.INSTANCE.play( Assets.Sounds.SHATTER );
 			}

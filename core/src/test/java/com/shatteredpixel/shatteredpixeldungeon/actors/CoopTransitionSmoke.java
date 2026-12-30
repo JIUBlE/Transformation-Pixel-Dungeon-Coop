@@ -1242,4 +1242,272 @@ public final class CoopTransitionSmoke {
             System.out.println("PASS actual native mining UI projection "+args[0]);
         }
     }
+
+    /** Actual generated Crystal quest boss. Fixture controls approach, not
+     * damage, native phase transitions, actor scheduling or rewards. */
+    public static final class MiningCrystalSmoke {
+        static com.shatteredpixel.shatteredpixeldungeon.actors.mobs.CrystalSpire spire(CoopGeneratedRun r){
+            for(Mob m:r.floor.mobs)if(m instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.CrystalSpire)
+                return (com.shatteredpixel.shatteredpixeldungeon.actors.mobs.CrystalSpire)m;
+            throw new AssertionError("actual generated crystal spire");
+        }
+        static CoopGeneratedRun live(int seat)throws Exception{
+            MiningBranchSmoke.Fixture fixture=MiningBranchSmoke.prepareMain(seat,1);
+            CoopGeneratedRun r=fixture.run;
+            try{
+                LevelTransition entry=stair(r.floor,LevelTransition.Type.BRANCH_EXIT);
+                vote(r,entry);
+                check(r.party.votedTransition()==entry&&r.driver.advanceOne()==CoopFloorDriver.Result.TRANSITIONED,
+                        "actual generated Crystal mine entered by both votes");
+                check(Dungeon.branch==1&&spire(r).HP==300,"native generated spire full HP");
+                int guardians=0,wisps=0;
+                for(Mob m:r.floor.mobs){
+                    if(m instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.CrystalGuardian)guardians++;
+                    if(m instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.CrystalWisp)wisps++;
+                }
+                check(guardians>0&&wisps>0,"actual generated live Guardian and Wisp actors retained");
+                return r;
+            }catch(Throwable failure){r.close();throw failure;}
+        }
+        static void placeHeroes(CoopGeneratedRun r,int seat){
+            Hero owner=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            int boss=spire(r).pos;
+            // The fixture relocates two heroes into genuine walkable native
+            // arena cells. Other generated actors remain physically present.
+            owner.pos=adjacent(r.floor,boss);peer.pos=adjacent(r.floor,boss);
+            owner.HT=owner.HP=300;peer.HT=peer.HP=300;
+            r.party.refreshVision();
+        }
+        static void nextSeat(CoopGeneratedRun r,int seat){
+            MiningTerrainSmoke.untilSeat(r,seat);
+        }
+        /** Genuine generated branch, controlled player approach only. */
+        public static MiningUiSmoke.Fixture graphicalFixture(int seat)throws Exception{
+            CoopGeneratedRun r=live(seat);
+            try{
+                placeHeroes(r,seat);
+                nextSeat(r,seat);
+                r.party.inputs().invalidateWorldInput();
+                check(spire(r).HP==300&&r.party.miningSpireId(r.party.heroes()[seat])==spire(r).id()
+                        &&r.party.miningSpireId(r.party.heroes()[1-seat])==-1
+                        &&r.party.heroes()[1-seat].fieldOfView[spire(r).pos],"actual native two-camera crystal fixture");
+                return new MiningUiSmoke.Fixture(r,spire(r).pos);
+            }catch(Throwable fail){r.close();throw fail;}
+        }
+        static void hit(CoopGeneratedRun r,int seat){
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.CrystalSpire m=spire(r);
+            nextSeat(r,seat);
+            check(r.floor.adjacent(h.pos,m.pos),"fixture owner native adjacent");
+            check(r.party.canUtility(h,Kind.INTERACT_BOSS,m.id(),0)&&!r.party.canUtility(peer,Kind.INTERACT_BOSS,m.id(),0)
+                    &&!r.party.canUtility(h,Kind.INTERACT_BOSS,m.id(),1),"actual private physical pick only");
+            int before=m.HP;float delay=h.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.quest.Pickaxe.class).delayFactor(m);
+            int peerCell=peer.pos;long peerSpent=peer.actionSpendCount(),ownerSpent=h.actionSpendCount();
+            long output=r.party.combatStats().run(seat).dealt,peerOutput=r.party.combatStats().run(1-seat).dealt;
+            submit(r,seat,Kind.INTERACT_BOSS,m.id());advance(r);
+            check(m.HP<before&&h.actionSpendCount()>ownerSpent&&peer.actionSpendCount()==peerSpent&&peer.pos==peerCell,
+                    "actual native pick strike and only owner clock");
+            check(r.party.combatStats().run(seat).dealt-output==before-m.HP&&r.party.combatStats().run(1-seat).dealt==peerOutput,"native spire output attributed only to physical pick owner");
+            CoopFloorDriver.Recovery rec=r.driver.recovery(seat);
+            check(rec!=null&&Math.abs(h.cooldown()-delay)<.0001f,"original exact pickaxe time cd="+h.cooldown()+" expected="+delay+" rec="+rec);
+        }
+        static void activate(CoopGeneratedRun r,int seat){
+            placeHeroes(r,seat);
+            for(int i=0;i<3;i++){
+                hit(r,seat);
+                if(i<2)check(!spire(r).coopActivated(),"before native third strike inactive");
+            }
+            check(spire(r).coopActivated()&&r.party.hasThreat(),"native active phase (not hostile normal attack)");
+            check(!r.party.canUtility(r.party.heroes()[1-seat],Kind.INTERACT_BOSS,spire(r).id(),0),"non-owner still cannot attack");
+        }
+        static void toWarning(CoopGeneratedRun r){
+            for(int i=0;i<350;i++){
+                if(spire(r).coopWarningCells().length>0)return;
+                if(r.driver.due() instanceof Hero){
+                    int slot=r.party.slotOf((Hero)r.driver.due());if(r.driver.recovery(slot)==null)submit(r,slot,Kind.WAIT,-1);
+                }
+                advance(r);
+            }
+            throw new AssertionError("actual native spire scheduled warning");
+        }
+        static void resolveWave(CoopGeneratedRun r,int seat){resolveWave(r,seat,false);}
+        static void resolveWave(CoopGeneratedRun r,int seat,boolean downPeer){
+            int[] wave=spire(r).coopWarningCells();check(wave.length>0,"actual native warning retained");
+            Hero owner=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            // Put both heroes on distinct actual warned open cells with a
+            // legal escape or blocked fallback; no synthesized warning.
+            int first=-1,second=-1;
+            for(int c:wave)if(r.floor.insideMap(c)&&r.floor.passable[c]&&!r.floor.pit[c]&&r.floor.traps.get(c)==null
+                    &&(Actor.findChar(c)==null||Actor.findChar(c)==owner||Actor.findChar(c)==peer)){
+                if(first==-1)first=c;else if(c!=first){second=c;break;}
+            }
+            check(first!=-1&&second!=-1,"actual multi-cell native warning");
+            owner.pos=first;peer.pos=second;r.party.refreshVision();
+            // Public warning uses current disclosed FOV, not all future
+            // wave cells. No substitute visual event.
+            boolean[] visible=r.party.disclosureFov(seat);
+            int[] pairs=CoopWorldJournal.visibleHazards(r.floor,visible);
+            for(int c:wave)if(visible[c]){
+                boolean warned=false;for(int i=0;i<pairs.length;i+=2)if(pairs[i]==c&&(pairs[i+1]&CoopNativeProtocol.TERRAIN_COLLAPSE_WARNING)!=0)warned=true;
+                check(warned,"actual visible native spike warning");
+            }
+            int hp0=owner.HP,hp1=peer.HP;
+            float before=Actor.absoluteTime();
+            for(int i=0;i<350;i++){
+                Actor due=r.driver.due();
+                if(due==spire(r)){
+                    if(downPeer)peer.HP=1;
+                    hp0=owner.HP;hp1=peer.HP;
+                    long taken0=r.party.combatStats().run(seat).taken,taken1=r.party.combatStats().run(1-seat).taken;
+                    int peerBefore=peer.pos;
+                    advance(r);
+                    check(owner.HP<hp0&&peer.HP<hp1,"actual native spire hazard hits both regardless of friendly-fire");
+                    check(r.party.combatStats().run(seat).taken>taken0&&r.party.combatStats().run(1-seat).taken>taken1,"exact native hostile spike accounting both");
+                    if(downPeer)check(r.party.life(1-seat)==CoopParty.Life.DOWNED&&peer.pos==peerBefore,
+                            "spike downed peer retained at safe original position");
+                    check(owner.pos!=peer.pos&&r.floor.passable[owner.pos]&&r.floor.passable[peer.pos]&&!r.floor.pit[owner.pos]&&!r.floor.pit[peer.pos],
+                            "real safe displacement never embeds either hero or collides");
+                    check(Actor.absoluteTime()>=before,"native scheduled resolution");
+                    return;
+                }
+                if(due instanceof Hero){
+                    int slot=r.party.slotOf((Hero)due);if(r.driver.recovery(slot)==null)submit(r,slot,Kind.WAIT,-1);
+                }
+                advance(r);
+            }
+            throw new AssertionError("actual pending wave executed");
+        }
+        static void victory(CoopGeneratedRun r,int seat){
+            // Actual boss can take many native strikes. After genuine first
+            // 3 strikes plus its real scheduled wave, controlled low HP
+            // isolates exact native final blow, callback and reward.
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.CrystalSpire m=spire(r);
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            h.pos=adjacent(r.floor,m.pos);peer.pos=adjacent(r.floor,m.pos);r.party.refreshVision();
+            nextSeat(r,seat);m.HP=1;
+            int bossID=m.id();int credits=r.party.ledger().seals(),embers=0;
+            for(Heap heap:r.floor.heaps.valueList())for(Item item:heap.items)if(item.getClass().getSimpleName().equals("SoulEmberSeal"))embers+=item.quantity();
+            hit(r,seat);
+            check(Actor.findById(bossID)==null&&com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith.Quest.bossBeaten(),
+                    "actual final Pickaxe strike native quest victory once");
+            int after=0;for(Heap heap:r.floor.heaps.valueList())for(Item item:heap.items)if(item.getClass().getSimpleName().equals("SoulEmberSeal"))after+=item.quantity();
+            check(after-embers+r.party.ledger().seals()-credits==1,"one physical boss ash or fallback ledger only");
+            check(!r.party.canUtility(h,Kind.INTERACT_BOSS,bossID,0),"stale boss ID rejects repeat");
+        }
+        static void returnReward(CoopGeneratedRun r,int seat){
+            // Isolate settlement after actual native victory: fixture clears
+            // leftover hostile actors without rewards, not the spire or
+            // quest flag. Actual ore mining and original exit are authority
+            // actions; this is not a full-playthrough pathfinding test.
+            clearThreats(r);
+            Hero owner=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            Item nativePick=owner.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.quest.Pickaxe.class);
+            clearThreats(r);
+            int ash=-1;
+            for(Heap heap:r.floor.heaps.valueList())for(Item item:heap.items)
+                if(item.getClass().getSimpleName().equals("SoulEmberSeal"))ash=heap.pos;
+            check(ash>=0,"physical mine Boss ash on original floor");
+            peer.pos=ash;if(owner.pos==ash)owner.pos=adjacent(r.floor,ash);
+            r.party.refreshVision();nextSeat(r,1-seat);
+            int credits=r.party.ledger().seals();submit(r,1-seat,Kind.PICKUP_ASH,-1);advance(r);
+            check(r.party.ledger().seals()==credits+1,"peer claimed actual physical spire ash");
+            MiningTerrainSmoke.MiningCell ore=MiningTerrainSmoke.target(r,seat,Terrain.WALL_DECO,false);
+            MiningTerrainSmoke.nativeMine(r,seat,ore,1f);
+            check(MiningTerrainSmoke.held(owner)==1&&MiningTerrainSmoke.held(peer)==0,"one actual native ore");
+            LevelTransition t=stair(r.floor,LevelTransition.Type.BRANCH_ENTRANCE);
+            MiningBranchSmoke.placeMineStair(r,t);nextSeat(r,0);nextSeat(r,1);
+            // Time recovery before consent may leave another active hero due;
+            // shared branch transition still requires both votes and actual location.
+            MiningBranchSmoke.placeMineStair(r,t);untilHero(r);
+            vote(r,t);check(r.party.votedTransition()==t,"actual native exit both votes");
+            check(r.driver.advanceOne()==CoopFloorDriver.Result.TRANSITIONED&&Dungeon.branch==0
+                    &&com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith.Quest.completed()
+                    &&com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith.Quest.bossBeaten()
+                    &&com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith.Quest.favor==1050
+                    &&com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith.Quest.pickaxe==nativePick
+                    &&MiningTerrainSmoke.held(owner)==0,"real native quest returns exact unique pick, one ore +1000 boss favor");
+        }
+        static void wire(int seat)throws Exception{
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);
+            java.util.concurrent.atomic.AtomicReference<Throwable> failure=new java.util.concurrent.atomic.AtomicReference<>();
+            int[] proof=new int[3];
+            Thread auth=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-crystal-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=live(seat)){
+                        placeHeroes(r,seat);
+                        nextSeat(r,seat);r.party.inputs().invalidateWorldInput();
+                        proof[0]=spire(r).id();proof[1]=spire(r).HP;proof[2]=r.party.heroes()[seat].id();
+                        check(r.party.miningSpireId(r.party.heroes()[seat])==proof[0]
+                                &&r.party.miningSpireId(r.party.heroes()[1-seat])==-1,"authenticated private pick capability");
+                        ready.countDown();server.serve(r);
+                        check(spire(r).HP<proof[1]&&r.party.combatStats().run(seat).dealt==proof[1]-spire(r).HP
+                                &&r.party.combatStats().run(1-seat).dealt==0,"true physical TCP native strike and owner output");
+                    }
+                }catch(Throwable t){failure.set(t);ready.countDown();server.close();}
+            },"crystal-mine-authority");auth.start();
+            try{
+                check(ready.await(40,java.util.concurrent.TimeUnit.SECONDS),"native Crystal authority ready");
+                if(failure.get()!=null)throw new AssertionError(failure.get());
+                try(MiningBranchSmoke.WireSeat a=new MiningBranchSmoke.WireSeat(server.port(),0,t0);
+                    MiningBranchSmoke.WireSeat b=new MiningBranchSmoke.WireSeat(server.port(),1,t1)){
+                    MiningBranchSmoke.WireSeat me=seat==0?a:b,peer=seat==0?b:a;
+                    MiningBranchSmoke.waitWire(()->MiningBranchSmoke.stableWire(a,b),a,b);
+                    check(me.frame().getInt("protocol")==CoopNativeProtocol.VERSION&&peer.frame().getInt("protocol")==CoopNativeProtocol.VERSION
+                            &&me.frame().getInt("miningSpireId")==proof[0]&&peer.frame().getInt("miningSpireId")==-1
+                            &&me.frame().getInt("dueSlot")==seat,"strict private native spire capability both TCP seats");
+                    long action=me.client.submit(Kind.INTERACT_BOSS,proof[0],0);
+                    check(action>=0,"authenticated TCP strike submit");
+                    MiningBranchSmoke.waitWire(()->me.ack(action)&&MiningBranchSmoke.stableWire(a,b)&&wireHP(me.frame(),proof[0])<proof[1],a,b);
+                    check(wireHP(me.frame(),proof[0])==wireHP(peer.frame(),proof[0]),"shared actual boss damage on both TCP viewers");
+                    boolean recovery=false;
+                    for(com.badlogic.gdx.utils.JsonValue e:me.frame().get("entities"))
+                        if(e.getInt("id")==proof[2])recovery="INTERACT_BOSS".equals(e.getString("recoveryKind",""))
+                                &&Math.abs(e.getFloat("recoveryEnd")-e.getFloat("recoveryStarted")-1f)<.001f;
+                    check(recovery,"exact owner native one turn recovery on actual wire");
+                }
+            }finally{server.close();auth.join(12000);}
+            check(!auth.isAlive(),"actual native authority stopped");
+            if(failure.get()!=null)throw new AssertionError(failure.get());
+        }
+        static int wireHP(com.badlogic.gdx.utils.JsonValue frame,int id){
+            for(com.badlogic.gdx.utils.JsonValue e:frame.get("entities"))if(e.getInt("id")==id)return e.getInt("hp");
+            return -1;
+        }
+        public static void main(String[] args)throws Exception{
+            String mode=args[0];int seat=Integer.parseInt(args[1]);
+            if(mode.equals("wire")){wire(seat);System.out.println("PASS actual native Crystal mine wire seat="+seat);return;}
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-crystal-native-"),"0.3.2fix1",1006);
+            if(mode.equals("graphic-fixture")){
+                MiningUiSmoke.Fixture f=graphicalFixture(seat);
+                try(CoopGeneratedRun r=f.run){
+                    check(r.driver.journal().snapshot(seat).miningSpireId==spire(r).id()
+                            &&r.driver.journal().snapshot(1-seat).miningSpireId==-1,"actual graphics fixture projection");
+                    hit(r,seat);
+                    check(spire(r).HP<300,"actual first crystal strike in graphics fixture");
+                }
+            }else if(mode.equals("read")){
+                com.watabou.utils.Bundle saved;try(java.io.InputStream in=Files.newInputStream(Paths.get(args[2]))){saved=com.watabou.utils.Bundle.read(in);}
+                try(CoopGeneratedRun r=CoopGeneratedRun.restoreMiningDiagnostic(saved.getBundle("room"))){
+                    check(r.party.inputs().paused()&&spire(r).coopActivated()
+                            &&java.util.Arrays.equals(spire(r).coopWarningCells(),saved.getIntArray("warning"))
+                            &&spire(r).HP==saved.getInt("hp"),"new JVM native pending spire wave, identity, damage retained");
+                    for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                    seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                    resolveWave(r,seat);victory(r,seat);
+                }
+            }else try(CoopGeneratedRun r=live(seat)){
+                activate(r,seat);toWarning(r);
+                if(mode.equals("write")){
+                    com.watabou.utils.Bundle saved=new com.watabou.utils.Bundle();saved.put("room",r.checkpoint());
+                    saved.put("warning",spire(r).coopWarningCells());saved.put("hp",spire(r).HP);
+                    try(java.io.OutputStream out=Files.newOutputStream(Paths.get(args[2]))){com.watabou.utils.Bundle.write(saved,out);}
+                }else if(mode.equals("down"))resolveWave(r,seat,true);
+                else{resolveWave(r,seat);victory(r,seat);if(mode.equals("return"))returnReward(r,seat);}
+            }
+            System.out.println("PASS actual native Crystal mine "+mode+" seat="+seat);
+        }
+    }
 }

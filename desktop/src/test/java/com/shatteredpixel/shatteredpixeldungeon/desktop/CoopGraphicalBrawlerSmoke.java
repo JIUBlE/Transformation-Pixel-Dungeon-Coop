@@ -1815,10 +1815,11 @@ public final class CoopGraphicalBrawlerSmoke {
             com.watabou.input.PointerEvent.addPointerEvent(new com.watabou.input.PointerEvent(pt.x,pt.y,71,
                     com.watabou.input.PointerEvent.Type.UP,com.watabou.input.PointerEvent.LEFT));
         }
-        static void authority(Path room,int owner,boolean terrain)throws Exception{
+        static void authority(Path room,int owner,String mode)throws Exception{
             CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),room,"0.3.2fix1",1006);
             com.shatteredpixel.shatteredpixeldungeon.actors.CoopTransitionSmoke.MiningUiSmoke.Fixture f=
-                    com.shatteredpixel.shatteredpixeldungeon.actors.CoopTransitionSmoke.MiningUiSmoke.fixture(owner,owner==0?1:2,terrain);
+                    "spire".equals(mode)?com.shatteredpixel.shatteredpixeldungeon.actors.CoopTransitionSmoke.MiningCrystalSmoke.graphicalFixture(owner):
+                            com.shatteredpixel.shatteredpixeldungeon.actors.CoopTransitionSmoke.MiningUiSmoke.fixture(owner,owner==0?1:2,"terrain".equals(mode));
             try(CoopGeneratedRun r=f.run;
                 CoopNativeServer server=new CoopNativeServer(0,System.getenv("TPD_NATIVE_SLOT0_TOKEN"),System.getenv("TPD_NATIVE_SLOT1_TOKEN"))){
                 marker(room,"mine-target",String.valueOf(f.target));
@@ -1827,9 +1828,9 @@ public final class CoopGraphicalBrawlerSmoke {
             }
         }
         public static void main(String[] args)throws Exception{
-            if("authority".equals(args[0])){authority(Paths.get(args[1]),Integer.parseInt(args[2]),"terrain".equals(args[3]));return;}
+            if("authority".equals(args[0])){authority(Paths.get(args[1]),Integer.parseInt(args[2]),args[3]);return;}
             int port=Integer.parseInt(args[0]),slot=Integer.parseInt(args[1]),owner=Integer.parseInt(args[3]);
-            boolean terrain="terrain".equals(args[4]);
+            boolean terrain="terrain".equals(args[4]),spire="spire".equals(args[4]),pointerCase=terrain||spire;
             Path root=Paths.get(args[2]),profile=root.resolve("profile-"+slot);java.nio.file.Files.createDirectories(profile);
             String token=System.getenv("TPD_GRAPHICAL_TEST_TOKEN");check(token!=null&&token.matches("[0-9a-f]{64}"),"ephemeral native graphical token");
             String base=profile.toAbsolutePath()+File.separator;Game.version="0.3.2fix1";Game.versionCode=1006;
@@ -1841,8 +1842,8 @@ public final class CoopGraphicalBrawlerSmoke {
             Field pending=field("pending");
             new Lwjgl3Application(new ShatteredPixelDungeon(new DesktopPlatformSupport(){@Override public void updateSystemUI(){}}){
                 final long deadline=System.nanoTime()+100_000_000_000L;
-                final String name="game-mine-"+(terrain?"terrain":"npc")+"-owner-"+owner;
-                int phase=0,settled=0,target=-1,a=-1,b=-1;long revision,sequence;float decision;
+                final String name="game-mine-"+args[4]+"-owner-"+owner;
+                int phase=0,settled=0,target=-1,a=-1,b=-1,spireId=-1,initialHP=-1;long revision,sequence;float decision;
                 @Override public void create(){super.create();CoopNativeScene.connect("127.0.0.1",port,"",slot,token);}
                 void next(int p){phase=p;settled=0;}
                 boolean waitFrames(){return ++settled>=5;}
@@ -1860,8 +1861,19 @@ public final class CoopGraphicalBrawlerSmoke {
                         boolean current=client.ready()&&pending.getLong(scene)<0&&latest!=null&&latest.getLong("revision")==f.getLong("revision")
                                 &&latest.getLong("inputEpoch")==f.getLong("inputEpoch");
                         int pa=hero(f,0).getInt("cell"),pb=hero(f,1).getInt("cell");
+                        JsonValue spireEntity=null;
+                        if(spire)for(JsonValue e:f.get("entities"))if("CrystalSpire".equals(e.getString("type"))&&e.getInt("cell")==target)spireEntity=e;
                         if(phase==0&&current){
                             a=pa;b=pb;revision=f.getLong("revision");sequence=f.getLong("lastSequence");decision=f.getFloat("decisionTime");
+                            if(spire){
+                                check(spireEntity!=null&&f.getInt("branch")==1&&owns(f,"Pickaxe",slot==owner?1:0)
+                                        &&f.getString("personalFov").charAt(target)=='1',"actual visible native spire with unique physical pick");
+                                spireId=spireEntity.getInt("id");initialHP=spireEntity.getInt("hp");
+                                check(initialHP==300&&f.getInt("miningSpireId")== (slot==owner?spireId:-1),"private native spire capability");
+                                if(!waitFrames())return;capture(root,name+"-before-seat-"+slot);
+                                if(slot!=owner){ShadowCloneCommandGraphicalSmoke.pointer(scene,target,f);next(1);return;}
+                                marker(root,"mine-owner-ready","ok");next(2);return;
+                            }
                             if(terrain){
                                 check(f.getInt("branch")==1&&f.getInt("miningTeamOre")==0&&owns(f,"Pickaxe",slot==owner?1:0)
                                         &&owns(f,"DarkGold",0)&&f.getString("personalFov").charAt(target)=='1'
@@ -1885,32 +1897,34 @@ public final class CoopGraphicalBrawlerSmoke {
                             }else {marker(root,"mine-peer-ready","ok");next(6);}
                             return;
                         }
-                        if(terrain&&phase==1&&current&&waitFrames()){
+                        if(pointerCase&&phase==1&&current&&waitFrames()){
                             check(f.getLong("revision")==revision&&f.getLong("lastSequence")==sequence
                                     &&Math.abs(f.getFloat("decisionTime")-decision)<.001f
                                     &&pending.getLong(scene)<0&&owns(f,"DarkGold",0)
-                                    &&f.getInt("miningTeamOre")==0,"peer's real pointer tap sends no unauthorized input and no time");
+                                    &&f.getInt("miningTeamOre")==0&&(!spire||spireEntity!=null&&spireEntity.getInt("hp")==initialHP&&f.getInt("miningSpireId")==-1),"peer's real pointer tap sends no unauthorized input and no time");
                             marker(root,"mine-peer-denied","ok");next(6);return;
                         }
-                        if(terrain&&phase==2&&current&&java.nio.file.Files.exists(root.resolve("mine-peer-denied"))){
+                        if(pointerCase&&phase==2&&current&&java.nio.file.Files.exists(root.resolve("mine-peer-denied"))){
                             check(f.getInt("dueSlot")==owner&&f.getLong("revision")==revision&&f.getFloat("decisionTime")==decision,
                                     "owner's genuine native decision remains");
                             ShadowCloneCommandGraphicalSmoke.pointer(scene,target,f);next(6);return;
                         }
-                        if(!terrain&&phase==3){
+                        if(!pointerCase&&phase==3){
                             com.shatteredpixel.shatteredpixeldungeon.ui.Button btn=control(scene,"coop.mine.quest.intro");if(btn==null||!java.nio.file.Files.exists(root.resolve("mine-peer-ready"))||!waitFrames())return;
                             check(rendered(),"actual original quest intro framebuffer");capture(root,name+"-intro-seat-"+slot);
                             click(btn);next(4);return;
                         }
-                        if(!terrain&&phase==4){
+                        if(!pointerCase&&phase==4){
                             com.shatteredpixel.shatteredpixeldungeon.ui.Button btn=control(scene,"coop.mine.quest.accept");if(btn==null||!waitFrames())return;
                             check(owns(f,"Pickaxe",0)&&f.getLong("revision")==revision,"native second-page consent has no early grant");
                             capture(root,name+"-offer-seat-"+slot);click(btn);next(6);return;
                         }
                         if(phase==6&&current){
-                            boolean completed=terrain?f.getInt("miningTeamOre")==1:f.getInt("miningNpcId")==-1;
+                            boolean completed=spire?spireEntity!=null&&spireEntity.getInt("hp")<initialHP:terrain?f.getInt("miningTeamOre")==1:f.getInt("miningNpcId")==-1;
                             if(!completed||f.getLong("revision")<=revision||!waitFrames())return;
-                            if(terrain)check(f.get("terrain").getInt(target)==com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.EMPTY_DECO
+                            if(spire)check(owns(f,"Pickaxe",slot==owner?1:0)&&spireEntity.getInt("id")==spireId
+                                    &&spireEntity.getInt("hp")<300&&f.getInt("branch")==1,"actual original sprite damage and unchanged physical Pickaxe");
+                            else if(terrain)check(f.get("terrain").getInt(target)==com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.EMPTY_DECO
                                     &&owns(f,"DarkGold",slot==owner?1:0)
                                     &&!CoopNativeScene.miningTarget(f,target,com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.WALL_DECO),
                                     "actual native mined wall/physical ore/invalidated target received by each real GL client");
@@ -1920,7 +1934,7 @@ public final class CoopGraphicalBrawlerSmoke {
                             capture(root,name+"-after-seat-"+slot);
                             marker(root,"seat-"+slot+".done",f.getString("stream")+" "+pa+" "+pb+" "+slot+" "+f.getLong("revision")+" "+client.rttMillis());
                             next(99);
-                            System.out.println("PASS actual native GL mining "+(terrain?"terrain":"NPC")+" owner="+owner+" viewer="+slot);
+                            System.out.println("PASS actual native GL mining "+args[4]+" owner="+owner+" viewer="+slot);
                         }
                     }catch(Throwable error){error.printStackTrace();System.exit(2);}
                 }
