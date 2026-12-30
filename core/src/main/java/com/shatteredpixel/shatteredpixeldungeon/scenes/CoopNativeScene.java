@@ -1609,6 +1609,10 @@ public final class CoopNativeScene extends PixelScene {
         beginZap(handle,"GROUND");aimedKind=Kind.THROW_ITEM;
         notice="选择本人可见且无占用的生命之井；灌满后由本人拾回水袋，取消键退出";
     }
+    public void beginGearWell(int handle){
+        beginZap(handle,"GROUND");aimedKind=Kind.THROW_ITEM;
+        notice="选择本人可见且无占用的鉴定之井或生命之井，之后拾回实际装备";
+    }
     public void beginGroundThrow(int handle){
         beginZap(handle,"GROUND");aimedKind=Kind.THROW_ITEM;notice="点击本人可见的安全空地投掷，取消键退出";
     }

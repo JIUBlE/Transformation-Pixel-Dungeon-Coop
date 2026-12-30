@@ -57,6 +57,9 @@ public abstract class WellWater extends Blob {
 	}
 	
 	protected boolean affect( int pos ) {
+        return affect(pos,null,null);
+    }
+    private boolean affect(int pos,Hero thrower,Item physical) {
 		
 		Heap heap;
 		
@@ -73,7 +76,8 @@ public abstract class WellWater extends Blob {
 		} else if ((heap = Dungeon.level.heaps.get( pos )) != null) {
 			
 			Item oldItem = heap.peek();
-			Item newItem = affectItem( oldItem, pos );
+			if(physical!=null&&oldItem!=physical)return false;
+            Item newItem = affectItem( oldItem, pos, thrower );
 			
 			if (newItem != null) {
 				
@@ -116,8 +120,21 @@ public abstract class WellWater extends Blob {
 	protected abstract boolean affectHero( Hero hero );
 	
 	protected abstract Item affectItem( Item item, int pos );
+    protected Item affectItem(Item item,int pos,Hero thrower){return affectItem(item,pos);}
 	
 	public static void affectCell( int cell ) {
+        affectCell(cell,null,null);
+    }
+    /** Preserve the actual detached physical object and authenticated thrower. */
+    public static boolean affectCoopThrownCell(int cell,Hero thrower,Item physical){
+        CoopParty party=CoopParty.active();
+        if(party==null||!party.contains(thrower)||!Actor.isCurrentActor(thrower)
+                ||physical==null||Actor.findChar(cell)!=null)return false;
+        Heap heap=Dungeon.level.heaps.get(cell);
+        if(heap==null||heap.peek()!=physical)return false;
+        return affectCell(cell,thrower,physical);
+    }
+    private static boolean affectCell(int cell,Hero thrower,Item physical) {
 		
 		Class<?>[] waters = {WaterOfHealth.class, WaterOfAwareness.class};
 		
@@ -126,7 +143,7 @@ public abstract class WellWater extends Blob {
 			if (water != null &&
 				water.volume > 0 &&
 				water.cur[cell] > 0 &&
-				water.affect( cell )) {
+				water.affect(cell,thrower,physical)) {
 
                 Level.set( cell, Terrain.EMPTY_WELL );
 				GameScene.updateMap( cell );
@@ -146,8 +163,9 @@ public abstract class WellWater extends Blob {
 					}
 				}
 				
-				return;
+				return true;
 			}
 		}
+		return false;
 	}
 }

@@ -586,6 +586,11 @@ public class Belongings implements Iterable<Item> {
 		}
 	}
 	
+    private void identifyObserved(Item item){
+        if(com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()!=null)item.identifyForCoopNative(owner);
+        else item.identify();
+    }
+
 	public void observe() {
         boolean passiveIDDisabled=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()==null?
                 ShardOfOblivion.passiveIDDisabled():ShardOfOblivion.passiveIDDisabled(owner);
@@ -593,7 +598,7 @@ public class Belongings implements Iterable<Item> {
 			if (passiveIDDisabled && weapon() instanceof Weapon){
 				((Weapon) weapon()).setIDReady();
 			} else {
-				weapon().identify();
+				identifyObserved(weapon());
 				Badges.validateItemLevelAquired(weapon());
 			}
 		}
@@ -601,7 +606,7 @@ public class Belongings implements Iterable<Item> {
 			if (passiveIDDisabled && secondWep() instanceof Weapon){
 				((Weapon) secondWep()).setIDReady();
 			} else {
-				secondWep().identify();
+				identifyObserved(secondWep());
 				Badges.validateItemLevelAquired(secondWep());
 			}
 		}
@@ -609,20 +614,20 @@ public class Belongings implements Iterable<Item> {
 			if (passiveIDDisabled){
 				armor().setIDReady();
 			} else {
-				armor().identify();
+				identifyObserved(armor());
 				Badges.validateItemLevelAquired(armor());
 			}
 		}
 		if (artifact() != null) {
 			//oblivion shard does not prevent artifact IDing
-			artifact().identify();
+			identifyObserved(artifact());
 			Badges.validateItemLevelAquired(artifact());
 		}
 		if (misc() != null) {
 			if (passiveIDDisabled && misc() instanceof Ring){
 				((Ring) misc()).setIDReady();
 			} else {
-				misc().identify();
+				identifyObserved(misc());
 				Badges.validateItemLevelAquired(misc());
 			}
 		}
@@ -630,7 +635,7 @@ public class Belongings implements Iterable<Item> {
 			if (passiveIDDisabled){
 				ring().setIDReady();
 			} else {
-				ring().identify();
+				identifyObserved(ring());
 				Badges.validateItemLevelAquired(ring());
 			}
 		}

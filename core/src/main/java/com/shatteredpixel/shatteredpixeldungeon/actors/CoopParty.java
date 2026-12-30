@@ -12,6 +12,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.DarkHook;
 import com.shatteredpixel.shatteredpixeldungeon.Challenges;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ChaosMagicFury;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.TimeStasis;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.Torch;
@@ -739,6 +740,7 @@ public final class CoopParty implements AutoCloseable {
         Actor.add(companion);
         installed = party;
         try {
+            com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ChaosMagicEnergy.syncForCurrentFloor();
             party.refreshVision();
         } catch (RuntimeException | Error failure) {
             party.close();
@@ -1177,6 +1179,7 @@ public final class CoopParty implements AutoCloseable {
     }
 
     private void leaveFloor(){
+        ChaosMagicFury.cancelForCoopFloorDeparture();
         for(Hero h:heroes())Challenge.finishForCoop(h,true);
         for (Hero h : heroes()) {
             Level.beforeCoopTransition(h);
@@ -1222,6 +1225,7 @@ public final class CoopParty implements AutoCloseable {
         lastThreat = Float.NEGATIVE_INFINITY;
         inputs.changeMode(CoopActorInputs.Mode.EXPLORATION);
         inputs.invalidateWorldInput();
+        com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ChaosMagicEnergy.syncForCurrentFloor();
         refreshVision();
         if(ascending())ascent.onArrive();
     }
@@ -1355,7 +1359,7 @@ public final class CoopParty implements AutoCloseable {
     }
     private PotionOfHealing potion(Hero h) {
         for (Item item : h.belongings.backpack)
-            if (item.getClass() == PotionOfHealing.class && item.quantity() > 0
+            if (CoopItemAccess.inventoryAvailable(h,item) && item.getClass() == PotionOfHealing.class && item.quantity() > 0
                     && ((PotionOfHealing) item).isKnown()) return (PotionOfHealing) item;
         return null;
     }
@@ -1445,7 +1449,7 @@ public final class CoopParty implements AutoCloseable {
                 Hero h = party.heroes()[source], ally = party.heroes()[target];
                 if (active() != party || party.rescue != this || party.life[source] != Life.ACTIVE
                         || party.life[target] != Life.DOWNED || h.pos != sourceCell || ally.pos != targetCell
-                        || party.frozen(h) || !h.belongings.backpack.contains(potion)
+                        || party.frozen(h) || !h.belongings.contains(potion) || !h.belongings.backpack.contains(potion)
                         || potion.quantity() <= 0 || !potion.isKnown()) {
                     cancelled = true;
                     return true;
@@ -1567,6 +1571,9 @@ public final class CoopParty implements AutoCloseable {
             if(glass!=null&&glass.sandBags<5&&(selected==null||glass.sandBags<selected.sandBags))selected=glass;
         }
         return selected;
+    }
+    public boolean supportsGearWellThrow(Item item,Hero owner){
+        return active()==this&&contains(owner)&&CoopItemAccess.supportsGearWellThrow(item,owner);
     }
     public boolean mayGroundThrow(Hero owner){return canTrade(owner)&&!hasPendingRead(owner);}
     /** The original Champion swap is zero-time even during the conscious
@@ -2010,7 +2017,10 @@ public final class CoopParty implements AutoCloseable {
             Item item=quickSlotItem(h,cell);
             return item!=null&&item.getClass()==EtherealChains.class&&((EtherealChains)item).canCastForCoop(h,quantity);
         }
-        if(kind==Kind.ZAP_WAND)return Dungeon.branch==0 && CoopWands.canZap(this,h,cell,quantity);
+        if(kind==Kind.ZAP_WAND)return (Dungeon.branch==0
+                || Dungeon.branch==com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerLevel.BRANCH
+                && com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerChaosController.active()!=null)
+                && CoopWands.canZap(this,h,cell,quantity);
         if(kind==Kind.THROW_SHURIKEN)return Dungeon.branch==0&&CoopBows.canThrowShuriken(this,h,cell,quantity);
         if(kind==Kind.SHOOT_BOW)return Dungeon.branch==0 && CoopBows.canShoot(this,h,cell,quantity);
         if(kind==Kind.SHOOT_TATTEKI)return Dungeon.branch==0&&CoopBows.canShootTatteki(this,h,cell,quantity);

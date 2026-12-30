@@ -5,6 +5,7 @@ import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.FlavourBuff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
@@ -97,8 +98,9 @@ public class Revelation  extends ClericSpell {
         public boolean attachTo( Char target ) {
 
             boolean a=super.attachTo(target);
-            if(target==hero){
-                Talent.onTalentUpgraded(hero,null);
+            CoopParty party = CoopParty.active();
+            if (party == null ? target == hero : a && target instanceof Hero && party.contains(target)) {
+                Talent.onTalentUpgraded((Hero)target,null);
             }
             return a;
         }
@@ -106,8 +108,9 @@ public class Revelation  extends ClericSpell {
         public void detach(){
 
             super.detach();
-            if(target==hero){
-                Talent.onTalentUpgraded(hero,null);
+            CoopParty party = CoopParty.active();
+            if (party == null ? target == hero : target instanceof Hero && party.contains(target)) {
+                Talent.onTalentUpgraded((Hero)target,null);
             }
         }
 

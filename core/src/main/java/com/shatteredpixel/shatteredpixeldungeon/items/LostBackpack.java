@@ -22,6 +22,10 @@
 package com.shatteredpixel.shatteredpixeldungeon.items;
 
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
+import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.watabou.utils.Bundle;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LostInventory;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
@@ -46,8 +50,53 @@ public class LostBackpack extends Item {
 		unique = true;
 	}
 
+    // A cooperative marker records both physical Hero actor identity and stable seat.
+    // Zero id is the native solo backpack; it is never a co-op recovery capability.
+    private int coopOwnerId;
+    private int coopOwnerSeat=-1;
+
+    public static LostBackpack forCoop(Hero owner){
+        CoopParty party=CoopParty.active();
+        if(party==null||owner==null||!party.contains(owner)||party.incapacitated(owner)
+                ||owner.buff(LostInventory.class)==null||owner.id()<=0)
+            throw new IllegalArgumentException("No cooperative inventory to recover");
+        for(Heap heap:Dungeon.level.heaps.valueList())for(Item item:heap.items)
+            if(item instanceof LostBackpack&&((LostBackpack)item).coopOwnerId==owner.id())
+                throw new IllegalStateException("Duplicate cooperative inventory marker");
+        LostBackpack pack=new LostBackpack();
+        pack.coopOwnerId=owner.id();pack.coopOwnerSeat=party.slotOf(owner);
+        return pack;
+    }
+
+    public boolean canRecoverForCoop(Hero owner,int cell){
+        CoopParty party=CoopParty.active();
+        if(party==null||owner==null||!party.contains(owner)||party.incapacitated(owner)||!owner.isAlive()
+                ||coopOwnerId<=0||owner.id()!=coopOwnerId||party.slotOf(owner)!=coopOwnerSeat
+                ||owner.buff(LostInventory.class)==null||cell<0||cell>=Dungeon.level.length())return false;
+        Heap heap=Dungeon.level.heaps.get(cell);
+        return heap!=null&&heap.type==Heap.Type.HEAP&&heap.items.contains(this);
+    }
+
+    @Override public void storeInBundle(Bundle bundle){
+        super.storeInBundle(bundle);
+        if(coopOwnerId>0){bundle.put("coop_lost_owner_id",coopOwnerId);bundle.put("coop_lost_owner_seat",coopOwnerSeat);}
+    }
+
+    @Override public void restoreFromBundle(Bundle bundle){
+        super.restoreFromBundle(bundle);
+        coopOwnerId=bundle.getInt("coop_lost_owner_id");
+        coopOwnerSeat=bundle.contains("coop_lost_owner_seat")?bundle.getInt("coop_lost_owner_seat"):-1;
+        if(coopOwnerId<0||coopOwnerId==0&&coopOwnerSeat!=-1
+                ||coopOwnerId>0&&(coopOwnerSeat<0||coopOwnerSeat>1))
+            throw new IllegalArgumentException("Invalid cooperative inventory marker owner");
+    }
+
 	@Override
 	public boolean doPickUp(Hero hero, int pos) {
+        CoopParty party=CoopParty.active();
+        if(party!=null){
+            if(!canRecoverForCoop(hero,pos)||hero.pos!=pos||!Actor.isCurrentActor(hero))return false;
+        }else if(coopOwnerId>0)return false;
 		if (hero.buff(LostInventory.class) != null){
 			hero.buff(LostInventory.class).detach();
 		}
@@ -81,13 +130,18 @@ public class LostBackpack extends Item {
 
 		hero.updateHT(false);
 
-		Item.updateQuickslot();
-		Sample.INSTANCE.play( Assets.Sounds.DEWDROP );
-		hero.spendAndNext(pickupDelay());
-		GameScene.pickUp( this, pos );
-		((HeroSprite)hero.sprite).updateArmor();
-
-		Notes.remove(Notes.Landmark.LOST_PACK);
+        if(party==null){
+            Item.updateQuickslot();
+            Sample.INSTANCE.play( Assets.Sounds.DEWDROP );
+            hero.spendAndNext(pickupDelay());
+            GameScene.pickUp( this, pos );
+            ((HeroSprite)hero.sprite).updateArmor();
+            Notes.remove(Notes.Landmark.LOST_PACK);
+        }else{
+            // The authority emits the normal committed inventory/heap frame.
+            // Solo Notes, scene, sound and global quickslot are not addressed.
+            hero.spendAndNext(pickupDelay(hero));
+        }
 		return true;
 	}
 }

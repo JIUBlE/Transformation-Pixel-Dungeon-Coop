@@ -30,6 +30,7 @@ import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.Challenges;
 import com.shatteredpixel.shatteredpixeldungeon.QuickSlot;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
@@ -38,6 +39,8 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Electricity;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.WaterOfHealth;
+import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.WaterOfAwareness;
+
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.WellWater;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Amok;
@@ -381,7 +384,8 @@ public class Item implements Bundlable {
                 ||cls==com.shatteredpixel.shatteredpixeldungeon.items.food.SmallRation.class
                 ||cls==com.shatteredpixel.shatteredpixeldungeon.items.food.Pasty.class
                 ||cls==Waterskin.class&&((Waterskin)this).canThrowToCoopWell(owner)
-                ||cls==Ankh.class&&((Ankh)this).canWellBlessForCoop());
+                ||cls==Ankh.class&&((Ankh)this).canWellBlessForCoop()
+                ||CoopParty.active().supportsGearWellThrow(this,owner));
     }
 
     public final boolean coopCanGroundThrow(Hero owner,int cell){
@@ -390,9 +394,19 @@ public class Item implements Bundlable {
                 ||!owner.fieldOfView[cell]||Actor.findChar(cell)!=null
                 ||Dungeon.level.pit[cell]||Dungeon.level.traps.get(cell)!=null)return false;
         Heap heap=Dungeon.level.heaps.get(cell);
-        if(getClass()==Waterskin.class||getClass()==Ankh.class)return heap==null
-                &&Dungeon.level.map[cell]==Terrain.WELL
-                &&Blob.volumeAt(cell,WaterOfHealth.class)>0&&throwPos(owner,cell)==cell;
+        boolean personalWell=getClass()==Waterskin.class||getClass()==Ankh.class;
+        boolean gearWell=CoopParty.active().supportsGearWellThrow(this,owner);
+        if(personalWell||gearWell){
+            if(heap!=null||Dungeon.level.map[cell]!=Terrain.WELL||throwPos(owner,cell)!=cell)return false;
+            if(Blob.volumeAt(cell,WaterOfHealth.class)>0){
+                if(personalWell)return !Dungeon.isChallenged(Challenges.NO_HEALING)||!Dungeon.isChallenged(Challenges.HARSH_ENVIRONMENT);
+                // For partially known items, admission follows visible curse
+                // knowledge rather than a hidden glyph/enchantment oracle.
+                return (!cursedKnown||visiblyCursed()||isIdentified())
+                        &&com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfRemoveCurse.uncursable(null,this);
+            }
+            return gearWell&&Blob.volumeAt(cell,WaterOfAwareness.class)>0&&!isIdentified();
+        }
         if(!Dungeon.level.passable[cell]||Dungeon.level.map[cell]==Terrain.WELL)return false;
         return (heap==null||heap.type==Heap.Type.HEAP)&&throwPos(owner,cell)==cell;
     }
@@ -407,6 +421,7 @@ public class Item implements Bundlable {
             Ballistica trajectory=new Ballistica(owner.pos,cell,Ballistica.WONT_STOP);
             int dist=Math.min(256,trajectory.path.indexOf(cell));int[] edges=new int[Math.max(0,dist)*2];
             for(int i=0;i<dist;i++){edges[2*i]=trajectory.path.get(i);edges[2*i+1]=trajectory.path.get(i+1);}
+            boolean well=Dungeon.level.map[cell]==Terrain.WELL;
             if(getClass()==Waterskin.class&&!((Waterskin)this).bindCoopWellOwner(owner))return false;
             Item unit=detach(owner.belongings.backpack);
             if(unit==null)throw new IllegalStateException("Missing owned ground throw item");
@@ -414,7 +429,8 @@ public class Item implements Bundlable {
             owner.spend(delay);unit.onThrow(cell);
             // Headless Level.drop does not call pressCell. Apply native physical
             // well heap interaction once; it consumes the same blob.
-            if(unit.getClass()==Waterskin.class||unit.getClass()==Ankh.class)WellWater.affectCell(cell);
+            if(well&&!WellWater.affectCoopThrownCell(cell,owner,unit))
+                throw new IllegalStateException("Validated native well item failed to settle");
             CoopParty.active().recordWandTrace(owner,edges,0xFFC6D2E8);
             owner.next();return true;
         }finally{curUser=prevUser;curItem=prevItem;}
@@ -798,6 +814,13 @@ public class Item implements Bundlable {
 	public final Item identify(){
 		return identify(true);
 	}
+
+    /** Native awareness/observe identification with the explicitly known cooperative actor. */
+    public final void identifyForCoopNative(Hero owner){
+        CoopParty party=CoopParty.active();
+        if(party==null||!party.contains(owner)||!owner.isAlive())throw new IllegalStateException("Invalid native identification owner");
+        identifyForNativeUse(owner);
+    }
 
     /** Native use identification attributed to its actual actor, not the solo-global hero. */
     protected void identifyForNativeUse(Hero owner) {

@@ -1347,4 +1347,125 @@ public final class CoopHuntressSmoke {
             System.out.println("PASS native actual personal ankh blessing, health well custody and lethal resurrection seat="+seat+" "+mode);
         }
     }
+
+    /** Lock/marker foundation only: no production unblessed resurrection admission. */
+    public static final class LostPackSmoke {
+        private static Item raw(Hero h,Class<?> kind){
+            for(Item i:h.belongings)if(i.getClass()==kind)return i;
+            return null;
+        }
+        public static int fixture(CoopGeneratedRun r,int seat){
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            CoopTransitionSmoke.clearThreats(r);
+            int c=CoopWandAreaSmoke.blastCenter(r);
+            CoopFirstShopSmoke.moveFixture(r,h,c-1);
+            CoopFirstShopSmoke.moveFixture(r,peer,c);
+            com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing heal=
+                    new com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing();
+            heal.identify();heal.quantity(3);
+            check(heal.collect(h.belongings.backpack),"own physical healing stack");
+            int staleHandle=handle(r,h,heal);
+            Item weapon=h.belongings.weapon(),bow=h.belongings.getItem(SpiritBow.class),armor=h.belongings.armor();
+            check(weapon!=null&&bow!=null&&armor!=null&&h.id()>0,"native starting inventory/owner");
+            weapon.keptThoughLostInvent=true;bow.keptThoughLostInvent=true;
+            Buff.affect(h,com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LostInventory.class);
+            check(h.belongings.lostInventory()&&h.belongings.weapon()==weapon&&h.belongings.armor()==null
+                    &&h.belongings.getItem(SpiritBow.class)==bow&&r.party.ownerOf(heal)==h
+                    &&!h.belongings.contains(heal)&&raw(h,heal.getClass())==heal
+                    &&r.party.itemAccess().inventoryHandle(heal,h,seat)==-1,
+                    "native keep flags preserve two physical items; stale handle disappears before refresh");
+            check(!peer.belongings.lostInventory()&&peer.belongings.armor()!=null,"peer inventory unaffected");
+            com.shatteredpixel.shatteredpixeldungeon.items.LostBackpack marker=
+                    com.shatteredpixel.shatteredpixeldungeon.items.LostBackpack.forCoop(h);
+            check(r.floor.heaps.get(c)==null,"empty fixture marker cell");
+            r.floor.drop(marker,c);
+            try{com.shatteredpixel.shatteredpixeldungeon.items.LostBackpack.forCoop(h);throw new AssertionError("duplicate marker accepted");}
+            catch(IllegalStateException expected){}
+            r.party.refreshVision();
+            CoopEquipmentSmoke.act(r,h,Kind.DRINK_POTION,staleHandle,0,false);
+            return c;
+        }
+        private static void twin(CoopGeneratedRun r,int seat,int first){
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            Item peerWeapon=peer.belongings.weapon(),peerBow=peer.belongings.getItem(SpiritBow.class);
+            peerWeapon.keptThoughLostInvent=true;peerBow.keptThoughLostInvent=true;
+            Buff.affect(peer,com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LostInventory.class);
+            com.shatteredpixel.shatteredpixeldungeon.items.LostBackpack a=
+                    (com.shatteredpixel.shatteredpixeldungeon.items.LostBackpack)r.floor.heaps.get(first).peek();
+            int second=first+r.floor.width();
+            check(r.floor.heaps.get(second)==null,"second physical marker has independent cell");
+            com.shatteredpixel.shatteredpixeldungeon.items.LostBackpack b=
+                    com.shatteredpixel.shatteredpixeldungeon.items.LostBackpack.forCoop(peer);
+            r.floor.drop(b,second);r.party.refreshVision();
+            check(a.canRecoverForCoop(h,first)&&!a.canRecoverForCoop(peer,first)
+                    &&b.canRecoverForCoop(peer,second)&&!b.canRecoverForCoop(h,second),
+                    "two simultaneously locked inventories have noninterchangeable physical markers");
+            int firstHandle=ground(r,first);
+            check(firstHandle>0,"first physical marker handle");
+            CoopEquipmentSmoke.act(r,peer,Kind.PICKUP_ITEM,firstHandle,0,false);
+            check(h.belongings.lostInventory()&&peer.belongings.lostInventory(),"neither owner's lock changed");
+            CoopFirstShopSmoke.moveFixture(r,peer,second);
+            CoopEquipmentSmoke.act(r,peer,Kind.PICKUP_ITEM,ground(r,second),0,true);
+            check(!peer.belongings.lostInventory()&&h.belongings.lostInventory()
+                    &&r.floor.heaps.get(first).peek()==a&&r.floor.heaps.get(second)==null,"own recovery cannot unlock peer");
+            CoopFirstShopSmoke.moveFixture(r,peer,first);
+            recover(r,seat);
+        }
+        private static int cell(CoopGeneratedRun r){
+            for(Heap heap:r.floor.heaps.valueList())for(Item item:heap.items)
+                if(item instanceof com.shatteredpixel.shatteredpixeldungeon.items.LostBackpack)return heap.pos;
+            throw new AssertionError("expected physical persisted marker");
+        }
+        private static void recover(CoopGeneratedRun r,int seat){
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            int c=cell(r);
+            Item heal=raw(h,com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing.class);
+            Item originalArmor=h.belongings.armor;
+            check(heal!=null&&heal.quantity()==3&&h.belongings.lostInventory()
+                    &&originalArmor!=null&&h.belongings.armor()==null
+                    &&r.party.ownerOf(heal)==h,"physical locked objects survive load");
+            com.shatteredpixel.shatteredpixeldungeon.items.LostBackpack pack=
+                    (com.shatteredpixel.shatteredpixeldungeon.items.LostBackpack)r.floor.heaps.get(c).peek();
+            check(pack.canRecoverForCoop(h,c)&&!pack.canRecoverForCoop(peer,c),"stable physical Hero id and seat");
+            int ground=-1;
+            for(CoopWorldJournal.HeapView view:r.driver.journal().snapshot(seat).visibleHeaps)if(view.cell==c){
+                check(view.pickupSlotMask==(1<<seat),"owner-only marker permission");ground=view.itemHandle;
+            }
+            check(ground>0,"visible marker handle");
+            check(r.driver.journal().snapshot(seat).inventory.size()==2,"only two available physical items projected");
+            int peerCount=r.driver.journal().snapshot(1-seat).inventory.size();
+            check(peerCount>2,"peer own normal inventory available");
+            CoopEquipmentSmoke.act(r,peer,Kind.PICKUP_ITEM,ground,0,false);
+            check(r.floor.heaps.get(c).peek()==pack&&h.belongings.lostInventory(),"peer cannot unlock or remove physical marker");
+            CoopFirstShopSmoke.moveFixture(r,peer,c+r.floor.width());
+            CoopFirstShopSmoke.moveFixture(r,h,c);
+            CoopConsumableSmoke.waitDue(r,h);
+            float before=Actor.absoluteTime()+h.cooldown(),peerClock=Actor.absoluteTime()+peer.cooldown();
+            CoopEquipmentSmoke.act(r,h,Kind.PICKUP_ITEM,ground,0,true);
+            check(r.floor.heaps.get(c)==null&&!h.belongings.lostInventory()&&h.belongings.armor()==originalArmor
+                    &&h.belongings.contains(heal)&&heal.quantity()==3&&r.party.ownerOf(heal)==h
+                    &&r.party.itemAccess().inventoryHandle(heal,h,seat)>0,"native original lock recovery, no cloned items");
+            for(Item item:h.belongings)check(!item.keptThroughLostInventory(),"native keep flag reset");
+            check(Math.abs(Actor.absoluteTime()+h.cooldown()-before-pack.pickupDelay(h))<.001f
+                    &&Math.abs(Actor.absoluteTime()+peer.cooldown()-peerClock)<.001f
+                    &&r.driver.journal().snapshot(1-seat).inventory.size()==peerCount,"native time and peer invariance");
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String phase=args[1];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-native-lostpack-"),"0.3.2fix1",1006);
+            if("read".equals(phase)){
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]));CoopGeneratedRun r=CoopGeneratedRun.restore(store.read())){
+                    for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                    CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                    recover(r,seat);
+                }
+            }else try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.HUNTRESS,HeroClass.HUNTRESS)){
+                int first=fixture(r,seat);
+                if("write".equals(phase))try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){store.write(r.checkpoint());}
+                else if("twin".equals(phase))twin(r,seat,first);
+                else recover(r,seat);
+            }
+            System.out.println("PASS native cooperative LostInventory/physical LostBackpack owner seat="+seat+" "+phase);
+        }
+    }
 }

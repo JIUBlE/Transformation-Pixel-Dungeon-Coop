@@ -167,7 +167,7 @@ final class CoopItemAccess {
         IdentityHashMap<Item,Entry> entries=new IdentityHashMap<>();
         for(int slot=0;slot<2;slot++){
             Hero h=party.heroes()[slot];
-            for(Item item:h.belongings)observe(entries,item,inventoryLocation(slot),item.isEquipped(h));
+            for(Item item:h.belongings)if(inventoryAvailable(h,item))observe(entries,item,inventoryLocation(slot),item.isEquipped(h));
         }
         IdentityHashMap<Heap,ContainerEntry> visibleContainers=new IdentityHashMap<>();
         for(Heap heap:floor.heaps.valueList()){
@@ -193,7 +193,15 @@ final class CoopItemAccess {
     private int id(Item item,int location,boolean equipped){
         Entry e=current.get(item);return e!=null&&e.matches(location,item,equipped)?e.handle:-1;
     }
-    int inventoryHandle(Item item,Hero owner,int slot){return id(item,inventoryLocation(slot),item.isEquipped(owner));}
+    /** Physical ownership and present native availability are distinct while the
+     * owner's LostInventory buff is active. A previously issued handle must
+     * cease to authorize an unavailable object even before refresh. */
+    static boolean inventoryAvailable(Hero owner,Item item){
+        return owner!=null&&item!=null&&(!owner.belongings.lostInventory()||item.keptThroughLostInventory());
+    }
+    int inventoryHandle(Item item,Hero owner,int slot){
+        return inventoryAvailable(owner,item)?id(item,inventoryLocation(slot),item.isEquipped(owner)):-1;
+    }
     int groundHandle(Item item,int cell){return id(item,cell,false);}
 
     private static boolean inertBomb(Item item){
@@ -226,11 +234,15 @@ final class CoopItemAccess {
     }
 
     static boolean supportsPickupAt(Item item,Hero owner,int cell){
+        if(item instanceof com.shatteredpixel.shatteredpixeldungeon.items.LostBackpack)
+            return ((com.shatteredpixel.shatteredpixeldungeon.items.LostBackpack)item).canRecoverForCoop(owner,cell);
         return item!=null&&item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.Dewdrop.class
                 ? !Challenges.isItemBlocked(item)&&((com.shatteredpixel.shatteredpixeldungeon.items.Dewdrop)item).canPickupForCoop(owner,cell)
                 : supportsPickup(item,owner);
     }
     static boolean supportsPickup(Item item,Hero owner) {
+        if(item instanceof com.shatteredpixel.shatteredpixeldungeon.items.LostBackpack)
+            return owner!=null&&((com.shatteredpixel.shatteredpixeldungeon.items.LostBackpack)item).canRecoverForCoop(owner,owner.pos);
         if(item!=null&&item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.Waterskin.class)
             return !Challenges.isItemBlocked(item)&&((com.shatteredpixel.shatteredpixeldungeon.items.Waterskin)item).canRecoverCoopWell(owner);
         if(item!=null&&item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.Dewdrop.class)
@@ -269,8 +281,19 @@ final class CoopItemAccess {
             return declaring==Item.class||declaring==EquipableItem.class||declaring==MeleeWeapon.class;
         }catch(NoSuchMethodException impossible){throw new AssertionError(impossible);}
     }
+    /** Original well-eligible transferable gear, excluding specialist throws. */
+    public static boolean supportsGearWellThrow(Item item,Hero owner) {
+        if(owner==null||item==null||item.unique||item.quantity()!=1||
+                !(item instanceof MeleeWeapon||item instanceof Armor||item instanceof Ring||item instanceof Wand)||
+                !supportsDrop(item,owner)||!supportsPickup(item,owner))return false;
+        for(Class<?> c=item.getClass();c!=null;c=c.getSuperclass()) {
+            try {c.getDeclaredMethod("onThrow",int.class);return c==Item.class||c==MeleeWeapon.class||c==Wand.class;}
+            catch(NoSuchMethodException ignored){}
+        }
+        return false;
+    }
     static boolean supportsDrop(Item item,Hero owner) {
-        if(!ordinary(item)||item.isEquipped(owner)||!owner.belongings.backpack.contains(item))return false;
+        if(!inventoryAvailable(owner,item)||!ordinary(item)||item.isEquipped(owner)||!owner.belongings.backpack.contains(item))return false;
         if(inertBomb(item))return true;
         if(item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.Honeypot.ShatteredPot.class)return true;
         if(item instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon){

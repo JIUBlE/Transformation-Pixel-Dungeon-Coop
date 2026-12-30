@@ -94,13 +94,21 @@ public class TowerLevel extends RegularLevel {
         super.registerCoopRestoredRespawner();
         // Restore the saved native clock without start(), extra arrival
         // offsets, RNG rolls, warning regeneration or advancing time.
-        if (!(this instanceof TowerBossLevel) && feeling == Feeling.CONSTRUCTION
-                && constructionController != null) Actor.add(constructionController);
+        if (!(this instanceof TowerBossLevel)) {
+            if (feeling == Feeling.CONSTRUCTION && constructionController != null) Actor.add(constructionController);
+            if (feeling == Feeling.CHAOS) {
+                if (chaosController == null) throw new IllegalArgumentException("Missing native chaos controller");
+                chaosController.validateCoopRestore();
+                Actor.add(chaosController);
+            }
+        }
     }
 
     @Override public void onBeforeLevelLeave() {
-        if (com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active() != null
-                && constructionController != null) constructionController.pauseForCoopDeparture();
+        if (com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active() != null) {
+            if (constructionController != null) constructionController.pauseForCoopDeparture();
+            if (chaosController != null) chaosController.pauseForCoopDeparture();
+        }
         super.onBeforeLevelLeave();
     }
 

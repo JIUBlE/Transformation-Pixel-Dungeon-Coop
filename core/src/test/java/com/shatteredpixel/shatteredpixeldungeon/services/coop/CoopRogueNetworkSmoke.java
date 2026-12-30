@@ -1509,4 +1509,68 @@ public static final class ShadowCloneAreaCurseNetworkSmoke {
             }
         }
     }
+
+    public static final class ShadowCloneOvergrowthNetworkSmoke {
+        static boolean hasForced(JsonValue frame,int id){
+            JsonValue e=ShadowCloneDisplacementNetworkSmoke.entity(frame,id);
+            if(e!=null)for(JsonValue buff:e.get("buffs"))if("ForcedCurseProc".equals(buff.asString()))return true;
+            return false;
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);AtomicReference<Throwable> failure=new AtomicReference<>();
+            java.util.concurrent.CountDownLatch formed=new java.util.concurrent.CountDownLatch(1);int[] target={-1,-1,-1,-1};
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-shadow-overgrowth-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.ROGUE,HeroClass.ROGUE)){
+                        int[] nativeFixture=com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke.ShadowCloneOvergrowthSmoke.networkFixture(r,seat);
+                        System.arraycopy(nativeFixture,0,target,0,target.length);
+                        float started=com.shatteredpixel.shatteredpixeldungeon.actors.Actor.absoluteTime();
+                        formed.countDown();server.serve(r);
+                        com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone.ShadowAlly actual=
+                                com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone.coopClone(r.party.heroes()[seat]);
+                        check(actual!=null&&actual.id()==target[0]&&!com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor.Glyph.forcedCurseProcPending(actual)
+                                &&com.shatteredpixel.shatteredpixeldungeon.actors.Actor.absoluteTime()-started<990f,
+                                "original actual scheduled enemy hit consumed native copied Overgrowth tracker, same living clone");
+                        check(r.party.heroes()[1-seat].pos==target[3]&&!r.party.friendlyFire(),
+                                "actual peer remains independently positioned and FF opt-out");
+                    }
+                }catch(Throwable t){failure.set(t);formed.countDown();server.close();}
+            },"shadow-overgrowth-authority");authority.start();
+            try{
+                check(formed.await(45,java.util.concurrent.TimeUnit.SECONDS)&&failure.get()==null,"actual native copied Overgrowth fixture formed");
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                    Remote h=seat==0?a:b,p=seat==0?b:a;
+                    await(()->stable(a,b),a,b);
+                    check(ShadowCloneDisplacementNetworkSmoke.entity(h.f(),target[0])!=null
+                            &&ShadowCloneDisplacementNetworkSmoke.entity(p.f(),target[0])!=null
+                            &&hasForced(h.f(),target[0])&&hasForced(p.f(),target[0]),
+                            "both actual socket frames see original physical clone's armed native curse tracker: own="
+                                    +hasForced(h.f(),target[0])+" peer="+hasForced(p.f(),target[0]));
+                    for(int i=0;i<240;i++){
+                        await(()->stable(a,b),a,b);
+                        if(!hasForced(h.f(),target[0])&&!hasForced(p.f(),target[0]))break;
+                        Remote due=a.f().getInt("dueSlot")==0?a:b;
+                        int id=player(due.f(),due.client.slot()).getInt("id");long before=due.f().getLong("revision");
+                        check(due.client.submit(Kind.WAIT,-1,0)>=0,"actual socket actor wait for native armor reactive proc");
+                        await(()->due.event(id,"WAIT",before)!=null,a,b);
+                    }
+                    await(()->stable(a,b),a,b);
+                    check(!hasForced(h.f(),target[0])&&!hasForced(p.f(),target[0])
+                            &&player(h.f(),1-seat).getInt("cell")==target[3]&&player(p.f(),1-seat).getInt("cell")==target[3],
+                            "both actual clients observe original reactive tracker consumption or native unseen Fadeleaf; server asserts actual proc");
+                    JsonValue own=ShadowCloneDisplacementNetworkSmoke.entity(h.f(),target[0]),
+                            peer=ShadowCloneDisplacementNetworkSmoke.entity(p.f(),target[0]);
+                    if(own!=null&&peer!=null)check(own.getInt("cell")==peer.getInt("cell")&&own.getInt("hp")==peer.getInt("hp"),
+                            "both visible original clone projections agree");
+                    System.out.println("PASS actual scheduled copied Overgrowth reactive proc two sockets seat="+seat);
+                }
+            }finally{
+                server.close();authority.join(5000);
+                if(failure.get()!=null)throw new AssertionError("authority failed",failure.get());
+                check(!authority.isAlive(),"authority stopped after actual copied curse verification");
+            }
+        }
+    }
 }

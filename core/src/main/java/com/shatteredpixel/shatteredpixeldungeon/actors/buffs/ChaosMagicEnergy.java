@@ -1,6 +1,7 @@
 package com.shatteredpixel.shatteredpixeldungeon.actors.buffs;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossLevel;
@@ -42,20 +43,21 @@ public class ChaosMagicEnergy extends Buff {
 
     /** Synchronizes the display with the floor controller and removes it elsewhere. */
     public static void syncForCurrentFloor() {
-        Hero hero = Dungeon.hero;
-        if (hero == null) return;
-
-        if (!isChaosFloor()) {
-            Buff.detach(hero, ChaosMagicEnergy.class);
-            return;
+        CoopParty party = CoopParty.active();
+        if (Dungeon.hero == null) return;
+        Hero[] members = party == null ? new Hero[]{Dungeon.hero} : party.heroes();
+        TowerChaosController controller = isChaosFloor() ? ((TowerLevel) Dungeon.level).chaosController() : null;
+        for (Hero member : members) {
+            if (controller == null) {
+                Buff.detach(member, ChaosMagicEnergy.class);
+            } else if (party == null || !party.incapacitated(member)) {
+                Buff.affect(member, ChaosMagicEnergy.class).setEnergy(controller.energy());
+            } else {
+                // Never create a new scheduled buff for an incapacitated seat.
+                ChaosMagicEnergy readout = member.buff(ChaosMagicEnergy.class);
+                if (readout != null) readout.setEnergy(controller.energy());
+            }
         }
-
-        TowerChaosController controller = ((TowerLevel) Dungeon.level).chaosController();
-        if (controller == null) {
-            Buff.detach(hero, ChaosMagicEnergy.class);
-            return;
-        }
-        Buff.affect(hero, ChaosMagicEnergy.class).setEnergy(controller.energy());
     }
 
     @Override public boolean act() {

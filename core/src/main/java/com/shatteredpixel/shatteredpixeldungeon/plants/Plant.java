@@ -152,6 +152,24 @@ public abstract class Plant implements Bundlable {
         activateCombatForCoop(target,owner);
     }
 
+    /** Overgrowth retains its full default seed pool, applied to the
+     * physical clone. Area effects use the actual equipment owner for
+     * provenance/FF; no planted tile, trigger, or seed item is created. */
+    public final void activateFromShadowOvergrowth(
+            com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone.ShadowAlly clone,Hero owner){
+        CoopParty party=CoopParty.active();
+        if(party==null||owner==null||!party.contains(owner)||clone==null||!clone.isAlive()
+                ||clone.pos!=pos||com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone.coopClone(owner)!=clone)
+            throw new IllegalStateException("Invalid copied native Overgrowth target");
+        Class<?> type=getClass();
+        // Exactly the eleven positive-weight native default seeds.
+        if(type!=Sungrass.class&&type!=Fadeleaf.class&&type!=Icecap.class&&type!=Firebloom.class
+                &&type!=Sorrowmoss.class&&type!=Swiftthistle.class&&type!=Blindweed.class&&type!=Stormvine.class
+                &&type!=Earthroot.class&&type!=Mageroyal.class&&type!=Starflower.class)
+            throw new IllegalStateException("Unreviewed native Overgrowth seed: "+type.getSimpleName());
+        activateCombatForCoop(clone,owner);
+    }
+
     protected void activateCombatForCoop(Char target,Hero owner){activate(target);}
 
 	

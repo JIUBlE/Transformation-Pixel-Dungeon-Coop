@@ -636,7 +636,7 @@ public final class CoopWorldJournal {
                     com.shatteredpixel.shatteredpixeldungeon.actors.buffs.CoopBuffDetails.capture(owner);
             selfBuffIcons=detail.icons;selfBuffDetails=detail.rows;selfBuffDetailsTruncated=detail.truncated;
             ArrayList<InventoryItem> inv = new ArrayList<>();
-            for (Item item : owner.belongings) inv.add(new InventoryItem(item, owner,party,slot));
+            for (Item item : owner.belongings) if(CoopItemAccess.inventoryAvailable(owner,item)) inv.add(new InventoryItem(item, owner,party,slot));
             inventory = Collections.unmodifiableList(inv);
             ArrayList<AlchemyPlanView> recipes=new ArrayList<>();
             for(CoopAlchemy.Plan plan:CoopAlchemy.plans(party,owner))recipes.add(new AlchemyPlanView(plan));

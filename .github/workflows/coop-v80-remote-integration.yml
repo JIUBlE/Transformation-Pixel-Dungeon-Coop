@@ -106,6 +106,20 @@ jobs:
             tasks: ":core:runCoopElementalBasicCurseSmoke"
           - scope: elemental-fatal
             tasks: ":core:runCoopElementalFatalSmoke"
+          - scope: gear-well
+            tasks: ":core:runCoopGearWellSmoke"
+          - scope: lost-pack
+            tasks: ":core:runCoopLostPackSmoke"
+          - scope: clone-overgrowth
+            tasks: ":core:runCoopShadowCloneOvergrowthSmoke"
+          - scope: elemental-loot
+            tasks: ":core:runCoopElementalLootSmoke"
+          - scope: elemental-witness
+            tasks: ":core:runCoopElementalWitnessSmoke"
+          - scope: tower-chaos
+            tasks: ":core:runCoopTowerChaosSmoke"
+          - scope: tower-fury
+            tasks: ":core:runCoopTowerFurySmoke"
     steps:
       - uses: actions/checkout@v4
         with:

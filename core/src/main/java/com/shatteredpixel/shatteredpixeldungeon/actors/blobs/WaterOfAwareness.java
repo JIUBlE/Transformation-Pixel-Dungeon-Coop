@@ -108,10 +108,16 @@ public class WaterOfAwareness extends WellWater {
 	
 	@Override
 	protected Item affectItem( Item item, int pos ) {
+        return affectItem(item,pos,null);
+    }
+    @Override
+    protected Item affectItem(Item item,int pos,Hero thrower){
 		if (item.isIdentified()) {
 			return null;
 		} else {
-			item.identify();
+			if(CoopParty.active()==null)item.identify();
+            else if(thrower!=null)item.identifyForCoopNative(thrower);
+            else item.identify(false);
 			if (CoopParty.active()==null && item instanceof MissileWeapon) {
 				MissileWeapon.identifyMatchingBackpackSet((MissileWeapon) item);
 			}

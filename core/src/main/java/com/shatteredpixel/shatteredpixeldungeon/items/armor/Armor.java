@@ -267,6 +267,15 @@ public class Armor extends EquipableItem {
 		}
 	}
 
+    @Override protected void identifyForNativeUse(Hero owner){
+        if(com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()!=null
+                &&glyph!=null&&owner!=null&&owner.isAlive()){
+            Catalog.setSeen(glyph.getClass());
+            Statistics.itemTypesDiscovered.add(glyph.getClass());
+        }
+        super.identifyForNativeUse(owner);
+    }
+
 	@Override
 	public Item identify(boolean byHero) {
 		if (glyph != null && byHero && hero != null && hero.isAlive()){

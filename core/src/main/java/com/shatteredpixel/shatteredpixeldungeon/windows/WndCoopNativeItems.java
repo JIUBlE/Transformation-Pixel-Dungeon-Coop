@@ -383,8 +383,10 @@ public final class WndCoopNativeItems extends Window {
         if(item.getBoolean("throwItemAllowed",false)){
             final boolean well="Waterskin".equals(item.getString("knownType",""));
             final boolean ankh="Ankh".equals(item.getString("knownType",""));
-            labels.add(well||ankh?"投向生命之井":"瞄准空地投掷");
-            actions.add(()->{if(well)scene.beginWaterskinWell(id);else if(ankh)scene.beginAnkhWell(id);else scene.beginGroundThrow(id);hide();});
+            final String type=item.getString("knownType","");
+            final boolean food="Food".equals(type)||"SmallRation".equals(type)||"Pasty".equals(type);
+            labels.add(well||ankh?"投向生命之井":food?"瞄准空地投掷":"投向魔法井");
+            actions.add(()->{if(well)scene.beginWaterskinWell(id);else if(ankh)scene.beginAnkhWell(id);else if(food)scene.beginGroundThrow(id);else scene.beginGearWell(id);hide();});
         }
         if(item.getBoolean("missileAllowed",false)){labels.add("瞄准投掷");actions.add(()->{scene.beginMissile(id);hide();});}
         if(item.getBoolean("ritualAttackAllowed",false)){

@@ -182,12 +182,13 @@ public class MeleeWeapon extends Weapon {
 
 		throwSound();
 		Char enemy = Actor.findChar( cell );
-		if(hero.pointsInTalent(Talent.STRONG_THROW)>0 && enemy!=null && enemy!=hero ){
-			enemy.damage(this.tier*hero.pointsInTalent(Talent.STRONG_THROW)*2,hero, DamageTag.PHYSICAL);
-		}
-		if(hero.pointsInTalent(Talent.WEIRD_THROW)>0 && enemy!=null && enemy!=hero){
-			Buff.affect(enemy, Terror.class,hero.pointsInTalent(Talent.WEIRD_THROW));
-		}
+        Hero wielder=CoopParty.active()==null?hero:curUser;
+        if(wielder!=null&&enemy!=null&&enemy!=wielder&&wielder.pointsInTalent(Talent.STRONG_THROW)>0){
+            enemy.damage(this.tier*wielder.pointsInTalent(Talent.STRONG_THROW)*2,wielder, DamageTag.PHYSICAL);
+        }
+        if(wielder!=null&&enemy!=null&&enemy!=wielder&&wielder.pointsInTalent(Talent.WEIRD_THROW)>0){
+            Buff.affect(enemy,Terror.class,wielder.pointsInTalent(Talent.WEIRD_THROW));
+        }
 		super.onThrow(cell);
 	}
 

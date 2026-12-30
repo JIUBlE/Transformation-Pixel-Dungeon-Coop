@@ -127,15 +127,59 @@ public class CursedWand {
 	/** Additional effects must not switch floors, exit the game, or open input dialogs. */
 	public static void additionalChaosEffect(Char user, int targetCell) {
 		if (Dungeon.hero == null || Dungeon.level == null || user == null
-				|| !user.isAlive() || user.sprite == null || user.sprite.parent == null
-				|| targetCell < 0 || targetCell >= Dungeon.level.length()) return;
+				|| !user.isAlive() || targetCell < 0 || targetCell >= Dungeon.level.length()) return;
+        CoopParty party = CoopParty.active();
+        if (party == null && (user.sprite == null || user.sprite.parent == null)) return;
+        if (party != null && (party.incapacitated(user) || party.failed()
+                || Actor.findById(user.id()) != user)) return;
 		Ballistica bolt = new Ballistica(user.pos, targetCell, Ballistica.MAGIC_BOLT);
 		CursedEffect effect;
 		do {
-			effect = randomValidEffect(null, user, bolt, false);
+            // Keep native null-origin eligibility, full categories and rejection
+            // sampling. No reroll into the reviewed physical-wand subset.
+			effect = randomValidEffect(null, user, bolt, false,
+                    party != null && user instanceof Hero ? ((Hero) user).randomMode : Dungeon.hero.randomMode);
 		} while (effect instanceof AbortRetryFail || effect instanceof InterFloorTeleport);
-		effect.effect(null, user, bolt, false);
+        if (party == null) effect.effect(null, user, bolt, false);
+        else applyCoopAdditionalChaos(effect, user, bolt, party);
 	}
+
+    /** Reviewed null-origin effects. The Tower entry gate remains closed
+     * until every valid native selection is implemented, including the
+     * mob-caster cases. Abort explicitly on an unadapted selection rather
+     * than silently deleting a curse or narrowing its native probabilities. */
+    private static void applyCoopAdditionalChaos(CursedEffect effect, Char user, Ballistica bolt, CoopParty party) {
+        Char target = Actor.findChar(bolt.collisionPos);
+        if (effect instanceof MassInvuln) {
+            for (Char ch : Actor.chars()) if (ch.isAlive() && !party.incapacitated(ch)) {
+                Buff.affect(ch, Invulnerability.class, 10f);
+                Buff.affect(ch, Bless.class, Bless.DURATION);
+            }
+            GLog.p(Messages.get(CursedWand.class,"mass_invuln"));
+        } else if (effect instanceof Levitate) {
+            // Original effect is purely native status application (no proc,
+            // energy credit, charges or animation dependency for null origin).
+            Char recipient = target != null && !target.flying && !Char.hasProp(target, Char.Property.IMMOVABLE)
+                    ? target : user;
+            if (recipient.isAlive() && !party.incapacitated(recipient))
+                effect.effect(null,user,bolt,false);
+        } else if (effect instanceof HealthTransfer) {
+            if (target == null) throw new IllegalStateException("Invalid health-transfer selection");
+            int damage = Dungeon.scalingDepth()*2;
+            boolean harmTarget = Random.Int(2)==0;
+            Char toHeal = harmTarget ? user : target, toDamage = harmTarget ? target : user;
+            // The original heal is fixed (not damage-derived). Native heal and
+            // damage already enforce incapacitation, mitigation and War protection.
+            toHeal.heal(damage/2,false);
+            CursedWand source = new CursedWand();
+            party.combatStats().withActorEffect(user,toDamage,source,()->toDamage.damage(damage,source,DamageTag.MAGICAL));
+        } else if (effect instanceof Alarm) {
+            // Do not filter by faction: original beckons every native mob.
+            for (Mob mob : new ArrayList<>(Dungeon.level.mobs)) mob.beckon(user.pos);
+        } else {
+            throw new IllegalStateException("Unadapted native Tower Fury selection: " + effect.getClass().getSimpleName());
+        }
+    }
 
 	public static void cursedZap(final Item origin, final Char user, final Ballistica bolt, final Callback afterZap){
 
@@ -271,7 +315,12 @@ public class CursedWand {
 	}
 
 	public static CursedEffect randomValidEffect(Item origin, Char user, Ballistica bolt, boolean positiveOnly){
-		if (Dungeon.hero != null && Dungeon.hero.randomMode) {
+        return randomValidEffect(origin,user,bolt,positiveOnly,Dungeon.hero != null && Dungeon.hero.randomMode);
+    }
+
+    private static CursedEffect randomValidEffect(Item origin, Char user, Ballistica bolt, boolean positiveOnly,
+            boolean randomMode) {
+		if (randomMode) {
 			CursedEffect effect;
 			do {
 				effect = Random.element(allEffects());
@@ -1335,7 +1384,7 @@ public class CursedWand {
 
 		@Override
 		public boolean valid(Item origin, Char user, Ballistica bolt, boolean positiveOnly) {
-			return user == Dungeon.hero;
+			return user == Dungeon.hero || CoopParty.active()!=null && origin==null && CoopParty.active().contains(user);
 		}
 
 		@Override

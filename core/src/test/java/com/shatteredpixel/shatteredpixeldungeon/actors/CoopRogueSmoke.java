@@ -5036,4 +5036,175 @@ public final class CoopRogueSmoke {
             else try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.ROGUE,HeroClass.ROGUE)){write(r,seat,args[2],kind);}
         }
     }
+
+    public static final class ShadowCloneOvergrowthSmoke {
+        static final Class<com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Fire> FIRE=
+                com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Fire.class;
+        static final Class<com.shatteredpixel.shatteredpixeldungeon.plants.Sungrass.Health> HEALTH=
+                com.shatteredpixel.shatteredpixeldungeon.plants.Sungrass.Health.class;
+        static final Class<com.shatteredpixel.shatteredpixeldungeon.plants.Earthroot.Armor> ROOT=
+                com.shatteredpixel.shatteredpixeldungeon.plants.Earthroot.Armor.class;
+        static final Class<com.shatteredpixel.shatteredpixeldungeon.plants.Swiftthistle.TimeBubble> TIME=
+                com.shatteredpixel.shatteredpixeldungeon.plants.Swiftthistle.TimeBubble.class;
+        static com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone.ShadowAlly copy(Hero h){return ShadowCloneSmoke.clone(h);}
+        static Rat setup(CoopGeneratedRun r,Hero h,Hero p,int center){
+            ShadowCloneMoreGearSmoke.armor(r,h,30,new com.shatteredpixel.shatteredpixeldungeon.items.armor.curses.Overgrowth());
+            CoopFirstShopSmoke.untilDue(r,h);
+            Rat enemy=ShadowCloneAreaCurseSmoke.position(r,h,p,center);
+            copy(p).defendPos(copy(p).pos);copy(h).defendPos(center);
+            return enemy;
+        }
+        static void cleanup(CoopGeneratedRun r,Hero h,Hero p,Rat enemy,int center){
+            // Independent real reactive attack samples; reset only fixture
+            // position/health and previously observed buff state, never RNG.
+            Char clone=copy(h);clone.pos=center;clone.HP=clone.HT;
+            for(Char ch:new Char[]{clone,enemy,h,p}){
+                for(Class<? extends Buff> type:new Class[]{Frost.class,Chill.class,Blindness.class,Cripple.class,
+                        Vertigo.class,Bless.class,HEALTH,ROOT,TIME,Weakness.class,Poison.class})Buff.detach(ch,type);
+            }
+            com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Fire fire=
+                    (com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Fire)r.floor.blobs.get(FIRE);
+            if(fire!=null)fire.clear(center);
+            r.party.refreshVision();ShadowCloneAreaCurseSmoke.eyes(r,clone);ShadowCloneAreaCurseSmoke.eyes(r,enemy);
+        }
+        static void hit(Hero h,Rat enemy){
+            Char clone=copy(h);
+            Buff.affect(clone,Weakness.class,100f);
+            Armor.Glyph.forceNextCurseProc(clone,h.belongings.armor.glyph);
+            ShadowCloneCurseSmoke.direct(enemy,clone);
+            check(!Armor.Glyph.forcedCurseProcPending(clone),"actual native copied curse proc consumes original forced curse tracker");
+        }
+        static int outcome(CoopGeneratedRun r,Hero h,Hero p,Rat enemy,int center){
+            Char clone=copy(h);
+            if(clone.pos!=center){
+                check(r.floor.insideMap(clone.pos)&&r.floor.passable[clone.pos]&&!r.floor.pit[clone.pos]
+                        &&Actor.findChar(clone.pos)==clone,"actual native Fadeleaf moves the physical clone to a safe legal cell");
+                return 0;
+            }
+            if(clone.buff(HEALTH)!=null){check(h.buff(HEALTH)==null&&p.buff(HEALTH)==null,"original Sungrass heals physical clone only");return 1;}
+            if(enemy.buff(Frost.class)!=null){
+                check(r.party.friendlyFire()?p.buff(Frost.class)!=null:p.buff(Frost.class)==null,
+                        "original Icecap area uses actual copied glyph owner and bilateral FF");
+                return 2;
+            }
+            if(Blob.volumeAt(center,FIRE)>0){
+                com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Fire fire=
+                        (com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Fire)r.floor.blobs.get(FIRE);
+                check(fire.provenOwnerAt(center)==h,"actual native Firebloom source belongs to armor owner, physical center clone");
+                return 3;
+            }
+            if(clone.buff(TIME)!=null){
+                check(clone.buff(TIME).remainingTurns()==7f&&h.buff(TIME)==null&&p.buff(TIME)==null,
+                        "original Swiftthistle time bubble lives on the actual physical clone");
+                return 4;
+            }
+            if(clone.buff(Blindness.class)!=null){
+                check(clone.buff(Cripple.class)!=null&&h.buff(Blindness.class)==null&&p.buff(Blindness.class)==null,
+                        "original Blindweed personal clone effects");return 5;
+            }
+            if(clone.buff(Vertigo.class)!=null){check(h.buff(Vertigo.class)==null&&p.buff(Vertigo.class)==null,"original Stormvine physical clone only");return 6;}
+            if(clone.buff(ROOT)!=null){
+                check(clone.buff(ROOT).getLevel()>0&&clone.buff(ROOT).getLevel()<=clone.HT
+                        &&h.buff(ROOT)==null&&p.buff(ROOT)==null,"original Earthroot positional armor on clone");return 7;
+            }
+            if(clone.buff(Weakness.class)==null){check(h.buff(Weakness.class)==null&&p.buff(Weakness.class)==null,"original Mageroyal cured only clone");return 8;}
+            if(clone.buff(Bless.class)!=null){check(h.buff(Bless.class)==null&&p.buff(Bless.class)==null,"original Starflower blessing on clone only");return 9;}
+            // Sorrowmoss is a native valid seed, but the original clone is
+            // inorganic and therefore truly immune to the Poison actor.
+            check(clone.isImmune(Poison.class)&&clone.buff(Poison.class)==null,"native inorganic clone Poison immunity");
+            return 10;
+        }
+        static void write(CoopGeneratedRun r,int seat,String path)throws Exception{
+            ShadowCloneGearSmoke.configure(r,1-seat,false);
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];int c=CoopWandAreaSmoke.blastCenter(r);
+            Rat enemy=setup(r,h,p,c);
+            // All default positive-weight seed outcomes are drawn through
+            // the original generator and actual physical hit/glyph dispatch.
+            java.util.BitSet seen=new java.util.BitSet(11);
+            for(int i=0;i<300&&seen.cardinality()<11;i++){
+                cleanup(r,h,p,enemy,c);hit(h,enemy);seen.set(outcome(r,h,p,enemy,c));
+            }
+            check(seen.cardinality()==11,"all eleven original seed outcomes (including inorganic Sorrowmoss immunity): "+seen);
+            cleanup(r,h,p,enemy,c);
+            new com.shatteredpixel.shatteredpixeldungeon.plants.Sorrowmoss.Seed().couch(c,null).activateFromShadowOvergrowth(copy(h),h);
+            check(copy(h).buff(Poison.class)==null&&p.buff(Poison.class)==null&&h.buff(Poison.class)==null,
+                    "explicit original Sorrowmoss plant respects actual clone immunity");
+            CoopWandAreaSmoke.allowFriendlyFire(r);
+            for(int i=0;i<160;i++){
+                cleanup(r,h,p,enemy,c);hit(h,enemy);
+                if(outcome(r,h,p,enemy,c)==2)break;
+                if(i==159)throw new AssertionError("actual native opt-in Icecap draw");
+            }
+            CoopWandAreaSmoke.disableFriendlyFire(r,h);
+            for(int i=0;i<160;i++){
+                cleanup(r,h,p,enemy,c);hit(h,enemy);
+                if(outcome(r,h,p,enemy,c)==4)break;
+                if(i==159)throw new AssertionError("actual original Swiftthistle draw");
+            }
+            // The actual native armor proc produced this personal time
+            // bubble. A second native seed invocation proves saved area
+            // origin without forcing a particular random seed selection.
+            new com.shatteredpixel.shatteredpixeldungeon.plants.Firebloom.Seed().couch(c,null).activateFromShadowOvergrowth(copy(h),h);
+            com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Fire fire=
+                    (com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Fire)r.floor.blobs.get(FIRE);
+            Bundle root=r.checkpoint(),v=new Bundle();v.put("clone",copy(h).id());v.put("center",c);v.put("enemy",enemy.id());
+            v.put("time",copy(h).buff(TIME).remainingTurns());v.put("time_id",copy(h).buff(TIME).id());v.put("fire",fire.id());
+            root.put("shadow_overgrowth_verify",v);try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){store.write(root);}
+            System.out.println("PASS all eleven original Overgrowth copied seed outcomes, physical clone and FF seat="+seat);
+        }
+        static void read(int seat,String path)throws Exception{
+            try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){
+                Bundle root=store.read(),v=root.getBundle("shadow_overgrowth_verify");
+                try(CoopGeneratedRun r=CoopGeneratedRun.restore(root)){
+                    Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];int c=v.getInt("center");
+                    for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                    CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                    com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Fire fire=
+                            (com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Fire)r.floor.blobs.get(FIRE);
+                    check(copy(h).id()==v.getInt("clone")&&copy(h).buff(TIME).id()==v.getInt("time_id")
+                            &&copy(h).buff(TIME).remainingTurns()==v.getFloat("time")
+                            &&fire.id()==v.getInt("fire")&&fire.provenOwnerAt(c)==h&&h.buff(TIME)==null&&p.buff(TIME)==null,
+                            "fresh JVM exact native clone TimeBubble and Firebloom source");
+                    Rat enemy=(Rat)Actor.findById(v.getInt("enemy"));
+                    boolean reduced=false;
+                    for(int i=0;i<300&&!reduced;i++){
+                        Actor due=r.driver.due();float before=copy(h).buff(TIME)==null?0:copy(h).buff(TIME).remainingTurns();
+                        float t=ShadowCloneSmoke.time(h),pt=ShadowCloneSmoke.time(p);
+                        CoopWandAreaSmoke.next(r);
+                        if(due==copy(h)&&before>0&&copy(h).buff(TIME)!=null&&copy(h).buff(TIME).remainingTurns()<before){
+                            ShadowCloneSmoke.near(ShadowCloneSmoke.time(h),t,"native clone time bubble doesn't advance owner");
+                            ShadowCloneSmoke.near(ShadowCloneSmoke.time(p),pt,"native clone time bubble doesn't advance peer");
+                            reduced=true;
+                        }
+                    }
+                    check(reduced,"actual scheduled native physical clone consumes its personal preserved time bubble");
+                    cleanup(r,h,p,enemy,c);hit(h,enemy);outcome(r,h,p,enemy,c);
+                    System.out.println("PASS fresh JVM original copied Overgrowth continuation seat="+seat);
+                }
+            }
+        }
+        public static int[] networkFixture(CoopGeneratedRun r,int seat){
+            ShadowCloneGearSmoke.configure(r,1-seat,false);Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];int c=CoopWandAreaSmoke.blastCenter(r);
+            Rat enemy=setup(r,h,p,c);
+            // Both sockets must observe the armed native curse before the
+            // actual enemy's first scheduled hit, regardless of join ordering.
+            Actor.rebaseCoopActor(enemy,12f);
+            enemy.state=enemy.HUNTING;enemy.aggro(copy(h));ShadowCloneAreaCurseSmoke.eyes(r,enemy);
+            Buff.affect(copy(h),Weakness.class,100f);
+            Armor.Glyph.forceNextCurseProc(copy(h),h.belongings.armor.glyph);
+            // The native tracker itself expires on its own Actor tick. In
+            // this isolated socket fixture postpone *that fixture actor*
+            // beyond the entire wait budget so disappearance proves real
+            // copied armor proc, never natural tracker expiration.
+            Actor.rebaseCoopActor(copy(h).buff(Armor.Glyph.ForcedCurseProc.class),1000f);
+            check(Armor.Glyph.forcedCurseProcPending(copy(h)),"actual native forced tracker attached");
+            r.party.refreshVision();return new int[]{copy(h).id(),c,enemy.id(),p.pos};
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-shadow-overgrowth-"),"0.3.2fix1",1006);
+            if("read".equals(args[1]))read(seat,args[2]);
+            else try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.ROGUE,HeroClass.ROGUE)){write(r,seat,args[2]);}
+        }
+    }
 }
