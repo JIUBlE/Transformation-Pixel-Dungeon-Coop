@@ -299,6 +299,14 @@ public final class CoopParty implements AutoCloseable {
     int[] personalTerrain(int slot){return personalMap(slot).terrain.clone();}
     boolean[] personalVisited(int slot){return personalMap(slot).visited.clone();}
     boolean[] personalMapped(int slot){return personalMap(slot).mapped.clone();}
+    /** Native passive-enemy immunity uses the actual caster's discovered map in
+     * private rooms. A partner having seen terrain is not that caster's discovery. */
+    public boolean ownerDiscoveredCell(Hero owner,int cell){
+        if(active()!=this||floor!=Dungeon.level||!contains(owner)||cell<0||cell>=floor.length())return false;
+        if(!privateVision)return floor.mapped[cell]||floor.visited[cell];
+        PersonalMapMemory own=personalMap(slotOf(owner));
+        return own.mapped[cell]||own.visited[cell];
+    }
     public void notePersonalMappedCell(Hero reader,int cell){
         int slot=slotOf(reader);
         if(active()==this&&slot>=0&&life[slot]==Life.ACTIVE&&cell>=0&&cell<floor.length())

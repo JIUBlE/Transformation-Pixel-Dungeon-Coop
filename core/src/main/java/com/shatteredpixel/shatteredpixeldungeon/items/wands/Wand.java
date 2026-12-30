@@ -494,6 +494,17 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
         return castContext!=null&&party!=null&&party.ownerOf(this)==caster()&&party.contains(caster());
     }
 
+    /** Hard-mode area delivery can encounter actors the selector cannot name.
+     * Do not turn that into a bypass of living-target, scripted protection or
+     * consensual friendly-fire rules. Ordinary native area behavior is unchanged. */
+    protected final boolean coopPrivateAreaDeliveryAllowed(Char target) {
+        CoopParty party=CoopParty.active();
+        return !cooperativePhysicalCast()||!party.privateVision()
+                ||target!=null&&target.isAlive()&&!party.incapacitated(target)
+                    &&!WarCommander.protects(target)&&!target.rejectsAttackDelivery(caster())
+                    &&CoopParty.attackTarget(caster(),target);
+    }
+
     static boolean coopSafeSummonCell(int cell) {
         if(!Dungeon.level.insideMap(cell)||!Dungeon.level.passable[cell]||Dungeon.level.pit[cell]
                 ||Dungeon.level.traps.get(cell)!=null||Dungeon.level.plants.get(cell)!=null)return false;
@@ -596,6 +607,9 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
             if(victim==null||victim instanceof WandOfLivingEarth.EarthGuardian)
                 return earth.coopGuardianTargetAllowed(owner,target,victim);
         }
+        if(party.privateVision()&&!party.nativeActorDisclosed(victim,owner.fieldOfView)
+                &&(this instanceof WandOfFireblast||this instanceof WandOfRegrowth||this instanceof WandOfDisintegration))
+            victim=null; // native ground aim, never a selection of the hidden actor
         if (victim != null) {
             if (!victim.isAlive() || party.incapacitated(victim) || RuneMark.hasUnportedMark(victim)
                     || WarCommander.protects(victim)) return false;

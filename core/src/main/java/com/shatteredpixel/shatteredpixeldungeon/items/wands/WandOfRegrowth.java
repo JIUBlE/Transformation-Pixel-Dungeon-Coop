@@ -124,7 +124,8 @@ public class WandOfRegrowth extends Wand {
 					GameScene.updateMap( cell );
 				}
 				Char ch = Actor.findChar(cell);
-				if (ch != null && !ch.rejectsAttackDelivery(caster()) && (!cooperativePhysicalCast() || Actor.isHostile(caster(),ch))){
+				if (ch != null && !ch.rejectsAttackDelivery(caster()) && (!cooperativePhysicalCast() || Actor.isHostile(caster(),ch))
+                    && coopPrivateAreaDeliveryAllowed(ch)){
 					if (ch instanceof DwarfKing){
 						Statistics.qualifiedForBossChallengeBadge = false;
 					}

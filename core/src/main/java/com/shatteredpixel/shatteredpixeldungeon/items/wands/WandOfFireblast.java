@@ -156,7 +156,8 @@ public class WandOfFireblast extends DamageWand {
 		}
 
 		for ( Char ch : affectedChars ){
-			if (ch.rejectsAttackDelivery(caster()) || cooperativePhysicalCast()&&!CoopParty.attackTarget(caster(),ch)) continue;
+			if (ch.rejectsAttackDelivery(caster()) || cooperativePhysicalCast()&&!CoopParty.attackTarget(caster(),ch)
+                    || !coopPrivateAreaDeliveryAllowed(ch)) continue;
 			//wandProc(ch, charge,chargesPerCast());
 			wandProc(ch, chargesPerCast());
 			int dmg=damageRoll(ch);

@@ -7307,3 +7307,63 @@ registerPrivateDiagnostic('runCoopPrivateGroundNeutralSmoke') { root, run ->
         ['ward','earth'].each { mode -> run('services.coop.CoopWandNetworkSmoke$PrivateGroundSelectiveSmoke', [seat,mode]) }
     }
 }
+
+registerPrivateDiagnostic('runCoopPrivateConeFireSmoke') { root, run ->
+    ['0','1'].each { seat ->
+        ['true','false'].each { hard ->
+            ['empty','hidden-hostile','visible-hostile','hidden-ward','visible-ward'].each { mode ->
+                run('services.coop.CoopWandNetworkSmoke$PrivateAreaTargetSmoke', [seat,hard,'fire',mode])
+            }
+            ['true','false'].each { hidden ->
+                run('services.coop.CoopWandNetworkSmoke$PrivateConeChargeSmoke', [seat,hard,'fire',hidden])
+            }
+            if (hard == 'true') ['peer-off','peer-on'].each { mode ->
+                run('services.coop.CoopWandNetworkSmoke$PrivateAreaTargetSmoke', [seat,hard,'fire',mode])
+            }
+        }
+        ['fireblast','firemix','fireinventory','firedown','firetalent'].each { mode -> run('actors.CoopWandAreaSmoke', [seat,mode]) }
+        run('actors.CoopWandAreaSmoke$BattlemageSmoke', [seat,'fireblast'])
+    }
+}
+
+registerPrivateDiagnostic('runCoopPrivateConeGrowthSmoke') { root, run ->
+    ['0','1'].each { seat ->
+        ['true','false'].each { hard ->
+            ['empty','hidden-hostile','visible-hostile','hidden-ward','visible-ward'].each { mode ->
+                run('services.coop.CoopWandNetworkSmoke$PrivateAreaTargetSmoke', [seat,hard,'growth',mode])
+            }
+            ['true','false'].each { hidden ->
+                run('services.coop.CoopWandNetworkSmoke$PrivateConeChargeSmoke', [seat,hard,'growth',hidden])
+            }
+            if (hard == 'true') ['peer-off','peer-on'].each { mode ->
+                run('services.coop.CoopWandNetworkSmoke$PrivateAreaTargetSmoke', [seat,hard,'growth',mode])
+            }
+        }
+        ['regrowth','plants'].each { mode -> run('actors.CoopWandAreaSmoke', [seat,mode]) }
+        run('actors.CoopWandAreaSmoke$BattlemageSmoke', [seat,'regrowth'])
+    }
+}
+
+registerPrivateDiagnostic('runCoopPrivateConeBeamSmoke') { root, run ->
+    ['0','1'].each { seat ->
+        ['true','false'].each { hard ->
+            ['empty','hidden-hostile','visible-hostile','hidden-ward','visible-ward'].each { mode ->
+                run('services.coop.CoopWandNetworkSmoke$PrivateAreaTargetSmoke', [seat,hard,'beam',mode])
+            }
+            if (hard == 'true') ['peer-off','peer-on'].each { mode ->
+                run('services.coop.CoopWandNetworkSmoke$PrivateAreaTargetSmoke', [seat,hard,'beam',mode])
+            }
+            ['true','false'].each { remembered ->
+                run('services.coop.CoopWandNetworkSmoke$PrivateBeamDiscoverySmoke', [seat,hard,remembered])
+            }
+        }
+        ['disintegration'].each { mode -> run('actors.CoopWandAreaSmoke', [seat,mode]) }
+        run('actors.CoopWandAreaSmoke$BattlemageSmoke', [seat,'disintegration'])
+        ['true','false'].each { remembered ->
+            def room = new File(root, "private-passive-beam-${seat}-${remembered}").absolutePath
+            ['write','read'].each { phase ->
+                run('services.coop.CoopWandNetworkSmoke$PrivateBeamPersistenceSmoke', [seat,remembered,phase,room])
+            }
+        }
+    }
+}
