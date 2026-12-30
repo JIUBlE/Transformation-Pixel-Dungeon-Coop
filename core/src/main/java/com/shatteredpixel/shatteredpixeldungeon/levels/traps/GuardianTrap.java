@@ -23,6 +23,10 @@ package com.shatteredpixel.shatteredpixeldungeon.levels.traps;
 
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Statue;
 import com.shatteredpixel.shatteredpixeldungeon.effects.CellEmitter;
@@ -55,19 +59,21 @@ public class GuardianTrap extends Trap {
 	@Override
 	public void activate() {
 
-		for (Mob mob : Dungeon.level.mobs) {
+        CoopParty party=CoopParty.active();
+        Hero target=party==null?Dungeon.hero:coopTarget(party);
+		for (Mob mob : party==null?Dungeon.level.mobs:java.util.Arrays.asList(Dungeon.level.mobs.toArray(new Mob[0]))) {
 			mob.beckon( pos );
 		}
 
 		if (Dungeon.level.heroFOV[pos]) {
 			GLog.w( Messages.get(this, "alarm") );
-			CellEmitter.center(pos).start( Speck.factory(Speck.SCREAM), 0.3f, 3 );
+			if(party==null)CellEmitter.center(pos).start( Speck.factory(Speck.SCREAM), 0.3f, 3 );
 		}
 
 		Sample.INSTANCE.play( Assets.Sounds.ALERT );
 
 		int guardians = (scalingDepth() - 5)/5;
-		if (Dungeon.hero != null && Dungeon.hero.randomMode) {
+		if (target != null ? target.randomMode : Dungeon.hero != null && Dungeon.hero.randomMode) {
 			guardians = Math.max(1, guardians);
 		}
 		for (int i = 0; i < guardians; i++){
@@ -76,12 +82,46 @@ public class GuardianTrap extends Trap {
 			guardian.state = guardian.WANDERING;
 			guardian.pos = Dungeon.level.randomRespawnCell( guardian );
 			if (guardian.pos != -1) {
-				GameScene.add(guardian);
-				guardian.beckon(Dungeon.hero.pos);
+                if(party==null){
+                    GameScene.add(guardian);
+                }else{
+                    // The authority owns the current physical floor, not a
+                    // graphical GameScene.level. Original spawn is immediate
+                    // Actor.add, with no secondary pressure callback.
+                    Dungeon.level.mobs.add(guardian);
+                    Actor.add(guardian);
+                }
+                if(target!=null)guardian.beckon(target.pos);
 			}
 		}
 
 	}
+
+    /** Only the verified original main-branch regular respawn policy is
+     * admitted by the cooperative action/pressure gates. Specialized boss,
+     * raid and tower respawn policies are separate native mechanisms. */
+    public static boolean coopPlacementSupported(){
+        return Dungeon.branch==0&&Dungeon.level instanceof com.shatteredpixel.shatteredpixeldungeon.levels.RegularLevel;
+    }
+
+    /** Natural pressure belongs to the real actor on the plate; an ephemeral
+     * Reclaim trap belongs to its caster. An ownerless world trigger beckons
+     * toward the nearest active player, not unconditionally seat zero. The
+     * summoned Guardian is always a hostile world mob, never either's ally. */
+    private Hero coopTarget(CoopParty party){
+        Hero source=coopReclaimOwner();
+        if(source!=null)return source;
+        Char occupant=Actor.findChar(pos);
+        Hero best=null;
+        for(int slot=0;slot<2;slot++){
+            Hero candidate=party.heroes()[slot];
+            if(party.life(slot)!=CoopParty.Life.ACTIVE||!candidate.isAlive()||!Actor.isCurrentActor(candidate))continue;
+            if(candidate==occupant)return candidate;
+            if(best==null||Dungeon.level.distance(candidate.pos,pos)<Dungeon.level.distance(best.pos,pos)
+                    ||(Dungeon.level.distance(candidate.pos,pos)==Dungeon.level.distance(best.pos,pos)&&candidate.id()<best.id()))best=candidate;
+        }
+        return best;
+    }
 
 	public static class Guardian extends Statue {
 

@@ -1,0 +1,91 @@
+name: v112 native guardian and isolated physical disarm GL (not release)
+on:
+  push:
+    branches:
+      - coop/v112-integrated-staging
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        tasks:
+          - ':core:runCoopReclaimSpellSmoke :core:runCoopNativeColdLandingSmoke'
+          - ':core:runCoopFractionalClockSmoke :core:runCoopNativeNetworkSmoke :core:runCoopNativeRestartSmoke :core:test'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: python3 scripts/privacy_guard.py --revision HEAD
+      - name: Actual original native mechanics
+        run: bash ./gradlew :core:verifyMessageEncoding ${{ matrix.tasks }} --configure-on-demand --no-problems-report --console=plain --no-daemon
+  disarm:
+    name: Diagnostic disarm owner ${{ matrix.owner }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        owner: [0, 1]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: python3 scripts/privacy_guard.py --revision HEAD
+      - name: Produce independent actual test JVMs and authority
+        run: bash ./gradlew :core:coopNativeServerDist :desktop:writeCoopGraphicsClasspath --no-problems-report --console=plain --no-daemon
+      - name: Isolated natural admission for diagnostics only
+        run: |
+          work="$RUNNER_TEMP/tpd-disarm"
+          mkdir -p "$work/classes"
+          python3 - "$work" <<'PY'
+          import pathlib,sys
+          p=pathlib.Path("core/src/main/java/com/shatteredpixel/shatteredpixeldungeon/actors/CoopFloorDriver.java")
+          s=p.read_text()
+          marker="        // DISARM_GL_DIAGNOSTIC_GATE: actual GL acceptance pending; no natural admission."
+          assert s.count(marker)==1
+          overlay="        if(trap.getClass()==com.shatteredpixel.shatteredpixeldungeon.levels.traps.DisarmingTrap.class)\n            return (floor.passable[cell]||floor.avoid[cell])&&com.shatteredpixel.shatteredpixeldungeon.levels.traps.DisarmingTrap.coopLandingAllowed(hero,cell);"
+          (pathlib.Path(sys.argv[1])/"CoopFloorDriver.java").write_text(s.replace(marker,overlay))
+          PY
+          base=$(cat desktop/build/coop-graphics/classpath.txt)
+          javac -encoding UTF-8 -source 8 -target 8 -cp "$base" -d "$work/classes" "$work/CoopFloorDriver.java"
+          printf '%s:%s' "$work/classes" "$base" > "$work/classpath.txt"
+      - name: No production admission and real native diagnostic
+        run: |
+          work="$RUNNER_TEMP/tpd-disarm"
+          base=$(cat desktop/build/coop-graphics/classpath.txt)
+          cp=$(cat "$work/classpath.txt")
+          seat="${{ matrix.owner }}"
+          actor='com.shatteredpixel.shatteredpixeldungeon.actors.CoopEquipmentSmoke$NaturalDisarmLandingSmoke'
+          java -Xmx512m -cp "$base" "$actor" "$seat" gate
+          for mode in direct cursed blocked heap ability other mage away ambient tcp; do
+            java -Xmx512m -cp "$cp" "$actor" "$seat" "$mode"
+          done
+          for mode in write read write-away read-away; do
+            case "$mode" in *away) room="$work/away";; *) room="$work/room";; esac
+            java -Xmx512m -cp "$cp" "$actor" "$seat" "$mode" "$room"
+          done
+      - name: Actual two graphical clients and private map clue
+        run: |
+          xvfb-run -a --server-args="-screen 0 1920x1080x24" python3 scripts/coop_graphical_smoke.py \
+            --server core/build/distributions/tpd-coop-native-*.zip \
+            --classpath "$RUNNER_TEMP/tpd-disarm/classpath.txt" \
+            --disarm-clue-fixture seat${{ matrix.owner }} --screenshots build/disarm-graphics
+      - uses: actions/upload-artifact@v4
+        with:
+          name: disarm-diagnostic-owner-${{ matrix.owner }}
+          path: build/disarm-graphics
+          if-no-files-found: error
+          retention-days: 14

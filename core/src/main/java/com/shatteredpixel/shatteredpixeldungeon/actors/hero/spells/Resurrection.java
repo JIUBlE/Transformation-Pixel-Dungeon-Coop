@@ -63,11 +63,13 @@ public class Resurrection extends TargetedClericSpell {
 
         Sample.INSTANCE.play(Assets.Sounds.TELEPORT);
 
+        REsurrection mark;
         if(hero.pointsInTalent(Talent.RESURRECTION)==1){
-            Buff.affect(ch,REsurrection.class,5);
+            mark=Buff.affect(ch,REsurrection.class,5);
         }else{
-            Buff.affect(ch,REsurrection.class,10);
+            mark=Buff.affect(ch,REsurrection.class,10);
         }
+        if(mark!=null)mark.recordNativeCaster(hero);
 
 
         hero.busy();
@@ -85,6 +87,26 @@ public class Resurrection extends TargetedClericSpell {
 
     public static class REsurrection extends FlavourBuff {
         public static final float DURATION	= 10f;
+        // Preserve the actual caster identity for future owner-ported native
+        // routes; old unowned marks never borrow the process-global hero.
+        private int nativeCasterId;
+        public void recordNativeCaster(Hero caster){
+            nativeCasterId=caster==null?0:caster.id();
+        }
+        public boolean coopStatueBless(){
+            com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=
+                    com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+            com.shatteredpixel.shatteredpixeldungeon.actors.Actor a=
+                    com.shatteredpixel.shatteredpixeldungeon.actors.Actor.findById(nativeCasterId);
+            return party!=null&&a instanceof Hero&&party.contains((Hero)a)&&((Hero)a).pointsInTalent(Talent.RESURRECTION)==3;
+        }
+        @Override public void storeInBundle(com.watabou.utils.Bundle bundle){
+            super.storeInBundle(bundle);bundle.put("native_caster",nativeCasterId);
+        }
+        @Override public void restoreFromBundle(com.watabou.utils.Bundle bundle){
+            super.restoreFromBundle(bundle);nativeCasterId=bundle.getInt("native_caster");
+        }
+
 
         {
             type = buffType.POSITIVE;
@@ -97,6 +119,7 @@ public class Resurrection extends TargetedClericSpell {
 
         @Override
         public void fx(boolean on) {
+            if(target==null||target.sprite==null)return;
             if (on) target.sprite.aura( 0xFFFF00,5 );
             else target.sprite.clearAura();
         }

@@ -204,6 +204,15 @@ public final class CoopParty implements AutoCloseable {
             notePersonalMappedCell(reader,cell);
         }
     }
+    /** Preserve the original disarming relocation map discovery; ordinary
+     * team terrain remains shared while only the actually affected owner
+     * receives their private memory and separate weapon clue. */
+    public void noteDisarmCell(Hero owner,int cell,boolean mapped){
+        if(active()!=this||cell<0||cell>=floor.length())return;
+        if(mapped)floor.mapped[cell]=true;else floor.visited[cell]=true;
+        mappingCells.set(cell);
+        int slot=slotOf(owner);if(slot>=0&&life[slot]==Life.ACTIVE)memories(floor)[slot].remember(floor,cell,mapped);
+    }
     java.util.BitSet takeCoopMappedCells(){
         java.util.BitSet result=(java.util.BitSet)mappingCells.clone();
         mappingCells.clear();return result;

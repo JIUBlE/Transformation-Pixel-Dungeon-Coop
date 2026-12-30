@@ -477,12 +477,22 @@ public final class CoopFloorDriver {
             return (floor.passable[cell]||floor.avoid[cell])&&com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb.coopBlastAllowed(cell);
         if(trap.getClass()==com.shatteredpixel.shatteredpixeldungeon.levels.traps.DisintegrationTrap.class)
             return (floor.passable[cell]||floor.avoid[cell])&&com.shatteredpixel.shatteredpixeldungeon.levels.traps.DisintegrationTrap.coopHeapAllowed(cell);
+        // DISARM_GL_DIAGNOSTIC_GATE: actual GL acceptance pending; no natural admission.
+        if(trap.getClass()==com.shatteredpixel.shatteredpixeldungeon.levels.traps.GuardianTrap.class)
+            return (floor.passable[cell]||floor.avoid[cell])&&com.shatteredpixel.shatteredpixeldungeon.levels.traps.GuardianTrap.coopPlacementSupported();
         // Explicit native steps may enter supported live traps, including
         // Terrain.TRAP (AVOID rather than PASSABLE). Never block spent traps.
         return (floor.passable[cell]||floor.avoid[cell])
                 && (trap instanceof com.shatteredpixel.shatteredpixeldungeon.levels.traps.PoisonDartTrap
                     ||trap instanceof com.shatteredpixel.shatteredpixeldungeon.levels.traps.WornDartTrap
                     || supportedRegionalTrap(trap.getClass()));
+    }
+
+    /** Same exact weapon admission used by the ordinary equipment path. */
+    public static boolean nativeDisarmWeaponAllowed(com.shatteredpixel.shatteredpixeldungeon.items.KindOfWeapon weapon){
+        return weapon!=null&&CoopEquipment.weapon(weapon)&&weapon.quantity()==1&&!weapon.stackable
+                &&weapon.whaleOwner()==0&&!weapon.isExtractionRaidLoot()
+                &&!com.shatteredpixel.shatteredpixeldungeon.Challenges.isItemBlocked(weapon);
     }
 
     private static boolean supportedRegionalTrap(Class<?> type) {

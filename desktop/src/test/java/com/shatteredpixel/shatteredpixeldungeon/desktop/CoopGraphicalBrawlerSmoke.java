@@ -1595,4 +1595,68 @@ public final class CoopGraphicalBrawlerSmoke {
         }
     }
 
+
+    /** Both genuine GL clients render the result of an original physical
+     * pressure trap, never a synthetic item frame. The owner alone gets the
+     * generic native weapon icon on the same dark tile after a fresh restore. */
+    public static final class DisarmClueGraphicalSmoke {
+        public static void main(String[] args)throws Exception{
+            if("authority".equals(args[0])){
+                int owner=Integer.parseInt(args[2]);Path room=Paths.get(args[1]);Path checkpoint=room.resolve("disarm-restore");
+                CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),room,"0.3.2fix1",1006);
+                int cell;
+                try(CoopGeneratedRun original=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.WARRIOR)){
+                    cell=com.shatteredpixel.shatteredpixeldungeon.actors.CoopEquipmentSmoke.NaturalDisarmLandingSmoke.graphicalFixture(original,owner);
+                    try(CoopRoomStore state=new CoopRoomStore(checkpoint)){state.write(original.checkpoint());}
+                }
+                try(CoopRoomStore state=new CoopRoomStore(checkpoint);CoopGeneratedRun run=CoopGeneratedRun.restore(state.read());
+                    CoopNativeServer server=new CoopNativeServer(0,System.getenv("TPD_NATIVE_SLOT0_TOKEN"),System.getenv("TPD_NATIVE_SLOT1_TOKEN"))){
+                    // Fixture-only narrow camera view after restore; the known
+                    // terrain and clue must come from the physical persisted item.
+                    for(Hero h:run.party.heroes())h.viewDistance=1;run.party.refreshVision();
+                    check(java.util.Arrays.binarySearch(run.driver.journal().snapshot(owner).disarmClues(),cell)>=0&&run.driver.journal().snapshot(1-owner).disarmClues().length==0,"actual restored physical owner-only map clue");
+                    marker(room,"disarm-cell",String.valueOf(cell));
+                    System.out.println("native authority listening on 127.0.0.1:"+server.port()+" (loopback plaintext)");server.serve(run);
+                }
+                return;
+            }
+            int port=Integer.parseInt(args[0]),slot=Integer.parseInt(args[1]),owner=Integer.parseInt(args[3]);Path root=Paths.get(args[2]);
+            Path profile=root.resolve("profile-"+slot);java.nio.file.Files.createDirectories(profile);
+            String token=System.getenv("TPD_GRAPHICAL_TEST_TOKEN");check(token!=null&&token.matches("[0-9a-f]{64}"),"ephemeral fixture token");
+            String base=profile.toAbsolutePath()+File.separator;
+            Game.version="0.3.2fix1";Game.versionCode=1006;
+            SPDSettings.set(new Lwjgl3Preferences(new Lwjgl3FileHandle(base+SPDSettings.DEFAULT_PREFS_FILE,Files.FileType.Absolute)));
+            FileUtils.setDefaultFileProperties(Files.FileType.Absolute,base);
+            Lwjgl3ApplicationConfiguration config=new Lwjgl3ApplicationConfiguration();
+            config.setTitle("Native disarm clue seat "+slot);config.setWindowedMode(900,600);config.setPreferencesConfig(base,Files.FileType.Absolute);config.disableAudio(true);config.setForegroundFPS(30);
+            new Lwjgl3Application(new ShatteredPixelDungeon(new DesktopPlatformSupport(){@Override public void updateSystemUI(){}}){
+                final long deadline=System.nanoTime()+90_000_000_000L;int settled=0;boolean done=false;
+                @Override public void create(){super.create();CoopNativeScene.connect("127.0.0.1",port,"",slot,token);}
+                @Override public void render(){
+                    super.render();
+                    try{
+                        check(System.nanoTime()<deadline,"actual graphical native disarm timeout");
+                        if(done){if(java.nio.file.Files.exists(root.resolve("stop")))com.badlogic.gdx.Gdx.app.exit();return;}
+                        if(!(Game.scene() instanceof CoopNativeScene)||!java.nio.file.Files.exists(root.resolve("room").resolve("disarm-cell")))return;
+                        CoopNativeScene scene=(CoopNativeScene)Game.scene();JsonValue f=scene.frame();if(f==null||f.getBoolean("paused"))return;
+                        int cell=Integer.parseInt(new String(java.nio.file.Files.readAllBytes(root.resolve("room").resolve("disarm-cell")),java.nio.charset.StandardCharsets.UTF_8).trim()),w=f.getInt("width");
+                        check(CoopNativeScene.disarmClueVisible(cell,w,f.get("terrain").asIntArray(),f.getString("renderFov"),field("left").getInt(scene),field("top").getInt(scene),field("cols").getInt(scene),field("rows").getInt(scene)),"actual dark mapped tile within each GL viewport");
+                        java.util.Map<?,?> icons=(java.util.Map<?,?>)field("disarmDrawn").get(scene);
+                        check(icons.containsKey(cell)==(slot==owner)&&icons.size()==(slot==owner?1:0),"actual GL map owner only generic weapon icon");
+                        check(f.get("disarmClues").size==(slot==owner?1:0),"actual wire owner-only clue");
+                        for(JsonValue heap:f.get("heaps"))check(heap.getInt("cell")!=cell,"actual GL frames do not expose hidden weapon handle");
+                        if(slot==owner){
+                            com.watabou.noosa.Image icon=(com.watabou.noosa.Image)icons.get(cell);
+                            check(icon instanceof com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite&&icon.parent==field("map").get(scene)&&icon.visible,"actual generic native sprite is attached to drawn GL map");
+                        }
+                        if(++settled<5)return;CoopNativeClient client=(CoopNativeClient)field("client").get(scene);if(client.rttMillis()<0)return;
+                        capture(root,"game-native-disarm-owner-"+owner+"-seat-"+slot);
+                        int startA=hero(f,0).getInt("cell"),startB=hero(f,1).getInt("cell");
+                        marker(root,"seat-"+slot+".done",f.getString("stream")+" "+startA+" "+startB+" "+slot+" "+f.getLong("revision")+" "+client.rttMillis());
+                        done=true;System.out.println("PASS actual GL restored disarm clue owner="+owner+" seat="+slot);
+                    }catch(Throwable error){error.printStackTrace();System.exit(2);}
+                }
+            },config);
+        }
+    }
 }

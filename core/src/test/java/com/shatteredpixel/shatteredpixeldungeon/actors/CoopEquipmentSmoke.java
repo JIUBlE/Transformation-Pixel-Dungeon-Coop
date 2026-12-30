@@ -1,5 +1,6 @@
 package com.shatteredpixel.shatteredpixeldungeon.actors;
 
+import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Fire;
@@ -8123,6 +8124,433 @@ public final class CoopEquipmentSmoke {
                 }
             }
             System.out.println("PASS original GnollRockfall "+seat+" "+mode);
+        }
+    }
+
+
+    /** Actual native disarming pressure, physical item identity and private map clue. */
+    public static final class NaturalDisarmLandingSmoke {
+        private static com.shatteredpixel.shatteredpixeldungeon.items.KindOfWeapon weapon(Hero h){return h.belongings.weapon;}
+        private static void crown(CoopGeneratedRun r,int seat){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];h.upLevel(29);p.upLevel(29);
+            int depth=com.shatteredpixel.shatteredpixeldungeon.Dungeon.depth;com.shatteredpixel.shatteredpixeldungeon.Dungeon.depth=20;
+            check(r.party.ledger().registerBoss(20,0,54321),"controlled original physical Crown boss receipt");r.floor.drop(new com.shatteredpixel.shatteredpixeldungeon.items.KingsCrown(),h.pos);r.party.refreshVision();int item=-1;
+            for(CoopWorldJournal.HeapView row:r.driver.journal().snapshot(seat).visibleHeaps)if(row.cell==h.pos)item=row.itemHandle;act(r,h,Kind.PICKUP_ITEM,item,0,true);com.shatteredpixel.shatteredpixeldungeon.Dungeon.depth=depth;
+            check(r.party.crownUnlocked()&&r.party.canChooseArmorAbility(h,1),"actual native Warrior crown choice");act(r,h,Kind.CHOOSE_ARMOR_ABILITY,1,0,true);check(h.belongings.armor instanceof ClassArmor,"actual class armor");((ClassArmor)h.belongings.armor).charge=100;
+        }
+        private static int prepare(CoopGeneratedRun r,int seat,String mode){
+            CoopTransitionSmoke.clearThreats(r);Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];int c=CoopWandAreaSmoke.blastCenter(r),w=r.floor.width();
+            if(mode.equals("ability"))crown(r,seat);CoopFirstShopSmoke.moveFixture(r,h,c-(mode.equals("ability")?2:1));CoopFirstShopSmoke.moveFixture(r,p,c+w);
+            // Make the original 10..20 graph-distance selection possible on
+            // a generated floor. Never replace its native map or RNG.
+            check(weapon(h)!=null&&weapon(p)!=null,"actual independent native starter weapons");weapon(h).cursed=mode.equals("cursed");h.quickSlots().setSlot(0,weapon(h));p.quickSlots().setSlot(0,weapon(p));
+            Trap t=new com.shatteredpixel.shatteredpixeldungeon.levels.traps.DisarmingTrap();Level.set(c,mode.equals("ability")?Terrain.TRAP:Terrain.SECRET_TRAP);r.floor.setTrap(t,c);if(mode.equals("ability"))t.reveal();else t.hide();
+            if(mode.equals("blocked"))r.floor.drop(new com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb(),c);
+            if(mode.equals("heap"))r.floor.drop(new Shortsword(),c);
+            r.party.refreshVision();ReclaimGeoSmoke.ownerBoundary(r,h);return c;
+        }
+        private static int location(CoopGeneratedRun r,Item item){int cell=-1;for(Heap heap:r.floor.heaps.valueList())if(heap.items.contains(item)){check(cell<0,"actual physical identity appears once");cell=heap.pos;}return cell;}
+        private static int groundHandle(CoopGeneratedRun r,int seat,int cell){for(CoopWorldJournal.HeapView row:r.driver.journal().snapshot(seat).visibleHeaps)if(row.cell==cell)return row.itemHandle;return -1;}
+        private static void clue(CoopGeneratedRun r,int seat,int cell){
+            CoopWorldJournal.Frame owner=r.driver.journal().snapshot(seat),other=r.driver.journal().snapshot(1-seat);
+            check(java.util.Arrays.binarySearch(owner.disarmClues(),cell)>=0&&other.disarmClues().length==0,"actual private dark-map clue for affected seat only");
+            check(owner.terrain()[cell]>=0&&other.terrain()[cell]>=0&&!owner.renderFov()[cell]&&!other.renderFov()[cell]&&groundHandle(r,seat,cell)==-1&&groundHandle(r,1-seat,cell)==-1,"actual shared mapped terrain, neither seat receives hidden pickup handle");
+            com.badlogic.gdx.utils.JsonValue a=new JsonReader().parse(CoopNativeProtocol.frame(owner,true,seat)),b=new JsonReader().parse(CoopNativeProtocol.frame(other,true,1-seat));
+            check(java.util.Arrays.binarySearch(a.get("disarmClues").asIntArray(),cell)>=0&&b.get("disarmClues").size==0,"actual owner-only wire clue has integer coordinates only");
+            com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeClient.validateFrame(a,seat);
+            com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeClient.validateFrame(b,1-seat);
+            int visible=a.getString("teamFov").indexOf('1');
+            for(String invalid:new String[]{"null","{}","[-1]","["+cell+","+cell+"]","["+cell+".5]","["+a.get("terrain").size+"]","["+visible+"]"}){
+                com.badlogic.gdx.utils.JsonValue bad=new JsonReader().parse(CoopNativeProtocol.frame(owner,true,seat));
+                bad.remove("disarmClues");bad.addChild("disarmClues",new JsonReader().parse(invalid));
+                boolean rejected=false;try{com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeClient.validateFrame(bad,seat);}catch(IllegalArgumentException expected){rejected=true;}
+                check(rejected,"malformed or disclosed clue must fail closed");
+            }
+            int w=r.floor.width();String fov=a.getString("renderFov");int[] terrain=a.get("terrain").asIntArray();
+            check(com.shatteredpixel.shatteredpixeldungeon.scenes.CoopNativeScene.disarmClueVisible(cell,w,terrain,fov,cell%w-1,cell/w-1,3,3),"actual native renderer predicate draws generic clue on mapped dark tile");
+            int[] unknown=terrain.clone();unknown[cell]=-1;check(!com.shatteredpixel.shatteredpixeldungeon.scenes.CoopNativeScene.disarmClueVisible(cell,w,unknown,fov,cell%w-1,cell/w-1,3,3),"unmapped tile never renders clue");
+        }
+        private static int step(CoopGeneratedRun r,int seat,int c,String mode)throws Exception{
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];com.shatteredpixel.shatteredpixeldungeon.items.KindOfWeapon original=weapon(h),peer=weapon(p);int old=h.pos,peerCell=p.pos;float time=Actor.absoluteTime()+h.cooldown();long actions=h.actionSpendCount();boolean[] fov=r.floor.heroFOV.clone();Item ground=mode.equals("heap")?r.floor.heaps.get(c).peek():null;
+            com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand staffWand=original instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff?((com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff)original).wand():null;
+            java.lang.reflect.Field chargeField=com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand.class.getDeclaredField("charger");chargeField.setAccessible(true);
+            Object charger=staffWand==null?null:chargeField.get(staffWand);
+            if(mode.equals("mage"))check(staffWand!=null&&charger!=null&&Actor.all().contains(charger),"actual native personal staff recharge before detach");
+            boolean blocked=mode.equals("blocked");check(CoopFloorDriver.safeAbilityLanding(h,c)!=blocked,"actual exact native landing preflight");
+            if(mode.equals("ability")){ClassArmor armor=(ClassArmor)h.belongings.armor;float charge=armor.charge,cost=h.armorAbility.chargeUse(h);act(r,h,Kind.TARGET_ARMOR_ABILITY,c,0,true);check(Math.abs(armor.charge-(charge-cost))<.001f&&Math.abs(Actor.absoluteTime()+h.cooldown()-time-1)<.001f,"actual physical Crown exact charge/time");}
+            else{CoopTransitionSmoke.submit(r,seat,Kind.CELL,c);CoopFloorDriver.Result result=r.driver.advanceOne();check(result==(blocked?CoopFloorDriver.Result.INVALID_ACTION:CoopFloorDriver.Result.ADVANCED),"actual native step result "+result);if(blocked)check(h.actionSpendCount()==actions&&Math.abs(Actor.absoluteTime()+h.cooldown()-time)<.001f,"unsupported ground bomb rejected without time");else check(h.actionSpendCount()==actions+1&&Math.abs(Actor.absoluteTime()+h.cooldown()-time-1/h.speed())<.001f,"native personal step time");}
+            check(p.pos==peerCell&&weapon(p)==peer&&p.quickSlots().getItem(0)==peer,"companion independent weapon, position and quick slot never changed");
+            if(blocked){check(h.pos==old&&weapon(h)==original&&r.floor.traps.get(c).active&&r.floor.heaps.get(c).peek() instanceof com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb,"unsupported ground explosive untouched");return -1;}
+            check(h.pos==c&&!r.floor.traps.get(c).active&&r.floor.traps.get(c).visible,"original physical pressure reveals one trap");
+            if(mode.equals("cursed")){check(weapon(h)==original&&h.quickSlots().getItem(0)==original&&location(r,original)==-1,"actual original cursed weapon never disarmed");return -1;}
+            int cell=location(r,original);check(cell>=0&&weapon(h)==null&&r.party.ownerOf(original)==null&&h.quickSlots().getItem(0)!=original&&r.floor.heaps.get(cell).seen,"same physical weapon exact native detach/drop/seen, own quick slot cleared");
+            com.watabou.utils.PathFinder.buildDistanceMap(c,r.floor.passable);check(com.watabou.utils.PathFinder.distance[cell]>=10&&com.watabou.utils.PathFinder.distance[cell]<=20&&!fov[cell],"original actual unseen graph-distance 10..20 relocation");
+            for(int off:com.watabou.utils.PathFinder.NEIGHBOURS9)if(r.floor.insideMap(cell+off))check(r.floor.mapped[cell+off]&&r.party.personalMapped(seat)[cell+off],"native mapped destination and actual owner's personal map memory");
+            if(mode.equals("mage"))check(chargeField.get(staffWand)==null&&!Actor.all().contains(charger),"actual detached native staff charger is no longer scheduled");
+            check(original.disarmClueFor(h)&&!original.disarmClueFor(p),"actual weapon durable owner identity");clue(r,seat,cell);
+            if(ground!=null)check(location(r,ground)>=0&&location(r,ground)!=c&&r.floor.visited[location(r,ground)],"actual original ordinary physical ground item relocated once, visited cell");
+            return cell;
+        }
+        private static void pickup(CoopGeneratedRun r,int seat,int cell,boolean other){
+            Hero h=r.party.heroes()[other?1-seat:seat];Heap heap=r.floor.heaps.get(cell);com.shatteredpixel.shatteredpixeldungeon.items.KindOfWeapon item=null;
+            for(Item i:heap.items)if(i instanceof com.shatteredpixel.shatteredpixeldungeon.items.KindOfWeapon&&((com.shatteredpixel.shatteredpixeldungeon.items.KindOfWeapon)i).disarmClueFor(r.party.heroes()[seat])){item=(com.shatteredpixel.shatteredpixeldungeon.items.KindOfWeapon)i;break;}
+            check(item!=null,"actual retained weapon identity");CoopFirstShopSmoke.moveFixture(r,h,cell);r.party.refreshVision();ReclaimGeoSmoke.ownerBoundary(r,h);int handle=groundHandle(r,r.party.slotOf(h),cell);check(handle>0,"actual now-visible physical pickup handle");act(r,h,Kind.PICKUP_ITEM,handle,0,true);check(h.belongings.contains(item)&&r.party.ownerOf(item)==h&&!item.disarmClueFor(r.party.heroes()[seat])&&location(r,item)==-1,"actual either seat pickup clears old map clue without duplication");
+        }
+        /** Physical authority result for the real Desktop map diagnostic.
+         * Native disarm first, then move only the controlled viewing fixture
+         * near that dark cell so both clients can see its viewport location. */
+        public static int graphicalFixture(CoopGeneratedRun r,int seat)throws Exception{
+            int trap=prepare(r,seat,"direct");int cell=step(r,seat,trap,"direct");Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            check(cell>=0,"actual native disarmed cell");int[] choices=new int[2];int n=0;
+            for(int c=0;c<r.floor.length()&&n<2;c++){
+                int dx=Math.abs(c%r.floor.width()-cell%r.floor.width()),dy=Math.abs(c/r.floor.width()-cell/r.floor.width());
+                if(Math.max(dx,dy)<3||Math.max(dx,dy)>4||!r.floor.insideMap(c)||!r.floor.passable[c]||r.floor.pit[c]||Actor.findChar(c)!=null||r.floor.getTransition(c)!=null||r.floor.traps.get(c)!=null||r.floor.heaps.get(c)!=null)continue;
+                choices[n++]=c;
+            }
+            check(n==2,"actual safe nearby cells for both graphical cameras");
+            h.viewDistance=1;p.viewDistance=1;CoopFirstShopSmoke.moveFixture(r,h,choices[0]);CoopFirstShopSmoke.moveFixture(r,p,choices[1]);r.party.refreshVision();clue(r,seat,cell);
+            return cell;
+        }
+        private static void secondRelocation(CoopGeneratedRun r,int seat,int cell)throws Exception{
+            Hero h=r.party.heroes()[seat];Item item=r.floor.heaps.get(cell).peek();
+            check(item instanceof com.shatteredpixel.shatteredpixeldungeon.items.KindOfWeapon&&((com.shatteredpixel.shatteredpixeldungeon.items.KindOfWeapon)item).disarmClueAt(h,cell),"actual marked physical weapon at original clue");
+            Trap trap=new com.shatteredpixel.shatteredpixeldungeon.levels.traps.DisarmingTrap();Level.set(cell,Terrain.TRAP);r.floor.setTrap(trap,cell);trap.reveal();
+            // Native trigger setup runs before activation, including its
+            // unrelated Bestiary/audio work. Seed immediately at the real
+            // activation callback rather than predicting those RNG calls.
+            trap.disarm();r.floor.discover(cell,null);
+            java.lang.reflect.Method allowed=com.shatteredpixel.shatteredpixeldungeon.levels.traps.DisarmingTrap.class.getDeclaredMethod("destinationAllowed",int.class);allowed.setAccessible(true);
+            long seed=-1;int expected=-1;
+            java.lang.reflect.Field rosterField=com.shatteredpixel.shatteredpixeldungeon.levels.RegularLevel.class.getDeclaredField("rooms");rosterField.setAccessible(true);
+            @SuppressWarnings("unchecked") java.util.List<com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room> roster=(java.util.List<com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room>)rosterField.get(r.floor);
+            java.util.ArrayList<com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room> initialRoster=new java.util.ArrayList<>(roster);
+            java.util.IdentityHashMap<com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room,java.util.Random> originalStreams=new java.util.IdentityHashMap<>();
+            for(com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room room:initialRoster)originalStreams.put(room,room.swapLayoutRandom(null));
+            try{
+            // Native randomRespawnCell shuffles its actual room roster in
+            // place, so restore that order after each fixture-only preview.
+            // Choose a deterministic first native RNG draw that is legal on
+            // the genuine floor, not a synthetic relocate or fabricated clue.
+            for(long k=1;k<=500&&seed<0;k++){
+                com.watabou.utils.Random.pushGenerator(k);int next;
+                try{next=r.floor.randomRespawnCell(null);}finally{com.watabou.utils.Random.popGenerator();roster.clear();roster.addAll(initialRoster);}
+                if(next>=0&&next!=cell&&Boolean.TRUE.equals(allowed.invoke(null,next))){seed=k;expected=next;}
+            }
+            check(seed>=0,"actual second relocation legal native RNG fixture");
+            check(Actor.findChar(cell)==null,"actual unoccupied native environmental trap");
+            com.watabou.utils.Random.pushGenerator(seed);try{trap.activate();}finally{com.watabou.utils.Random.popGenerator();}
+            check(!trap.active&&location(r,item)==expected&&!((com.shatteredpixel.shatteredpixeldungeon.items.KindOfWeapon)item).disarmClueFor(h),"actual unowned second relocation does not leak new location inactive="+!trap.active+" expected="+expected+" actual="+location(r,item)+" clue="+((com.shatteredpixel.shatteredpixeldungeon.items.KindOfWeapon)item).disarmClueFor(h));
+            check(r.driver.journal().snapshot(seat).disarmClues().length==0&&r.driver.journal().snapshot(1-seat).disarmClues().length==0,"actual old private clue retired on ambient relocation");
+            }finally{for(com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room room:initialRoster)room.swapLayoutRandom(originalStreams.get(room));}
+        }
+        private static void tcp(int seat)throws Exception{
+            String t0=com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeServer.newToken(),t1=com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeServer.newToken();
+            com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeServer server=new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeServer(0,t0,t1);
+            java.util.concurrent.atomic.AtomicReference<Throwable> failure=new java.util.concurrent.atomic.AtomicReference<>();
+            java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);int[] fixture=new int[3];
+            Thread auth=new Thread(()->{try{
+                CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-native-disarm-wire-"),"0.3.2fix1",1006);
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.WARRIOR)){
+                    int c=prepare(r,seat,"direct");Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];Item original=weapon(h),peer=weapon(p);int peerPos=p.pos;
+                    fixture[0]=c;fixture[1]=h.id();fixture[2]=p.id();ready.countDown();server.serve(r);
+                    int cell=location(r,original);
+                    check(h.pos==c&&weapon(h)==null&&weapon(p)==peer&&p.pos==peerPos&&cell>=0&&((com.shatteredpixel.shatteredpixeldungeon.items.KindOfWeapon)original).disarmClueFor(h),"actual authority same physical weapon and stable peer");
+                }
+            }catch(Throwable t){failure.set(t);ready.countDown();server.close();}},"actual-native-disarm-authority");auth.start();
+            try{
+                check(ready.await(40,java.util.concurrent.TimeUnit.SECONDS)&&failure.get()==null,"actual authority fixture "+failure.get());
+                try(ReclaimDartSmoke.DartClient a=new ReclaimDartSmoke.DartClient(server.port(),0,t0);ReclaimDartSmoke.DartClient b=new ReclaimDartSmoke.DartClient(server.port(),1,t1)){
+                    ReclaimDartSmoke.DartClient d=seat==0?a:b,other=seat==0?b:a;
+                    ReclaimDartSmoke.await(a,b,()->ReclaimRimeSmoke.quietBoundary(a,b,fixture)&&d.frame().getInt("dueSlot")==seat);
+                    check(d.frame().get("disarmClues").size==0&&other.frame().get("disarmClues").size==0,"no clue before real pressure");
+                    long seq=d.client.submit(Kind.CELL,fixture[0],0);
+                    ReclaimDartSmoke.await(a,b,()->d.ack(seq)&&NaturalRayLandingSmoke.stepFrame(d,seq,fixture[1])!=null);
+                    com.badlogic.gdx.utils.JsonValue f=NaturalRayLandingSmoke.stepFrame(d,seq,fixture[1]);long rev=f.getLong("revision");
+                    ReclaimDartSmoke.await(a,b,()->other.revision(rev)!=null);
+                    int[] cells=f.get("disarmClues").asIntArray();check(cells.length==1&&other.revision(rev).get("disarmClues").size==0,"actual native TCP owner-only single coordinate");
+                    for(com.badlogic.gdx.utils.JsonValue frame:new com.badlogic.gdx.utils.JsonValue[]{f,other.revision(rev)}){
+                        check(frame.get("terrain").asIntArray()[cells[0]]>=0&&frame.getString("renderFov").charAt(cells[0])!='1',"actual shared known terrain but dark cell");
+                        for(com.badlogic.gdx.utils.JsonValue heap:frame.get("heaps"))check(heap.getInt("cell")!=cells[0],"actual TCP does not expose hidden physical handle");
+                    }
+                }
+            }finally{server.close();auth.join(15000);}
+            if(failure.get()!=null)throw new AssertionError("actual native authority failed",failure.get());check(!auth.isAlive(),"actual authority retired");
+        }
+        private static void travel(CoopGeneratedRun r,boolean down){ReclaimRimeSmoke.travel(r,down?com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition.Type.REGULAR_EXIT:com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition.Type.REGULAR_ENTRANCE);}
+        private static void retained(CoopGeneratedRun r,int seat,int cell,int origin){
+            check(com.shatteredpixel.shatteredpixeldungeon.Dungeon.depth==2&&r.driver.journal().snapshot(seat).disarmClues().length==0,"actual next shared floor has no orphan disarm clue");
+            travel(r,false);check(com.shatteredpixel.shatteredpixeldungeon.Dungeon.depth==1,"actual retained origin floor");
+            Hero h=r.party.heroes()[seat];check(weapon(h)==null&&weapon(r.party.heroes()[1-seat])!=null,"actual private weapons remain detached or equipped across transition");
+            check(r.floor.heaps.get(cell)!=null,"actual retained weapon heap");
+            com.shatteredpixel.shatteredpixeldungeon.items.KindOfWeapon item=null;for(Item i:r.floor.heaps.get(cell).items)if(i instanceof com.shatteredpixel.shatteredpixeldungeon.items.KindOfWeapon&&((com.shatteredpixel.shatteredpixeldungeon.items.KindOfWeapon)i).disarmClueFor(h))item=(com.shatteredpixel.shatteredpixeldungeon.items.KindOfWeapon)i;
+            check(item!=null&&location(r,item)==cell,"actual persistent physical weapon and owner identity on original floor");
+            CoopFirstShopSmoke.moveFixture(r,h,origin);r.party.refreshVision();
+            // The shared return stair can already reveal the known clue;
+            // it must never become a foreign hidden coordinate or duplicate item.
+            check(r.driver.journal().snapshot(1-seat).disarmClues().length==0,"no foreign clue after actual return");
+            pickup(r,seat,cell,false);
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String mode=args[1];if(mode.equals("tcp")){tcp(seat);System.out.println("PASS actual natural disarming "+seat+" "+mode);return;}CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-native-disarm-"),"0.3.2fix1",1006);
+            if(mode.equals("read")||mode.equals("read-away"))try(CoopRoomStore room=new CoopRoomStore(Paths.get(args[2]));CoopGeneratedRun r=CoopGeneratedRun.restore(room.read())){
+                r.party.inputs().setConnected(0,true);r.party.inputs().setConnected(1,true);CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));com.watabou.utils.Bundle root=room.read();int cell=root.getInt("disarmed_test_cell");check(weapon(r.party.heroes()[seat])==null&&weapon(r.party.heroes()[1-seat])!=null,"actual private weapon slots restored");if(mode.equals("read-away"))retained(r,seat,cell,root.getInt("disarmed_test_origin"));else{clue(r,seat,cell);pickup(r,seat,cell,true);}
+            }else try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,mode.equals("mage")&&seat==0?HeroClass.MAGE:HeroClass.WARRIOR,mode.equals("mage")&&seat==1?HeroClass.MAGE:HeroClass.WARRIOR)){
+                int actor=seat;int c=prepare(r,actor,mode);
+                if(mode.equals("gate")){
+                    Hero h=r.party.heroes()[seat];int before=h.pos;Item original=weapon(h);long actions=h.actionSpendCount();
+                    check(!CoopFloorDriver.safeAbilityLanding(h,c),"pending production Disarming admission closed");
+                    CoopTransitionSmoke.submit(r,seat,Kind.CELL,c);
+                    check(r.driver.advanceOne()==CoopFloorDriver.Result.INVALID_ACTION&&h.pos==before&&weapon(h)==original&&h.actionSpendCount()==actions&&r.floor.traps.get(c).active,"production rejection preserves native physical weapon and time");
+                    System.out.println("PASS closed Disarming production gate seat="+seat);return;
+                }
+                int cell=step(r,actor,c,mode);
+                if(mode.equals("away")||mode.equals("write-away")){travel(r,true);if(mode.equals("away"))retained(r,seat,cell,c);else try(CoopRoomStore room=new CoopRoomStore(Paths.get(args[2]))){com.watabou.utils.Bundle root=r.checkpoint();root.put("disarmed_test_cell",cell);root.put("disarmed_test_origin",c);room.write(root);}}
+                else if(mode.equals("write"))try(CoopRoomStore room=new CoopRoomStore(Paths.get(args[2]))){com.watabou.utils.Bundle root=r.checkpoint();root.put("disarmed_test_cell",cell);room.write(root);}
+                else if(mode.equals("ambient"))secondRelocation(r,seat,cell);
+                else if(cell>=0)pickup(r,actor,cell,mode.equals("other"));
+            }System.out.println("PASS actual natural disarming "+seat+" "+mode);
+        }
+    }
+
+    /** Foundation for natural Guardian admission: actual native Statue and
+     * ArmoredStatue physical gear death/custody, no class or trap gate changes. */
+    public static final class StatueFoundationSmoke {
+        static final Class<com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Statue> STATUE=
+                com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Statue.class;
+        static void rank(Hero h,Talent talent,int n){
+            for(java.util.Map<Talent,Integer> tier:h.talents)tier.remove(talent);
+            if(n>0)h.talents.get(1).put(talent,n);
+            check(h.pointsInTalent(talent)==n,"actual controlled native rank");
+        }
+        public static int fixture(CoopGeneratedRun r,int seat,boolean armored,boolean revive){
+            CoopTransitionSmoke.clearThreats(r);Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            int c=CoopWandAreaSmoke.blastCenter(r);CoopFirstShopSmoke.moveFixture(r,h,c-2);CoopFirstShopSmoke.moveFixture(r,p,c+r.floor.width());
+            h.HP=h.HT=p.HP=p.HT=1000;
+            rank(h,Talent.WEALTH_STATUE,2);rank(p,Talent.WEALTH_STATUE,3);
+            rank(h,Talent.RESURRECTION,0);rank(p,Talent.RESURRECTION,3);
+            com.shatteredpixel.shatteredpixeldungeon.Dungeon.talent_item=24;
+            com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Shortsword sword=
+                    new com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Shortsword();sword.level(2);sword.identify(false);
+            Armor armor=null;if(armored){armor=new ClothArmor();armor.level(1);armor.identify(false);}
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Statue statue=
+                    com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Statue.fromContent(c,
+                            com.shatteredpixel.shatteredpixeldungeon.Dungeon.scalingDepth(),sword,armor);
+            statue.HP=1;statue.HT=100;statue.state=statue.PASSIVE;r.floor.mobs.add(statue);Actor.addDelayed(statue,100);
+            if(revive){
+                com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.Resurrection.REsurrection mark=
+                        Buff.affect(statue,com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.Resurrection.REsurrection.class,100);
+                mark.recordNativeCaster(p);
+            }
+            CoopWandAreaSmoke.collect(h,new WandOfMagicMissile(),0);
+            r.party.refreshVision();return c;
+        }
+        static int count(CoopGeneratedRun r,Item item){
+            int n=0;for(com.shatteredpixel.shatteredpixeldungeon.items.Heap heap:r.floor.heaps.valueList())
+                for(Item i:heap.items)if(i==item)n++;
+            for(Hero h:r.party.heroes())for(Item i:h.belongings.backpack)if(i==item)n++;
+            return n;
+        }
+        static void finish(CoopGeneratedRun r,int seat,boolean armored,boolean revive,boolean natural,int c){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Statue s=
+                    (com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Statue)Actor.findChar(c);
+            Item weapon=s.weapon();Item armor=armored?((com.shatteredpixel.shatteredpixeldungeon.actors.mobs.ArmoredStatue)s).armor():null;
+            long out=r.party.combatStats().run(seat).dealt;
+            int budgetStart=com.shatteredpixel.shatteredpixeldungeon.Dungeon.talent_item;
+            boolean reward=!natural&&budgetStart<25;
+            WandOfMagicMissile wand=h.belongings.getItem(WandOfMagicMissile.class);
+            if(revive){
+                CoopWandAreaSmoke.zap(r,h,wand,c,true);
+                check(s.isAlive()&&s.HP==s.HT&&s.buff(Bless.class)!=null&&count(r,weapon)==0
+                        &&(armor==null||count(r,armor)==0)&&com.shatteredpixel.shatteredpixeldungeon.Dungeon.talent_item==24,
+                        "native revival interception by actual persisted caster rank, no item or reward leaked; alive="+s.isAlive()
+                        +" HP="+s.HP+"/"+s.HT+" bless="+(s.buff(Bless.class)!=null)+" weapon="+count(r,weapon)
+                        +" armor="+(armor==null?-1:count(r,armor))+" budget="+com.shatteredpixel.shatteredpixeldungeon.Dungeon.talent_item
+                        +" owner ranks="+h.pointsInTalent(Talent.WEALTH_STATUE)+"/"+p.pointsInTalent(Talent.RESURRECTION));
+                s.HP=1; // explicit fixture acceleration; next actual lethal wand required
+            }
+            if(natural){
+                Actor event=new Actor(){{actPriority=VFX_PRIO;}@Override protected boolean act(){
+                    s.damage(500,this,DamageTag.PHYSICAL);Actor.remove(this);return true;
+                }};Actor.addDelayed(event,0);CoopTransitionSmoke.advance(r);
+            }else CoopWandAreaSmoke.zap(r,h,wand,c,true);
+            check(!s.isAlive()&&Actor.findById(s.id())!=s&&count(r,weapon)==1&&(armor==null||count(r,armor)==1),
+                    "actual native physical weapons/armor exactly once");
+            com.shatteredpixel.shatteredpixeldungeon.items.Heap heap=r.floor.heaps.get(c);int rings=0;
+            for(Item i:heap.items)if(i instanceof com.shatteredpixel.shatteredpixeldungeon.items.rings.Ring){
+                rings++;check(i.level()==3,"original genuine killer's rank plus one, not primary/peer rank");
+            }
+            check(rings==(reward?1:0)&&com.shatteredpixel.shatteredpixeldungeon.Dungeon.talent_item==budgetStart+(reward?1:0)
+                    &&(natural?r.party.combatStats().run(seat).dealt==out:r.party.combatStats().run(seat).dealt>out),
+                    "original globally capped reward, correct owner or no owner");
+            s.die(h);check(count(r,weapon)==1&&(armor==null||count(r,armor)==1),"reentrant duplicate death cannot duplicate original gear");
+            // Real other player retrieves the native physical drop.
+            CoopFirstShopSmoke.moveFixture(r,p,c);r.party.refreshVision();
+            for(int n=0;n<(reward?2:1)+(armored?1:0);n++){
+                int ground=-1;for(CoopWorldJournal.HeapView g:r.driver.journal().snapshot(1-seat).visibleHeaps)if(g.cell==c)ground=g.itemHandle;
+                check(ground>0,"published physical statue heap");
+                CoopEquipmentSmoke.act(r,p,Kind.PICKUP_ITEM,ground,0,true);
+            }
+            check(p.belongings.backpack.contains(weapon)&&(armor==null||p.belongings.backpack.contains(armor))
+                    &&count(r,weapon)==1&&(armor==null||count(r,armor)==1),
+                    "real other seat native pickup preserves singular physical gear");
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);boolean armored=Boolean.parseBoolean(args[1]);String mode=args[2];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-statue-foundation-"),"0.3.2fix1",1006);
+            if(mode.equals("read")){
+                try(CoopRoomStore room=new CoopRoomStore(Paths.get(args[3]));CoopGeneratedRun r=CoopGeneratedRun.restore(room.read())){
+                    r.party.inputs().setConnected(0,true);r.party.inputs().setConnected(1,true);
+                    CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                    Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+                    Char statue=Actor.findChar(h.pos+2);
+                    com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.Resurrection.REsurrection mark=
+                            statue.buff(com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.Resurrection.REsurrection.class);
+                    com.watabou.utils.Bundle preserved=new com.watabou.utils.Bundle();mark.storeInBundle(preserved);
+                    check(preserved.getInt("native_caster")==p.id()&&p.id()!=h.id()
+                            &&com.shatteredpixel.shatteredpixeldungeon.Dungeon.talent_item==24,
+                            "fresh JVM actual caster actor ID and shared reward budget");
+                    // These two ranks were controlled, out-of-class test fixture
+                    // injections; native Hero restoration discards them, as it
+                    // should. Reapply only the fixture ranks, not the saved mark,
+                    // identity, budget, HP, item or effect itself.
+                    check(h.pointsInTalent(Talent.WEALTH_STATUE)==0&&p.pointsInTalent(Talent.RESURRECTION)==0,
+                            "unadmitted ranks are not retained as native class progression");
+                    rank(h,Talent.WEALTH_STATUE,2);rank(p,Talent.WEALTH_STATUE,3);rank(p,Talent.RESURRECTION,3);
+                    finish(r,seat,armored,true,false,h.pos+2);
+                }
+            }else try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                boolean revive=mode.equals("revive")||mode.equals("write");
+                int c=fixture(r,seat,armored,revive);
+                if(mode.equals("cap"))com.shatteredpixel.shatteredpixeldungeon.Dungeon.talent_item=25;
+                if(mode.equals("write"))try(CoopRoomStore room=new CoopRoomStore(Paths.get(args[3]))){room.write(r.checkpoint());}
+                else finish(r,seat,armored,revive,mode.equals("natural"),c);
+            }
+            System.out.println("PASS original Statue foundation seat="+seat+" armored="+armored+" mode="+mode);
+        }
+    }
+
+    /** Actual original D16 GuardianTrap: world hostile, not the caster's ally. */
+    public static final class ReclaimGuardianSmoke {
+        static final Class<? extends Trap> TYPE=com.shatteredpixel.shatteredpixeldungeon.levels.traps.GuardianTrap.class;
+        public static long seed(){return CoopDM300Smoke.seed();}
+        public static void travel(CoopGeneratedRun r){
+            CoopDM300Smoke.prepare(r,false);
+            check(!com.shatteredpixel.shatteredpixeldungeon.levels.traps.GuardianTrap.coopPlacementSupported(),"specialized D15 boss respawn policy stays closed");
+            CoopDM300Smoke.enter(r);CoopDM300Smoke.finish(r);
+            check(com.shatteredpixel.shatteredpixeldungeon.levels.traps.GuardianTrap.coopPlacementSupported(),"verified original D16 regular policy");
+            check(Dungeon.depth==16&&Dungeon.branch==0,"actual original D16 reached via native D10/D15 deaths and transition");
+            CoopTransitionSmoke.clearThreats(r);
+        }
+        public static int fixture(CoopGeneratedRun r,int seat,boolean natural){
+            travel(r);int c=CoopWandAreaSmoke.blastCenter(r),w=r.floor.width();
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            CoopFirstShopSmoke.moveFixture(r,h,c-2);CoopFirstShopSmoke.moveFixture(r,p,c+w);
+            h.HP=h.HT=p.HP=p.HT=1000;
+            if(!natural){ReclaimTrap spell=new ReclaimTrap();spell.quantity(2);check(spell.collect(h.belongings.backpack),"native physical spell");}
+            Trap t=com.watabou.utils.Reflection.newInstance(TYPE);Level.set(c-1,natural?Terrain.SECRET_TRAP:Terrain.TRAP);r.floor.setTrap(t,c-1);
+            if(!natural)t.reveal();
+            r.party.refreshVision();return c;
+        }
+        static java.util.ArrayList<com.shatteredpixel.shatteredpixeldungeon.levels.traps.GuardianTrap.Guardian> all(CoopGeneratedRun r){
+            java.util.ArrayList<com.shatteredpixel.shatteredpixeldungeon.levels.traps.GuardianTrap.Guardian> a=new java.util.ArrayList<>();
+            for(Mob m:r.floor.mobs)if(m instanceof com.shatteredpixel.shatteredpixeldungeon.levels.traps.GuardianTrap.Guardian)a.add((com.shatteredpixel.shatteredpixeldungeon.levels.traps.GuardianTrap.Guardian)m);
+            a.sort((x,y)->Integer.compare(x.id(),y.id()));return a;
+        }
+        static int target(Mob m){com.watabou.utils.Bundle b=new com.watabou.utils.Bundle();m.storeInBundle(b);return b.getInt("target");}
+        public static void verify(CoopGeneratedRun r,int seat,boolean initial){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            java.util.ArrayList<com.shatteredpixel.shatteredpixeldungeon.levels.traps.GuardianTrap.Guardian> a=all(r);
+            check(a.size()==2,"native D16 two original attempts all succeeded, actual "+a.size());
+            for(com.shatteredpixel.shatteredpixeldungeon.levels.traps.GuardianTrap.Guardian g:a){
+                check(Actor.findById(g.id())==g&&Actor.findChar(g.pos)==g&&g.alignment==Char.Alignment.ENEMY
+                        &&g.weapon()!=null&&!g.weapon().cursed&&g.weapon().enchantment==null&&g.weapon().level()==0
+                        &&g.HT==15+Dungeon.scalingDepth()*5&&!g.levelGenStatue,
+                        "same actual hostile native Guardian with original normalized physical weapon, HP, registration");
+                if(initial)check(g.state==g.WANDERING&&target(g)==h.pos&&!r.floor.heroFOV[g.pos]
+                        &&!h.fieldOfView[g.pos]&&!p.fieldOfView[g.pos],"native hostile spawn outside union visibility and beckons to real source");
+            }
+        }
+        static void release(CoopGeneratedRun r,int seat,int c,boolean natural){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];long old=r.party.combatStats().run(seat).dealt,peer=r.party.combatStats().run(1-seat).dealt;
+            if(natural){
+                // actual hidden ordinary pressure via authenticated action driver
+                CoopEquipmentSmoke.act(r,h,Kind.CELL,c-1,0,true);
+                check(h.pos==c-1&&!r.floor.traps.get(c-1).active,"actual hidden Guardian plate triggered once by real moving owner");
+            }else{
+                ReclaimTrap spell=ReclaimSpellActorSmoke.spell(h);
+                ReclaimSpellActorSmoke.cast(r,h,handle(r,h,spell),c-1,true,2);
+                check(spell.quantity()==2&&spell.coopStoredFor(h)==TYPE&&!r.floor.traps.get(c-1).active,"native physical capture and stored trap");
+                ReclaimSpellActorSmoke.privacy(r,seat,TYPE);
+                ReclaimSpellActorSmoke.cast(r,h,handle(r,h,spell),c,true,1);
+                check(spell.quantity()==1&&spell.coopStoredFor(h)==null,"actual native trap spent once");
+            }
+            verify(r,seat,true);
+            check(r.party.combatStats().run(seat).dealt==old&&r.party.combatStats().run(1-seat).dealt==peer
+                    &&h.HP==1000&&p.HP==1000,"immediate spawn no player-owned damage or ally conversion");
+        }
+        static void finish(CoopGeneratedRun r,int seat,int c){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            com.shatteredpixel.shatteredpixeldungeon.levels.traps.GuardianTrap.Guardian g=all(r).get(0);
+            // Explicit fixture accelerates proximity/vitality only; real attack
+            // proc, source resolution, native death and pickup remain active.
+            h.HP=h.HT=p.HP=p.HT=1000;g.pos=c;
+            CoopFirstShopSmoke.moveFixture(r,h,c-2);CoopFirstShopSmoke.moveFixture(r,p,c+1);
+            r.party.refreshVision();
+            long mine=r.party.combatStats().run(seat).dealt,other=r.party.combatStats().run(1-seat).dealt;
+            Actor e=new Actor(){{actPriority=VFX_PRIO;}@Override protected boolean act(){
+                for(int i=0;i<20&&h.HP==1000;i++)g.attack(h);
+                for(int i=0;i<20&&p.HP==1000;i++)g.attack(p);
+                Actor.remove(this);return true;
+            }};Actor.addDelayed(e,0);CoopTransitionSmoke.advance(r);
+            check(h.HP<1000&&p.HP<1000&&r.party.combatStats().run(seat).dealt==mine&&r.party.combatStats().run(1-seat).dealt==other,
+                    "real hostile original Guardian can hit both heroes without attributing dealt damage to player");
+            // The native class-specific ring bonus uses exactly the actual
+            // killer's fixture rank, unlike regular Statue rank+1. The
+            // public WEALTH_STATUE gate remains closed.
+            h.talents.get(0).put(Talent.WEALTH_STATUE,2);p.talents.get(0).put(Talent.WEALTH_STATUE,1);
+            check(h.pointsInTalent(Talent.WEALTH_STATUE)==2&&p.pointsInTalent(Talent.WEALTH_STATUE)==1,"controlled exact distinct unadmitted talent ranks");
+            Dungeon.talent_item=24;g.HP=1;g.state=g.PASSIVE;
+            Item weapon=g.weapon();CoopWandAreaSmoke.collect(h,new WandOfMagicMissile(),0);r.party.refreshVision();
+            CoopWandAreaSmoke.zap(r,h,h.belongings.getItem(WandOfMagicMissile.class),c,true);
+            check(!g.isAlive()&&Actor.findById(g.id())==null&&StatueFoundationSmoke.count(r,weapon)==1&&Dungeon.talent_item==25
+                    &&r.party.combatStats().run(seat).dealt==mine+1&&r.party.combatStats().run(1-seat).dealt==other,
+                    "actual summoned Guardian native lethal owner, shared original cap, one physical weapon");
+            Heap heap=r.floor.heaps.get(c);int ring=0;for(Item i:heap.items)if(i instanceof Ring){ring++;check(i.level()==2,"Guardian original actual killer rank (not +1)");}
+            check(ring==1,"one native ring");g.die(h);check(StatueFoundationSmoke.count(r,weapon)==1,"duplicate native death no duplicate weapon");
+            CoopFirstShopSmoke.moveFixture(r,p,c);r.party.refreshVision();
+            for(int n=0;n<2;n++){
+                int handle=-1;for(CoopWorldJournal.HeapView v:r.driver.journal().snapshot(1-seat).visibleHeaps)if(v.cell==c)handle=v.itemHandle;
+                check(handle>0,"actual allowed physical weapon/ring pickup handle");CoopEquipmentSmoke.act(r,p,Kind.PICKUP_ITEM,handle,0,true);
+            }
+            check(p.belongings.backpack.contains(weapon)&&StatueFoundationSmoke.count(r,weapon)==1,"real native physical weapon retrieved by other seat");
+        }
+        static void downed(CoopGeneratedRun r,int seat,int c){
+            Hero p=r.party.heroes()[1-seat];p.HP=1;CoopTransitionSmoke.kill(r,1-seat);
+            com.shatteredpixel.shatteredpixeldungeon.levels.traps.GuardianTrap.Guardian g=all(r).get(0);
+            int hp=p.HP;long dealt=r.party.combatStats().run(seat).dealt,peer=r.party.combatStats().run(1-seat).dealt;
+            Actor e=new Actor(){{actPriority=VFX_PRIO;}@Override protected boolean act(){
+                check(!g.attack(p),"native actual hostile delivery blocked for downed body");Actor.remove(this);return true;
+            }};Actor.addDelayed(e,0);CoopTransitionSmoke.advance(r);
+            check(r.party.life(1-seat)==CoopParty.Life.DOWNED&&p.HP==hp&&r.party.combatStats().run(seat).dealt==dealt
+                    &&r.party.combatStats().run(1-seat).dealt==peer,"downed body protected and no owner attribution");
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String mode=args[1];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-guardian-native-"),"0.3.2fix1",1006);
+            if(mode.equals("read")){
+                try(CoopRoomStore room=new CoopRoomStore(Paths.get(args[2]));CoopGeneratedRun r=CoopGeneratedRun.restore(room.read())){
+                    r.party.inputs().setConnected(0,true);r.party.inputs().setConnected(1,true);
+                    CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                    verify(r,seat,true);finish(r,seat,r.party.heroes()[seat].pos+2);
+                }
+            }else try(CoopGeneratedRun r=CoopGeneratedRun.start(seed(),HeroClass.WARRIOR,HeroClass.MAGE)){
+                int c=fixture(r,seat,mode.equals("natural"));release(r,seat,c,mode.equals("natural"));
+                if(mode.equals("write")){try(CoopRoomStore room=new CoopRoomStore(Paths.get(args[2]))){room.write(r.checkpoint());}}
+                else if(mode.equals("downed"))downed(r,seat,c);
+                else finish(r,seat,c);
+            }
+            System.out.println("PASS native D16 GuardianTrap seat="+seat+" mode="+mode);
         }
     }
 

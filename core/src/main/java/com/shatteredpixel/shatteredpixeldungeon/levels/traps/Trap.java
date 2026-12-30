@@ -62,7 +62,7 @@ public abstract class Trap implements Bundlable {
                 ||type==CursedFlameTrap.class||type==SoulScorchTrap.class||type==GrimTrap.class||type==DisintegrationTrap.class
                 ||type==InfernalTrap.class||type==GeyserTrap.class||type==CursingTrap.class||type==MaliceTrap.class
                 ||type==AlarmTrap.class||type==FlockTrap.class||type==ExplosiveTrap.class
-                ||type==TeleportationTrap.class||type==GatewayTrap.class||type==GnollRockfallTrap.class;
+                ||type==TeleportationTrap.class||type==GatewayTrap.class||type==GnollRockfallTrap.class||type==GuardianTrap.class;
     }
 
     /** Refuse an unaudited native heap explosion before the spell spends
@@ -72,6 +72,7 @@ public abstract class Trap implements Bundlable {
         if(type==DisintegrationTrap.class)return DisintegrationTrap.coopHeapAllowed(cell);
         if(type==GeyserTrap.class)return GeyserTrap.coopReclaimAllowed(owner,cell);
         if(type==FlockTrap.class)return FlockTrap.coopReclaimAllowed(cell);
+        if(type==GuardianTrap.class)return GuardianTrap.coopPlacementSupported();
         if(type==ExplosiveTrap.class)return com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb.coopBlastAllowed(cell);
         return true;
     }

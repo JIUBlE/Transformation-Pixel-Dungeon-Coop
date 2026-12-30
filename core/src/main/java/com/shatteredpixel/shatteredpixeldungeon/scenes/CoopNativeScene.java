@@ -198,6 +198,7 @@ public final class CoopNativeScene extends PixelScene {
     private TextureFilm atlas;
     private final Map<Integer,Motion> motions=new HashMap<>();
     private final Map<Integer,Image> drawn=new HashMap<>();
+    private final Map<Integer,Image> disarmDrawn=new HashMap<>();
     private final java.util.ArrayList<ZapFlash> zapFlashes=new java.util.ArrayList<>();
     private static final class ZapFlash {
         final int from,target,color;
@@ -1296,7 +1297,7 @@ public final class CoopNativeScene extends PixelScene {
     }
     private void rebuildMap(){
         if(map!=null){erase(map);map.destroy();}
-        map=new Group();map.camera=uiCamera;drawn.clear();headHealth.clear();
+        map=new Group();map.camera=uiCamera;drawn.clear();disarmDrawn.clear();headHealth.clear();
         // Insert below pointer and controls so they remain above the projection.
         addToBack(map);
         if(shown==null)return;
@@ -1375,6 +1376,16 @@ public final class CoopNativeScene extends PixelScene {
                 edge.x=originX+(at%w-left)*TILE+2;
                 edge.y=originY+(at/w-top)*TILE+(slot==session.slot?2:12);
                 edge.alpha(.70f);map.add(edge);
+            }
+        }
+        // A lost weapon clue is remembered by its actual disarmed hero.
+        // Show the native generic weapon placeholder on dark mapped tiles,
+        // never an item name, level, identity or actionable ground handle.
+        JsonValue clues=shown.get("disarmClues");
+        if(clues!=null)for(JsonValue clue:clues){int at=clue.asInt();
+            if(disarmClueVisible(at,w,terrain,seen,left,top,cols,rows)){
+                ItemSprite im=new ItemSprite(com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet.WEAPON_HOLDER,null);
+                im.alpha(.80f);place(im,at,w);map.add(im);disarmDrawn.put(at,im);
             }
         }
         for(JsonValue heap:shown.get("heaps")){
@@ -1546,6 +1557,10 @@ public final class CoopNativeScene extends PixelScene {
             }
             if(rem<=0)iter.remove();
         }
+    }
+    public static boolean disarmClueVisible(int cell,int width,int[] terrain,String render,int left,int top,int cols,int rows){
+        return width>0&&cell>=0&&cell<terrain.length&&cell<render.length()&&terrain[cell]>=0&&render.charAt(cell)!='1'
+                &&cell%width>=left&&cell%width<left+cols&&cell/width>=top&&cell/width<top+rows;
     }
     private boolean visible(int cell,int w,String fov){return cell>=0&&cell<fov.length()&&cell%w>=left&&cell%w<left+cols&&cell/w>=top&&cell/w<top+rows&&fov.charAt(cell)=='1';}
     private void place(Image im,int at,int w){

@@ -165,8 +165,20 @@ public class ArmoredStatue extends Statue {
 		return Math.round(armor.evasionFactor(this, super.defenseSkill(enemy)));
 	}
 
+    @Override
+    protected void dropCoopStatueArmor(){
+        if(armor!=null){
+            armor.identify(false);
+            Dungeon.level.drop(armor,pos);
+        }
+    }
+
 	@Override
 	public void die( Object cause ) {
+        if(com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()!=null){
+            super.die(cause);
+            return;
+        }
 		if (!this.buffs(Resurrection.REsurrection.class).isEmpty() && !this.properties().contains(BOSS)) {
 			Buff b = this.buff(Resurrection.REsurrection.class);
 			b.detach();

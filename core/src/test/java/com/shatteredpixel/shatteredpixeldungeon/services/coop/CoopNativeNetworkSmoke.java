@@ -5731,4 +5731,86 @@ public final class CoopNativeNetworkSmoke {
         }
     }
 
+    public static final class StatueFoundationNetworkSmoke {
+        private static JsonValue item(Remote r,String type,int level){
+            for(JsonValue row:r.f().get("inventory"))if(type.equals(row.getString("knownType",""))&&row.getInt("displayedLevel")==level)return row;
+            return null;
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);boolean armored=Boolean.parseBoolean(args[1]);int[] proof=new int[2];
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();
+            Thread auth=new Thread(()->{try{
+                CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-native-statue-wire-"),"0.3.2fix1",1006);
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                    proof[0]=com.shatteredpixel.shatteredpixeldungeon.actors.CoopEquipmentSmoke.StatueFoundationSmoke.fixture(r,seat,armored,false);
+                    proof[1]=com.shatteredpixel.shatteredpixeldungeon.actors.Actor.findChar(proof[0]).id();
+                    server.serve(r);
+                }
+            }catch(Throwable e){failure.set(e);server.close();}},"native-statue-wire-authority");auth.start();
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                Remote h=seat==0?a:b,p=seat==0?b:a;FreemanStarterNetworkSmoke.due(a,b,seat);
+                int c=proof[0],id=proof[1];JsonValue wand=item(h,"WandOfMagicMissile",0);
+                check(wand!=null&&item(p,"Shortsword",2)==null,"native owner wand and no peer generated weapon");
+                long rev=h.f().getLong("revision");
+                FreemanStarterNetworkSmoke.commit(a,b,seat,Kind.ZAP_WAND,wand.getInt("handle"),c);
+                check(h.f().getLong("revision")>rev&&p.f().getLong("revision")>rev,"real authority lethal cast receipt");
+                for(Remote r:new Remote[]{a,b})for(JsonValue e:r.f().get("entities"))
+                    check(e.getInt("id")!=id,"same actual statue removed in both views");
+                check(FreemanStarterNetworkSmoke.heap(h,c)!=null&&FreemanStarterNetworkSmoke.heap(p,c)!=null,"both clients observe native corpse heap");
+                int peer=1-seat;FreemanStarterNetworkSmoke.commit(a,b,peer,Kind.CELL,c,0);
+                check(player(p.f(),peer).getInt("cell")==c,"actual native peer walks onto corpse heap");
+                for(int n=0;n<(armored?3:2);n++){
+                    JsonValue heap=groundAt(p.f(),peer);check(heap!=null&&heap.getInt("itemHandle")>0,"exact current top physical loot capability");
+                    FreemanStarterNetworkSmoke.commit(a,b,peer,Kind.PICKUP_ITEM,heap.getInt("itemHandle"),0);
+                }
+                check(groundAt(p.f(),peer)==null&&item(p,"Shortsword",2)!=null&&item(h,"Shortsword",2)==null,
+                        "actual identified physical statue weapon goes only to retrieving peer");
+                if(armored)check(item(p,"ClothArmor",1)!=null&&item(h,"ClothArmor",1)==null,
+                        "actual physical original armor likewise private to peer");
+                System.out.println("PASS original native Statue dual TCP seat="+seat+" armored="+armored);
+            }finally{
+                server.close();auth.join(10000);check(!auth.isAlive(),"actual native statue authority stopped");
+                if(failure.get()!=null)throw new AssertionError("actual native statue authority",failure.get());
+            }
+        }
+    }
+
+    public static final class ReclaimGuardianNetworkSmoke {
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);int[] proof=new int[1];
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);
+            Thread auth=new Thread(()->{try{
+                CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-native-guardian-wire-"),"0.3.2fix1",1006);
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(com.shatteredpixel.shatteredpixeldungeon.actors.CoopEquipmentSmoke.ReclaimGuardianSmoke.seed(),HeroClass.WARRIOR,HeroClass.MAGE)){
+                    proof[0]=com.shatteredpixel.shatteredpixeldungeon.actors.CoopEquipmentSmoke.ReclaimGuardianSmoke.fixture(r,seat,false);
+                    ready.countDown();server.serve(r);
+                    com.shatteredpixel.shatteredpixeldungeon.actors.CoopEquipmentSmoke.ReclaimGuardianSmoke.verify(r,seat,false);
+                }
+            }catch(Throwable e){failure.set(e);server.close();ready.countDown();}},"native-guardian-wire-authority");auth.start();
+            try {
+                check(ready.await(120,java.util.concurrent.TimeUnit.SECONDS)&&failure.get()==null,"actual generated D16 network fixture ready "+failure.get());
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                    Remote h=seat==0?a:b,p=seat==0?b:a;
+                    FreemanStarterNetworkSmoke.due(a,b,seat);ReclaimSpellNetworkSmoke.privacy(h,null,2);
+                    int c=proof[0];ReclaimSpellNetworkSmoke.commit(a,b,seat,c-1,2);ReclaimSpellNetworkSmoke.privacy(h,"capture",2);
+                    for(JsonValue i:p.f().get("inventory"))check(!"ReclaimTrap".equals(i.getString("knownType","")),"no private captured spell or physical storage for peer");
+                    long rev=p.f().getLong("revision");int owner=player(h.f(),seat).getInt("id");
+                    JsonValue cast=ReclaimSpellNetworkSmoke.commit(a,b,seat,c,1);ReclaimSpellNetworkSmoke.privacy(h,null,1);
+                    JsonValue peer=FractionalClockNetworkSmoke.receipt(p,owner,Kind.RECLAIM_TRAP,rev);
+                    check(peer!=null,"same actual two-seat release receipt");
+                    for(JsonValue f:new JsonValue[]{cast,peer})for(JsonValue e:f.get("entities"))
+                        if("Guardian".equals(e.getString("type","")))throw new AssertionError("original unseen respawn must not leak a Guardian in the cast frame");
+                    // The authoritative native spawn itself is checked after
+                    // server exit, not inferred from a successful input ack.
+                    System.out.println("PASS actual authenticated GuardianTrap release clocks and private hidden native spawn seat="+seat);
+                }
+            }finally{
+                server.close();auth.join(10000);check(!auth.isAlive(),"actual Guardian authority stopped");
+                if(failure.get()!=null)throw new AssertionError("actual native Guardian authority",failure.get());
+            }
+        }
+    }
+
 }

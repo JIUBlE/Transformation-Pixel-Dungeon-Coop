@@ -619,6 +619,8 @@ public final class CoopWorldJournal {
         public final List<CoopShopBook.OfferView> shopOffers;
         public final List<CoopShopBook.SaleView> shopSales;
         public final List<HeapView> visibleHeaps;
+        private final int[] disarmClues;
+        public int[] disarmClues(){return disarmClues.clone();}
         private final int[] terrain, hazards, plants, traps, challengeArenas;
         private final boolean[] personal, team, renderFov;
         private Frame(String stream, long revision, int slot, Level level, Event event,
@@ -673,6 +675,11 @@ public final class CoopWorldJournal {
             this.entities = Collections.unmodifiableList(new ArrayList<>(entities));
             visibleHeaps = Collections.unmodifiableList(new ArrayList<>(heaps));
             Hero owner = party.heroes()[slot];
+            java.util.BitSet clues=new java.util.BitSet(level.length());
+            for(Heap heap:level.heaps.valueList())if(heap.type==Heap.Type.HEAP&&level.insideMap(heap.pos)&&terrain[heap.pos]>=0&&!team[heap.pos])
+                for(Item item:heap.items)if(item instanceof com.shatteredpixel.shatteredpixeldungeon.items.KindOfWeapon
+                        &&((com.shatteredpixel.shatteredpixeldungeon.items.KindOfWeapon)item).disarmClueAt(owner,heap.pos)){clues.set(heap.pos);break;}
+            disarmClues=new int[clues.cardinality()];int index=0;for(int c=clues.nextSetBit(0);c>=0;c=clues.nextSetBit(c+1))disarmClues[index++]=c;
             warMenu=party.warMenu(owner);
             rescueEligibility=party.rescueEligibility(owner,party.heroes()[1-slot]);
             CoopParty.RecallOffer recall=party.recallOffer(owner);
@@ -1077,7 +1084,7 @@ public final class CoopWorldJournal {
                 known[cell] = -1;
                 continue;
             }
-            if (!floor.heroFOV[cell] && known[cell] >= 0 && !((mappedNow||mappingCells.get(cell))&&floor.mapped[cell])) continue;
+            if (!floor.heroFOV[cell] && known[cell] >= 0 && !((mappedNow&&floor.mapped[cell])||mappingCells.get(cell)&&(floor.mapped[cell]||floor.visited[cell]))) continue;
             int tile = floor.map[cell];
             // Original hidden door/trap geometry must remain concealed.
             known[cell] = tile == Terrain.SECRET_DOOR ? Terrain.WALL : tile == Terrain.SECRET_TRAP ? Terrain.EMPTY : tile;

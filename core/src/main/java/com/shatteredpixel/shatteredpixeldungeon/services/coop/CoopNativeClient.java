@@ -175,6 +175,17 @@ public final class CoopNativeClient implements AutoCloseable {
         if(!teamMask.equals(p.getString("renderFov")))throw new IllegalArgumentException("normal shared render mask");
         for(int cell=0;cell<personalMask.length();cell++)if(personalMask.charAt(cell)=='1'&&teamMask.charAt(cell)!='1')
             throw new IllegalArgumentException("personal view outside shared native vision");
+        JsonValue clues=p.get("disarmClues");
+        if(clues==null||!clues.isArray()||clues.size>w*h)throw new IllegalArgumentException("private disarm clues");
+        long priorClue=-1;
+        for(JsonValue clue:clues){
+            if(!clue.isLong()||clue.asLong()<=priorClue||clue.asLong()<0||clue.asLong()>=w*h)
+                throw new IllegalArgumentException("private disarm clue index");
+            int at=clue.asInt();
+            if(p.get("terrain").getInt(at)<0||teamMask.charAt(at)!='0')
+                throw new IllegalArgumentException("private disarm clue disclosure");
+            priorClue=at;
+        }
         int holder=p.getInt("amuletHolder"),victoryDepth=p.getInt("victoryDepth");
         float victoryTime=p.getFloat("victoryTime");
         JsonValue ff=p.get("friendlyFire"),fv0=p.get("firstFriendlyVote"),fv1=p.get("secondFriendlyVote");

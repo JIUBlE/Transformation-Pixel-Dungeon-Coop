@@ -24,6 +24,7 @@ package com.shatteredpixel.shatteredpixeldungeon.levels.traps;
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Statue;
 import com.shatteredpixel.shatteredpixeldungeon.effects.CellEmitter;
@@ -45,8 +46,108 @@ public class DisarmingTrap extends Trap{
 		shape = LARGE_DOT;
 	}
 
+    // The cooperative callback uses the actual pressure occupant, never
+    // Dungeon.hero as an implicit target. Retain original native solo below.
+    private static com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty room(){return com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();}
+    private static boolean auditedGround(Item item){
+        if(item==null||item.unique||item.whaleOwner()!=0||item.isExtractionRaidLoot()||item.quantity()<=0
+                ||com.shatteredpixel.shatteredpixeldungeon.Challenges.isItemBlocked(item))return false;
+        if(item instanceof KindOfWeapon)return com.shatteredpixel.shatteredpixeldungeon.actors.CoopFloorDriver.nativeDisarmWeaponAllowed((KindOfWeapon)item);
+        // Exact ordinary stationary item families. No bombs/fuses, honeypots,
+        // linked quest markers or special containers are detached here.
+        return item instanceof com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor
+                ||item instanceof com.shatteredpixel.shatteredpixeldungeon.items.rings.Ring
+                ||item instanceof com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion
+                ||item instanceof com.shatteredpixel.shatteredpixeldungeon.items.scrolls.Scroll
+                ||item instanceof com.shatteredpixel.shatteredpixeldungeon.items.food.Food
+                ||item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.Gold.class;
+    }
+    private static boolean auditedEquipment(Hero owner){
+        KindOfWeapon weapon=owner.belongings.weapon;
+        return owner.flying||weapon==null||weapon.cursed||(!owner.belongings.lostInventory()||weapon.keptThroughLostInventory(owner))
+                &&room().ownerOf(weapon)==owner&&weapon!=owner.belongings.secondWep
+                &&com.shatteredpixel.shatteredpixeldungeon.actors.CoopFloorDriver.nativeDisarmWeaponAllowed(weapon);
+    }
+    public static boolean coopLandingAllowed(Hero owner,int cell){
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=room();
+        if(party==null||owner==null||!party.contains(owner)||party.incapacitated(owner)||Dungeon.branch!=0
+                ||Dungeon.level==null||!Dungeon.level.insideMap(cell)||Dungeon.level.locked||Dungeon.bossLevel()||!auditedEquipment(owner))return false;
+        Trap trap=Dungeon.level.traps.get(cell);if(trap==null||trap.getClass()!=DisarmingTrap.class||!trap.active)return false;
+        Heap heap=Dungeon.level.heaps.get(cell);return heap==null||heap.type!=Heap.Type.HEAP||auditedGround(heap.peek());
+    }
+    private static boolean destinationAllowed(int cell){
+        com.shatteredpixel.shatteredpixeldungeon.levels.Level floor=Dungeon.level;
+        if(cell<0||!floor.insideMap(cell)||!floor.passable[cell]||floor.pit[cell]||floor.getTransition(cell)!=null||Actor.findChar(cell)!=null)return false;
+        Trap trap=floor.traps.get(cell);if(trap!=null&&trap.active)return false;
+        Heap heap=floor.heaps.get(cell);
+        if(heap!=null){if(heap.type!=Heap.Type.HEAP)return false;for(Item item:heap.items)if(!auditedGround(item))return false;}
+        return true;
+    }
+    private void mapDestination(Hero owner,int cell,boolean mapped){
+        for(int offset:PathFinder.NEIGHBOURS9)if(Dungeon.level.insideMap(cell+offset))room().noteDisarmCell(owner,cell+offset,mapped);
+        GameScene.updateFog(cell,1);
+    }
+    private static void unsupported(){GLog.w("Co-op disarming: special relocation unavailable; item retained.");}
+    private void animateCoop(){
+        Sample.INSTANCE.play(Assets.Sounds.TELEPORT);
+        if(com.watabou.noosa.Game.instance!=null&&com.watabou.noosa.Game.scene() instanceof GameScene)
+            CellEmitter.get(pos).burst(Speck.factory(Speck.LIGHT),4);
+    }
+    private void activateCoop(){
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=room();
+        Char occupant=Actor.findChar(pos);
+        Hero owner=occupant instanceof Hero&&party.contains(occupant)&&occupant.isAlive()&&!party.incapacitated(occupant)
+                &&!com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(occupant)?(Hero)occupant:null;
+        Heap heap=Dungeon.level.heaps.get(pos);
+        if(heap!=null&&heap.type==Heap.Type.HEAP){
+            Item item=heap.peek();
+            if(!auditedGround(item))unsupported();else{
+                // Native ordinary heap fling uses one random respawn cell.
+                int cell=Dungeon.level.randomRespawnCell(null);
+                if(cell!=-1){if(!destinationAllowed(cell))unsupported();else{
+                    Item physical=heap.pickUp();if(physical!=item)throw new IllegalStateException("Disarmed ground item identity changed");
+                    if(physical instanceof KindOfWeapon)((KindOfWeapon)physical).clearCoopDisarmClue();
+                    Heap dropped=Dungeon.level.drop(physical,cell);dropped.seen=true;
+                    if(owner!=null&&physical instanceof KindOfWeapon&&dropped.items.contains(physical))((KindOfWeapon)physical).markCoopDisarmed(owner,dropped.pos);
+                    mapDestination(owner,dropped.pos,false);animateCoop();
+                }}
+            }
+        }
+        // Native Statue.die contains unrelated singleton loot/talent procs.
+        // No hero pressure ever enters this unaudited ambient-only branch.
+        if(occupant instanceof Statue){unsupported();return;}
+        if(owner==null||owner.flying)return;
+        KindOfWeapon weapon=owner.belongings.weapon;
+        if(weapon==null||weapon.cursed)return;
+        if(!auditedEquipment(owner)){unsupported();return;}
+        int cell=-1,tries=50;
+        // Original native target search: unseen respawn and graph distance
+        // 10..20, rejecting unsafe co-op destinations within the same
+        // search budget (other actors, transitions, special heaps and traps).
+        // Bound the original pathological all--1 loop as no target.
+        do{
+            cell=Dungeon.level.randomRespawnCell(null);
+            if(tries--<0)return;
+            PathFinder.buildDistanceMap(pos,Dungeon.level.passable);
+        }while(cell==-1||PathFinder.distance[cell]<10||PathFinder.distance[cell]>20||!destinationAllowed(cell));
+        if(tries<0)return;
+        // The same native primary slot detach, plus scoped quickslots and
+        // the Mage staff's real recharge callback (no orphan charger).
+        if(weapon instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff){
+            com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff staff=(com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff)weapon;
+            if(staff.wand()!=null){owner.quickSlots().clearItem(staff.wand());staff.wand().stopCharging();}
+        }
+        owner.belongings.disarmWeapon();owner.quickSlots().clearItem(weapon);
+        Heap dropped=Dungeon.level.drop(weapon,cell);
+        if(dropped==null||dropped.type!=Heap.Type.HEAP||!dropped.items.contains(weapon)||party.ownerOf(weapon)!=null)
+            throw new IllegalStateException("Native disarmed weapon did not land intact");
+        dropped.seen=true;weapon.markCoopDisarmed(owner,dropped.pos);mapDestination(owner,dropped.pos,true);
+        GLog.w(Messages.get(this,"disarm"));animateCoop();
+    }
+
 	@Override
 	public void activate() {
+        if(room()!=null){activateCoop();return;}
 		Heap heap = Dungeon.level.heaps.get( pos );
 
 		if (heap != null && heap.type == Heap.Type.HEAP){

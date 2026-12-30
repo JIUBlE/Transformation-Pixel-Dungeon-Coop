@@ -29,6 +29,8 @@ import static com.shatteredpixel.shatteredpixeldungeon.actors.Char.Property.BOSS
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Bless;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
@@ -207,7 +209,7 @@ public class Statue extends Mob {
 	public int attackProc( Char enemy, int damage , DamageTag... damageTags) {
 		damage = super.attackProc(enemy, damage, damageTags);
 		damage = weapon.proc( this, enemy, damage );
-		if (!enemy.isAlive() && enemy == Dungeon.hero){
+		if (CoopParty.active()==null&&!enemy.isAlive() && enemy == Dungeon.hero){
 			Dungeon.fail(this);
 			GLog.n( Messages.capitalize(Messages.get(Char.class, "kill", name())) );
 		}
@@ -221,15 +223,21 @@ public class Statue extends Mob {
 		}
 	}
 	
+    /** Armored statue's physical armor shares the same once-only cooperative
+     * death commitment as its weapon, after any genuine native interception. */
+    protected void dropCoopStatueArmor(){}
+
 	@Override
 	public void die( Object cause ) {
 		if (weaponDropped) return;
+        CoopParty party=CoopParty.active();
 
 		if (!this.buffs(Resurrection.REsurrection.class).isEmpty() && !this.properties().contains(BOSS)) {
-			Buff b = this.buff(Resurrection.REsurrection.class);
+            Resurrection.REsurrection b=this.buff(Resurrection.REsurrection.class);
+            boolean bless=party==null?hero.pointsInTalent(Talent.RESURRECTION)==3:b.coopStatueBless();
 			b.detach();
 			this.HP = this.HT;
-			if (hero.pointsInTalent(Talent.RESURRECTION) == 3) {
+			if (bless) {
 				Buff.affect(this, Bless.class, 20);
 			}
 			return;
@@ -245,10 +253,15 @@ public class Statue extends Mob {
 		// death and the original statue weapon must not be dropped here.
 		if (buff(Corrupting.CorruptingTracker.class) == null) {
 			weaponDropped = true;
-
-			if(hero.hasTalent(Talent.WEALTH_STATUE) ){
+            Hero recipient=hero;
+            if(party!=null){
+                Char source=party.combatStats().originFor(this,cause);
+                recipient=source instanceof Hero&&party.contains(source)?(Hero)source:null;
+                dropCoopStatueArmor();
+            }
+			if(recipient!=null&&recipient.hasTalent(Talent.WEALTH_STATUE) ){
 				int max_item=25;
-				if(hero.heroClass== HeroClass.FREEMAN){
+				if(recipient.heroClass== HeroClass.FREEMAN){
 					max_item+=13;
 				}
 				if(Dungeon.talent_item<max_item){
@@ -278,18 +291,20 @@ public class Statue extends Mob {
 					}
 
 					if(this instanceof GuardianTrap.Guardian){
-						reward.level(hero.pointsInTalent(Talent.WEALTH_STATUE));
+						reward.level(recipient.pointsInTalent(Talent.WEALTH_STATUE));
 					}else{
-						reward.level(hero.pointsInTalent(Talent.WEALTH_STATUE)+1);
+						reward.level(recipient.pointsInTalent(Talent.WEALTH_STATUE)+1);
 					}
-					Dungeon.level.drop( reward , pos ).sprite.drop();
+					com.shatteredpixel.shatteredpixeldungeon.items.Heap dropped=Dungeon.level.drop(reward,pos);
+                        if(party==null)dropped.sprite.drop();
 					Dungeon.talent_item+=1;
 				}
 
 			}
 			if (weapon != null) {
 				weapon.identify(false);
-				Dungeon.level.drop( weapon, pos ).sprite.drop();
+				com.shatteredpixel.shatteredpixeldungeon.items.Heap dropped=Dungeon.level.drop(weapon,pos);
+                if(party==null)dropped.sprite.drop();
 			}
 		}
 		super.die( cause );

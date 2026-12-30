@@ -50,6 +50,34 @@ import com.watabou.utils.Random;
 
 abstract public class KindOfWeapon extends EquipableItem {
 
+    /** Durable identity of the hero who actually lost this physical weapon
+     * to original disarming. It is a private map clue, never a pickup token. */
+    private int coopDisarmedOwnerId,coopDisarmedCell=-1,coopDisarmedDepth,coopDisarmedBranch;
+    public final void markCoopDisarmed(Hero owner,int cell){
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        if(party==null||owner==null||!party.contains(owner)||party.ownerOf(this)!=null||stackable||quantity()!=1||!Dungeon.level.insideMap(cell))
+            throw new IllegalStateException("Invalid physical disarmed weapon clue");
+        coopDisarmedOwnerId=owner.id();coopDisarmedCell=cell;coopDisarmedDepth=Dungeon.depth;coopDisarmedBranch=Dungeon.branch;
+    }
+    /** A second unowned physical relocation must not leak a previously marked weapon. */
+    public final void clearCoopDisarmClue(){coopDisarmedOwnerId=0;coopDisarmedCell=-1;coopDisarmedDepth=coopDisarmedBranch=0;}
+    public final boolean disarmClueFor(Hero owner){return owner!=null&&coopDisarmedOwnerId>0&&coopDisarmedOwnerId==owner.id();}
+    public final boolean disarmClueAt(Hero owner,int cell){return disarmClueFor(owner)&&coopDisarmedCell==cell&&coopDisarmedDepth==Dungeon.depth&&coopDisarmedBranch==Dungeon.branch;}
+    @Override public boolean collect(com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag bag){
+        boolean collected=super.collect(bag);
+        // Any genuine pickup by either seat retires the lost weapon clue.
+        if(collected)clearCoopDisarmClue();
+        return collected;
+    }
+    @Override public void storeInBundle(com.watabou.utils.Bundle b){
+        super.storeInBundle(b);if(coopDisarmedOwnerId>0){b.put("coop_disarmed_owner",coopDisarmedOwnerId);b.put("coop_disarmed_cell",coopDisarmedCell);b.put("coop_disarmed_depth",coopDisarmedDepth);b.put("coop_disarmed_branch",coopDisarmedBranch);}
+    }
+    @Override public void restoreFromBundle(com.watabou.utils.Bundle b){
+        super.restoreFromBundle(b);coopDisarmedOwnerId=b.getInt("coop_disarmed_owner");
+        if(coopDisarmedOwnerId>0){coopDisarmedCell=b.getInt("coop_disarmed_cell");coopDisarmedDepth=b.getInt("coop_disarmed_depth");coopDisarmedBranch=b.getInt("coop_disarmed_branch");}
+        if(coopDisarmedOwnerId<0||coopDisarmedOwnerId>0&&(stackable||quantity()!=1||coopDisarmedCell<0||coopDisarmedDepth<=0||coopDisarmedBranch<0))throw new IllegalArgumentException("Invalid saved disarmed weapon clue");
+    }
+
 	protected String hitSound = Assets.Sounds.HIT;
 	protected float hitSoundPitch = 1f;
 	
