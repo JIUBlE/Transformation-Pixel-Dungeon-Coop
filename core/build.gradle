@@ -3092,7 +3092,7 @@ tasks.register('runCoopNativeWarEntrySmoke') {
     doLast {
         def room = java.nio.file.Files.createTempDirectory('tpd-native-war-room-').toFile()
         try {
-            ['write','read','exit','solo','escrow-write','escrow-read','reward-win','reward-loss','reward-active-write','reward-active-read'].each { phase ->
+            ['write','read','exit','solo','escrow-write','escrow-read','reward-win','reward-loss','reward-active-write','reward-active-read','reward-last-read'].each { phase ->
                 javaexec {
                     classpath = sourceSets.test.runtimeClasspath
                     mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke$NativeWarEntrySmoke'

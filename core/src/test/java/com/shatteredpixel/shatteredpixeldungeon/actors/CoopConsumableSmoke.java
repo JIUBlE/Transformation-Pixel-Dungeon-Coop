@@ -1264,6 +1264,7 @@ public final class CoopConsumableSmoke {
             if(mode.equals("solo")){soloLoanRegression();return;}
             if(mode.equals("escrow-read")){restorePrivateEscrow(path);return;}
             if(mode.equals("reward-active-read")){restoreActiveReward(path);return;}
+            if(mode.equals("reward-last-read")){restorePendingLastStand(path);return;}
             boolean escrow=mode.equals("escrow-write");
             boolean reward=mode.equals("reward-win")||mode.equals("reward-loss")||mode.equals("reward-active-write");
             boolean exit=mode.equals("exit");
@@ -1744,14 +1745,15 @@ public final class CoopConsumableSmoke {
                     }
                     System.out.println("PASS fresh JVM exact active original duel reward actors, cooldowns, personal effects and private wand");
                     long[] sequence={Math.max(party.inputs().lastSequence(0),party.inputs().lastSequence(1))};
-                    exerciseLastStand(party,tower,battle,boss,driver,sequence);
+                    exerciseLastStand(party,tower,battle,boss,driver,sequence,store);
                 }finally{Actor.clear();Dungeon.hero=null;Dungeon.level=null;}
             }
         }
         private static void exerciseLastStand(CoopParty party,
                 com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossLevel tower,
                 WarBattleController battle,com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.WarKnight boss,
-                CoopFloorDriver driver,long[] sequence){
+                CoopFloorDriver driver,long[] sequence,
+                com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore store)throws Exception{
             Hero a=party.heroes()[0],b=party.heroes()[1];
             // Actual native P2 timed reinforcement and second-seat lethal recovery.
             com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob troop=null;
@@ -1822,10 +1824,72 @@ public final class CoopConsumableSmoke {
             boss.aggro(a);
             check(java.util.Arrays.equals(route,battle.lastStandChargeRoute())&&deadline==battle.lastStandEffectAt(),
                     "locked original route/deadline never retargets to primary");
-            for(int i=0;i<20&&battle.lastStandTargetId()!=0;i++){
-                a.HP=a.HT;b.HP=b.HT;advanceRewardClock(party,driver,sequence);
+            java.util.Map<Integer,com.shatteredpixel.shatteredpixeldungeon.levels.Level> visited=new java.util.HashMap<>();
+            visited.put(Dungeon.depth,tower);
+            com.watabou.utils.Bundle save=new com.watabou.utils.Bundle();
+            save.put("game",Dungeon.coopGameBundle());save.put("companion",b);save.put("floor",tower);
+            save.put("party",party.checkpoint(visited));save.put("schedule",Actor.coopSchedule());
+            save.put("driver",driver.checkpoint());save.put("rng",com.watabou.utils.Random.coopBaseState());
+            save.put("hp",new int[]{a.HP,b.HP});save.put("owner",battle.ownerId());save.put("token",battle.encounterToken());
+            save.put("charge_route",route);save.put("charge_due",deadline);save.put("charge_target",b.id());
+            save.put("battle_time",battle.elapsedWorldTime());save.put("boss_pos",boss.pos);
+            store.write(save);
+            System.out.println("PASS actual native LOCKED charge warning checkpoint selects companion, deadline="+deadline);
+        }
+        private static void restorePendingLastStand(java.nio.file.Path path)throws Exception{
+            try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore store=new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(path)){
+                com.watabou.utils.Bundle saved=store.read();Dungeon.restoreCoopGameBundle(saved.getBundle("game"));
+                Hero a=Dungeon.hero,b=(Hero)saved.get("companion");b.enableIndependentQuickSlots();
+                int[] hp=saved.getIntArray("hp");a.HP=hp[0];b.HP=hp[1];
+                com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossLevel tower=
+                        (com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossLevel)saved.get("floor");
+                java.util.Map<Integer,com.shatteredpixel.shatteredpixeldungeon.levels.Level> visited=new java.util.HashMap<>();
+                visited.put(Dungeon.depth,tower);Dungeon.installCoopRestoredLevel(tower,b);
+                try(CoopParty party=CoopParty.restoreCheckpoint(tower,a,b,saved.getBundle("party"),saved.getBundle("schedule"),visited)){
+                    com.watabou.utils.Random.restoreCoopBase(saved.getLong("rng"));Actor.validateCoopSchedule(saved.getBundle("schedule"));
+                    CoopFloorDriver driver=new CoopFloorDriver(party,null,saved.getBundle("driver"));
+                    com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.WarKnight boss=
+                            (com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.WarKnight)Actor.findById(saved.getInt("owner"));
+                    WarBattleController battle=boss.controller();
+                    int[] route=saved.getIntArray("charge_route");float deadline=saved.getFloat("charge_due");
+                    check(battle!=null&&battle.encounterToken().equals(saved.getString("token"))
+                            &&battle.phase()==com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleRules.Phase.LAST_STAND
+                            &&battle.liveOwner()==boss&&boss.pos==saved.getInt("boss_pos")
+                            &&battle.lastStandTargetId()==b.id()&&b.id()==saved.getInt("charge_target")
+                            &&java.util.Arrays.equals(route,battle.lastStandChargeRoute())
+                            &&deadline==battle.lastStandEffectAt()&&battle.elapsedWorldTime()==saved.getFloat("battle_time"),
+                            "fresh exact original locked P3 target, route, boss cell, deadline and world time");
+                    for(int i=0;i<2;i++)party.inputs().setConnected(i,true);
+                    long[] sequence={Math.max(party.inputs().lastSequence(0),party.inputs().lastSequence(1))};
+                    boolean realImpact=false;
+                    for(int i=0;i<5000&&battle.lastStandTargetId()!=0;i++){
+                        a.HP=a.HT;b.HP=b.HT;
+                        int aHP=a.HP,bHP=b.HP,aPos=a.pos,bPos=b.pos,origin=boss.pos;
+                        int aShield=a.shielding(),bShield=b.shielding();
+                        Actor due=driver.due();check(due!=null,"actual restored locked charge scheduler");
+                        if(due instanceof Hero&&driver.recovery(party.slotOf((Hero)due))==null)
+                            check(party.inputs().submit(party.slotOf((Hero)due),++sequence[0],party.inputs().epoch(),Kind.WAIT,-1),"actual restored charge WAIT");
+                        check(driver.advanceOne()==CoopFloorDriver.Result.ADVANCED,"actual restored native charge step");
+                        if(battle.lastStandTargetId()==0){
+                            check(due==battle,"only original controller commits charge impact");
+                            boolean onRoute=false;for(int cell:route)if(cell==boss.pos)onRoute=true;
+                            check(onRoute,"actual knight lands on locked original route");
+                            realImpact=boss.pos!=origin||a.pos!=aPos||b.pos!=bPos||a.HP<aHP||b.HP<bHP
+                                    ||a.shielding()<aShield||b.shielding()<bShield;
+                        }
+                    }
+                    check(realImpact&&battle.lastStandTargetId()==0&&battle.elapsedWorldTime()>=deadline,
+                            "actual native restored charge impact resolves on scheduled deadline");
+                    System.out.println("PASS fresh JVM exact persisted original P3 warning and real native charge impact");
+                    finishWarVictory(party,tower,battle,boss,driver,sequence);
+                }finally{Actor.clear();Dungeon.hero=null;Dungeon.level=null;}
             }
-            check(battle.lastStandTargetId()==0&&battle.elapsedWorldTime()>=deadline,"actual native charge resolves on scheduled deadline");
+        }
+        private static void finishWarVictory(CoopParty party,
+                com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossLevel tower,
+                WarBattleController battle,com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tboss.WarKnight boss,
+                CoopFloorDriver driver,long[] sequence){
+            Hero a=party.heroes()[0],b=party.heroes()[1];
             // Capture the reservation from the native boss serializer without rerolling generation.
             com.watabou.utils.Bundle reserved=new com.watabou.utils.Bundle();boss.storeInBundle(reserved);
             Item planned=(Item)reserved.get("planned_tower_reward");
