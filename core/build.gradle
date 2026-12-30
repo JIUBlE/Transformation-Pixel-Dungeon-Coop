@@ -7278,3 +7278,18 @@ registerPrivateDiagnostic('runCoopPrivateDirectTargetSmoke') { root, run ->
     }
     run('services.coop.CoopWandNetworkSmoke', [])
 }
+
+registerPrivateDiagnostic('runCoopPrivateGroundGeometrySmoke') { root, run ->
+    ['0','1'].each { seat ->
+        ['true','false'].each { hard ->
+            ['ward-visible','ward-hidden','earth'].each { mode ->
+                run('services.coop.CoopWandNetworkSmoke$PrivateGroundPlacementSmoke', [seat, hard, mode])
+            }
+        }
+        ['warding','earth','wardvision'].each { mode -> run('actors.CoopWandAreaSmoke', [seat, mode]) }
+    }
+    ['warding','earth'].each { mode ->
+        def room = new File(root, "ground-summon-${mode}").absolutePath
+        ['write','read'].each { phase -> run('actors.CoopRoomPersistenceSmoke', [phase, room, mode]) }
+    }
+}

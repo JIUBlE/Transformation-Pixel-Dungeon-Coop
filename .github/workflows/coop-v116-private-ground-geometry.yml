@@ -1,0 +1,23 @@
+name: Native private ground placement geometry (diagnostic)
+on:
+  push:
+    branches:
+      - coop/v116-private-ground-geometry-ci
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: python3 scripts/privacy_guard.py --revision HEAD
+      - name: Actual original summons, placement, persistence and direct aim
+        run: bash ./gradlew :core:verifyMessageEncoding :core:runCoopPrivateGroundGeometrySmoke :core:runCoopPrivateDirectTargetSmoke --configure-on-demand --no-problems-report --console=plain --no-daemon

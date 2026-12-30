@@ -105,11 +105,19 @@ public class WandOfWarding extends Wand {
         return used;
     }
     boolean coopPlacementAllowed(Hero owner,int target) {
+        // Match the physical cast's original wardTarget, not the raw click.
+        // A non-Ward collision at distance >1 redirects to the previous
+        // raster cell. Actual placement/upgrade still uses onZap.
+        Ballistica shot=new Ballistica(owner.pos,target,collisionProperties(target));
+        int landing=wardTarget(shot);
+        CoopParty party=CoopParty.active();
+        if(landing==owner.pos||!Dungeon.level.insideMap(landing)
+                ||party!=null&&party.privateVision()&&(owner.fieldOfView==null||!owner.fieldOfView[landing]))return false;
         int used=coopEnergy(owner),capacity=coopCapacity(owner);
-        Char occupant=Actor.findChar(target);
+        Char occupant=Actor.findChar(landing);
         if(occupant!=null)return occupant instanceof Ward && occupant.isAlive() && ((Ward)occupant).ownedBy(owner)
                 && (used<capacity || ((Ward)occupant).tier>3);
-        return coopSafeSummonCell(target) && used+(owner.hasTalent(Talent.RECONSTRUCT_CRYSTAL)?2:1)<=capacity;
+        return coopSafeSummonCell(landing) && used+(owner.hasTalent(Talent.RECONSTRUCT_CRYSTAL)?2:1)<=capacity;
     }
     @Override protected void afterCoopCharge(Hero owner) {
         if(pendingUpgradeRefund){pendingUpgradeRefund=false;gainCharge(1f);}

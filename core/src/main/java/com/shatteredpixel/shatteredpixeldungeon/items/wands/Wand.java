@@ -584,8 +584,15 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
         if (this instanceof WandOfWarding) {
             return ((WandOfWarding)this).coopPlacementAllowed(owner,target);
         }
-        if (this instanceof WandOfLivingEarth && (victim==null || victim instanceof WandOfLivingEarth.EarthGuardian)) {
-            return ((WandOfLivingEarth)this).coopGuardianTargetAllowed(owner,target,victim);
+        if (this instanceof WandOfLivingEarth) {
+            WandOfLivingEarth earth=(WandOfLivingEarth)this;
+            // Before an owned guardian can actually be summoned to this ground,
+            // invisible actor IDs may not substitute for a disclosed direct target.
+            // Ground attempts with sufficient armor retain original real impacts.
+            if(party.privateVision()&&victim!=null&&!party.nativeActorDisclosed(victim,owner.fieldOfView)
+                    &&!earth.coopGuardianTargetAllowed(owner,target,null))return false;
+            if(victim==null||victim instanceof WandOfLivingEarth.EarthGuardian)
+                return earth.coopGuardianTargetAllowed(owner,target,victim);
         }
         if (victim != null) {
             if (!victim.isAlive() || party.incapacitated(victim) || RuneMark.hasUnportedMark(victim)
