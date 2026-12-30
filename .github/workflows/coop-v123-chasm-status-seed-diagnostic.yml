@@ -1,0 +1,53 @@
+name: v123 natural chasm status seed diagnostic (not a release)
+on:
+  push:
+    branches: [coop/v123-chasm-status-seed-ci]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  actual:
+    name: Native chasm status seed seat ${{ matrix.seat }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        seat: [0, 1]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: python3 scripts/privacy_guard.py --revision HEAD
+      - run: bash ./gradlew :core:verifyMessageEncoding :desktop:writeCoopGraphicsClasspath --no-problems-report --console=plain --no-daemon
+      - name: Actual native status seeds and protected pressure
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp=$(cat desktop/build/coop-graphics/classpath.txt)
+          actor='com.shatteredpixel.shatteredpixeldungeon.actors.CoopEquipmentSmoke$ChasmSeedSmoke'
+          wire='com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke$ChasmSeedNetworkSmoke'
+          seat='${{ matrix.seat }}'
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          for family in Blindweed Stormvine Sorrowmoss; do
+            for mode in normal mob downed; do
+              java -Xmx512m -cp "$cp" "$actor" "$seat" "$family" "$mode"
+            done
+            for sample in queue arrival status; do
+              for mode in write read; do
+                java -Xmx512m -cp "$cp" "$actor" "$seat" "$family" "$mode-$sample" "$tmp/$family-$sample"
+              done
+            done
+            java -Xmx512m -cp "$cp" "$wire" "$seat" "$family"
+          done
+          for family in Sungrass Swiftthistle lotus empty; do
+            java -Xmx512m -cp "$cp" "$actor" "$seat" "$family" normal
+          done
+          if [[ "$seat" = 0 ]]; then
+            java -Xmx512m -cp "$cp" "$actor" 0 war normal
+          fi

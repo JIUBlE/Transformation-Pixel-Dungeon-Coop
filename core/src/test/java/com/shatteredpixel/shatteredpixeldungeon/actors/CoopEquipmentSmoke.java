@@ -9025,6 +9025,9 @@ public final class CoopEquipmentSmoke {
                 case "Starflower":return h.buff(Bless.class);
                 case "Mageroyal":return h.buff(Weakness.class);
                 case "Swiftthistle":return h.buff(com.shatteredpixel.shatteredpixeldungeon.plants.Swiftthistle.TimeBubble.class);
+                case "Blindweed":return h.buff(Blindness.class);
+                case "Stormvine":return h.buff(Vertigo.class);
+                case "Sorrowmoss":return h.buff(Poison.class);
                 default:throw new AssertionError("unknown test family");
             }
         }
@@ -9057,7 +9060,8 @@ public final class CoopEquipmentSmoke {
             return found;
         }
         public static void networkVerify(CoopGeneratedRun r,String family)throws Exception{planted(r,family);}
-        static void consume(CoopGeneratedRun r,int seat,String family)throws Exception{
+        static void consume(CoopGeneratedRun r,int seat,String family)throws Exception{consume(r,seat,family,false);}
+        static void consume(CoopGeneratedRun r,int seat,String family,boolean statusOnly)throws Exception{
             com.shatteredpixel.shatteredpixeldungeon.plants.Plant plant=planted(r,family);
             Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];h.HP=h.HT=peer.HP=peer.HT=100;
             int cell=plant.pos;CoopTransitionSmoke.clearThreats(r);
@@ -9073,6 +9077,20 @@ public final class CoopEquipmentSmoke {
             check(h.pos==cell&&r.floor.plants.get(cell)==null,"actual original movement pressure consumes exactly one plant");
             if(family.equals("Mageroyal"))check(effect(h,family)==null&&effect(peer,family)!=null,"actual personal native cure not teammate cure");
             else check(effect(h,family)!=null&&effect(peer,family)==null,"actual personal original seed effect only on pressing seat");
+            if(family.equals("Blindweed"))check(h.buff(Cripple.class)!=null&&peer.buff(Cripple.class)==null
+                    &&h.buff(Blindness.class).cooldown()>=Blindness.DURATION-.001f
+                    &&h.buff(Cripple.class).cooldown()>=Cripple.DURATION-.001f,"actual native Blindweed two exact statuses");
+            if(family.equals("Stormvine"))check(h.buff(Vertigo.class).cooldown()>=Vertigo.DURATION-.001f,"actual native Stormvine duration");
+            if(family.equals("Sorrowmoss")){
+                Poison poison=h.buff(Poison.class);
+                check(poison!=null&&poison.responsibleChar(h)==null&&!r.party.friendlyFire(),"actual natural poison remains ownerless with FF off");
+                if(statusOnly)return;
+                int hp=h.HP;long a=r.party.combatStats().run(0).dealt,b=r.party.combatStats().run(1).dealt;
+                ReclaimDartSmoke.next(r,poison);
+                check(h.HP<hp&&peer.buff(Poison.class)==null&&r.party.combatStats().run(0).dealt==a&&r.party.combatStats().run(1).dealt==b,
+                        "actual natural poison tick hurts pressing seat without assigning teammate output");
+            }
+            if(statusOnly)return;
             if(family.equals("Swiftthistle")){
                 // The native personal time bubble intentionally blocks
                 // transition while active. Let the real owner spend it.
@@ -9120,6 +9138,73 @@ public final class CoopEquipmentSmoke {
             });
             check(p.HP==0&&p.buff(Bless.class)==null&&r.party.life(1-seat)==CoopParty.Life.DOWNED,"no downed personal status mutation");
         }
+        static void writeStatus(CoopGeneratedRun r,int seat,String family,String path)throws Exception{
+            consume(r,seat,family,true);Hero h=r.party.heroes()[seat];Buff first=effect(h,family);
+            check(first!=null,"actual active natural status before checkpoint");
+            Buff second=family.equals("Blindweed")?h.buff(Cripple.class):null;
+            try(CoopRoomStore room=new CoopRoomStore(Paths.get(path))){
+                com.watabou.utils.Bundle b=r.checkpoint();b.put("seed_status_cell",h.pos);b.put("seed_status_id",first.id());
+                b.put("seed_status_deadline",Actor.absoluteTime()+first.cooldown());
+                if(second!=null){b.put("seed_status_second",second.id());b.put("seed_status_second_deadline",Actor.absoluteTime()+second.cooldown());}
+                room.write(b);
+            }
+        }
+        static void readStatus(CoopGeneratedRun r,int seat,String family,com.watabou.utils.Bundle b){
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];Buff first=effect(h,family);
+            check(h.pos==b.getInt("seed_status_cell")&&r.floor.plants.get(h.pos)==null&&Dungeon.droppedItems.get(2)==null
+                    &&first!=null&&first.id()==b.getInt("seed_status_id")&&Math.abs(Actor.absoluteTime()+first.cooldown()-b.getFloat("seed_status_deadline"))<.001f
+                    &&effect(peer,family)==null,"actual consumed plant, personal status actor ID and deadline restored");
+            if(family.equals("Blindweed")){
+                Buff second=h.buff(Cripple.class);check(second!=null&&second.id()==b.getInt("seed_status_second")
+                        &&Math.abs(Actor.absoluteTime()+second.cooldown()-b.getFloat("seed_status_second_deadline"))<.001f&&peer.buff(Cripple.class)==null,
+                        "actual second native status deadline restored");
+            }
+            if(family.equals("Sorrowmoss")){
+                Poison poison=(Poison)first;check(poison.responsibleChar(h)==null,"restored exact natural ownerless poison");
+                int hp=h.HP;long a=r.party.combatStats().run(0).dealt,x=r.party.combatStats().run(1).dealt;
+                ReclaimDartSmoke.next(r,poison);
+                check(h.HP<hp&&r.party.combatStats().run(0).dealt==a&&r.party.combatStats().run(1).dealt==x,"actual restored environmental poison hurt only victim without false output");
+            }
+        }
+        static void statusMob(CoopGeneratedRun r,int seat,String family)throws Exception{
+            CoopTransitionSmoke.clearThreats(r);Hero owner=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            int c=CoopWandAreaSmoke.blastCenter(r);CoopFirstShopSmoke.moveFixture(r,owner,c-2);CoopFirstShopSmoke.moveFixture(r,peer,c+r.floor.width());
+            Rat rat=new Rat();rat.pos=c;rat.HT=rat.HP=300;rat.state=rat.HUNTING;r.floor.mobs.add(rat);Actor.addDelayed(rat,100f);
+            check(Actor.findChar(c)==rat,"actual native target actor");
+            // A prior genuinely signed buff is a controlled test setup, not
+            // source evidence for the new environmental plant's own damage.
+            if(family.equals("Sorrowmoss")){Poison previous=Buff.affect(rat,Poison.class);previous.setFromCast(2f,owner);check(previous.responsibleChar(rat)==owner,"controlled prior signed poison");}
+            final com.shatteredpixel.shatteredpixeldungeon.plants.Plant.Seed item=seed(family);
+            CoopDM300Smoke.event(r,()->{
+                check(r.floor.plant(item,c)!=null,"actual ordinary native status plant");
+                r.floor.pressCell(c);
+            });
+            check(r.floor.plants.get(c)==null&&effect(rat,family)!=null&&effect(owner,family)==null&&effect(peer,family)==null
+                    &&rat.buff(Trap.HazardAssistTracker.class)!=null,"actual natural native mob status and environmental assist");
+            if(family.equals("Blindweed"))check(rat.buff(Cripple.class)!=null&&rat.state==rat.WANDERING,"actual native blindweed changes enemy behavior");
+            if(family.equals("Sorrowmoss")){
+                Poison p=rat.buff(Poison.class);check(p.responsibleChar(rat)==null,"natural plant mixing revokes unrelated old signed poison");
+                int hp=rat.HP;long a=r.party.combatStats().run(0).dealt,b=r.party.combatStats().run(1).dealt;
+                ReclaimDartSmoke.next(r,p);
+                check(rat.HP<hp&&r.party.combatStats().run(0).dealt==a&&r.party.combatStats().run(1).dealt==b,
+                        "actual mixed environmental poison damage not assigned to either seat");
+            }
+        }
+        static void statusDowned(CoopGeneratedRun r,int seat,String family)throws Exception{
+            CoopTransitionSmoke.clearThreats(r);Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            h.HP=h.HT=p.HP=p.HT=100;
+            int c=CoopWandAreaSmoke.blastCenter(r);CoopFirstShopSmoke.moveFixture(r,h,c-1);CoopFirstShopSmoke.moveFixture(r,p,c+1);
+            p.HP=1;p.damage(1000,new RockfallTrap(),DamageTag.UNAVOIDABLE);
+            check(r.party.life(1-seat)==CoopParty.Life.DOWNED&&Actor.findChar(p.pos)==p,"actual paused downed body");
+            final int cell=p.pos;final com.shatteredpixel.shatteredpixeldungeon.plants.Plant.Seed unit=seed(family);
+            CoopDM300Smoke.event(r,()->{
+                com.shatteredpixel.shatteredpixeldungeon.plants.Plant planted=r.floor.plant(unit,cell);
+                check(planted!=null,"actual plant on downed physical cell");r.floor.pressCell(cell);
+                check(r.floor.plants.get(cell)==planted,"actual protected pressure preserves physical plant");
+            });
+            check(p.HP==0&&effect(p,family)==null&&effect(h,family)==null&&r.party.life(1-seat)==CoopParty.Life.DOWNED
+                    &&(family.equals("Blindweed")?p.buff(Cripple.class)==null:true),"no actual harmful status on downed body or unaffected peer");
+        }
         static void emptyPressure(CoopGeneratedRun r,int seat){
             CoopTransitionSmoke.clearThreats(r);int cell=CoopItemTransferSmoke.freshCell(r,r.party.heroes()[seat]);
             check(Actor.findChar(cell)==null,"actual empty pressure cell");
@@ -9149,13 +9234,20 @@ public final class CoopEquipmentSmoke {
                 for(Char ch:new Char[]{h,mate,boss}){
                     check(ch!=null&&com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(ch),"actual native protection lease");
                     final int cell=ch.pos;int hp=ch.HP;float due=Actor.absoluteTime()+ch.cooldown();
+                    final com.shatteredpixel.shatteredpixeldungeon.plants.Plant.Seed[] tested={
+                        seed("Starflower"),seed("Blindweed"),seed("Stormvine"),seed("Sorrowmoss")};
                     boolean[] called={false};Actor event=new Actor(){{actPriority=VFX_PRIO;}@Override protected boolean act(){
-                        com.shatteredpixel.shatteredpixeldungeon.plants.Plant p=tower.plant(new com.shatteredpixel.shatteredpixeldungeon.plants.Starflower.Seed(),cell);
-                        check(p!=null,"actual native War plant on protected cell");tower.pressCell(cell);
-                        check(tower.plants.get(cell)==p,"actual War pressure did not consume plant");called[0]=true;Actor.remove(this);return true;
+                        for(com.shatteredpixel.shatteredpixeldungeon.plants.Plant.Seed unit:tested){
+                            tower.uproot(cell); // isolate successive actual original plant fixtures
+                            com.shatteredpixel.shatteredpixeldungeon.plants.Plant p=tower.plant(unit,cell);
+                            check(p!=null,"actual native War plant on protected cell");tower.pressCell(cell);
+                            check(tower.plants.get(cell)==p,"actual War pressure did not consume plant");
+                        }
+                        called[0]=true;Actor.remove(this);return true;
                     }};
                     Actor.addDelayed(event,0f);check(Actor.earliestScheduledActor()==event&&Actor.runCoopEvent(event)&&called[0],"actual native scheduled War plant pressure");
-                    check(ch.HP==hp&&ch.buff(Bless.class)==null&&Math.abs(Actor.absoluteTime()+ch.cooldown()-due)<.001f,"no protected status or clock mutation");
+                    check(ch.HP==hp&&ch.buff(Bless.class)==null&&ch.buff(Blindness.class)==null&&ch.buff(Cripple.class)==null
+                            &&ch.buff(Vertigo.class)==null&&ch.buff(Poison.class)==null&&Math.abs(Actor.absoluteTime()+ch.cooldown()-due)<.001f,"no protected status or clock mutation");
                 }
             }
         }
@@ -9163,19 +9255,29 @@ public final class CoopEquipmentSmoke {
             int seat=Integer.parseInt(args[0]);String family=args[1],mode=args[2];
             CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-seed-arrival-"),"0.3.2fix1",1006);
             if(family.equals("war")){warProtection();System.out.println("PASS actual native War protected plant pressure");return;}
-            if(mode.startsWith("read-"))try(CoopRoomStore room=new CoopRoomStore(Paths.get(args[3]));CoopGeneratedRun r=CoopGeneratedRun.restore(room.read())){
-                CoopChainsSmoke.CoopHoneySmoke.connect(r);
-                if(mode.equals("read-queue"))ChasmDeliverySmoke.leave(r,LevelTransition.Type.REGULAR_EXIT,2);
-                consume(r,seat,family);
+            if(mode.startsWith("read-"))try(CoopRoomStore room=new CoopRoomStore(Paths.get(args[3]))){
+                com.watabou.utils.Bundle saved=room.read();
+                try(CoopGeneratedRun r=CoopGeneratedRun.restore(saved)){
+                    CoopChainsSmoke.CoopHoneySmoke.connect(r);
+                    if(mode.equals("read-status"))readStatus(r,seat,family,saved);
+                    else {
+                        if(mode.equals("read-queue"))ChasmDeliverySmoke.leave(r,LevelTransition.Type.REGULAR_EXIT,2);
+                        consume(r,seat,family);
+                    }
+                }
             }else try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
-                if(family.equals("challenge"))challenge(r,seat);
+                if(mode.equals("mob"))statusMob(r,seat,family);
+                else if(mode.equals("downed"))statusDowned(r,seat,family);
+                else if(family.equals("challenge"))challenge(r,seat);
                 else if(family.equals("lotus"))lotus(r,seat);
                 else if(family.equals("empty"))emptyPressure(r,seat);
                 else {
                     prepare(r,family,false);
                     if(mode.equals("write-queue"))ReclaimDartSmoke.save(r,args[3]);
                     else {ChasmDeliverySmoke.leave(r,LevelTransition.Type.REGULAR_EXIT,2);planted(r,family);
-                        if(mode.equals("write-arrival"))ReclaimDartSmoke.save(r,args[3]);else consume(r,seat,family);}
+                        if(mode.equals("write-arrival"))ReclaimDartSmoke.save(r,args[3]);
+                        else if(mode.equals("write-status"))writeStatus(r,seat,family,args[3]);
+                        else consume(r,seat,family);}
                 }
             }
             System.out.println("PASS actual native Chasm Seed seat="+seat+" family="+family+" mode="+mode);

@@ -367,11 +367,12 @@ public abstract class Plant implements Bundlable {
             if(party!=null)owner.next();
         }
         /** Reviewed native chasm-arrival ground plants. More dangerous
-         * nested area/freeze/teleport outcomes remain in the original queue. */
+         * nested unreviewed area/freeze/teleport outcomes stay queued. */
         public final boolean coopChasmPlantAllowed(){
             Class<?> type=getClass();
             return type==Sungrass.Seed.class||type==Earthroot.Seed.class||type==Starflower.Seed.class
-                    ||type==Mageroyal.Seed.class||type==Swiftthistle.Seed.class;
+                    ||type==Mageroyal.Seed.class||type==Swiftthistle.Seed.class
+                    ||type==Blindweed.Seed.class||type==Stormvine.Seed.class||type==Sorrowmoss.Seed.class;
         }
         public boolean ordinaryCoopSeed(){
             return plantClass==Sungrass.class||plantClass==Earthroot.class||plantClass==Starflower.class
