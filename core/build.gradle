@@ -7878,3 +7878,19 @@ registerPrivateDiagnostic('runCoopPrivateTransfusionPathSmoke') { root, run ->
     }
     run('services.coop.CoopWandSupportNetworkSmoke',[])
 }
+
+registerPrivateDiagnostic('runCoopPrivateCorrosionPathSmoke') { root, run ->
+    ['0','1'].each { seat ->
+        def cls = 'services.coop.CoopWandNetworkSmoke$PrivateCorrosionPathSmoke'
+        ['true','false'].each { hard ->
+            ['empty','hidden-hostile','visible-hostile','hidden-ward','visible-ward','hidden-invalid-mark','peer-off','peer-on','far','wall'].each { mode ->
+                run(cls,[seat,hard,mode])
+            }
+        }
+        def room = new File(root, "private-corrosion-cloud-${seat}").absolutePath
+        run(cls,[seat,'true','empty',room])
+        run('services.coop.CoopWandNetworkSmoke$PrivateCorrosionRestoreSmoke',[room])
+        run('actors.CoopWandAreaSmoke',[seat,'corrosion'])
+        run('actors.CoopWandAreaSmoke$BattlemageSmoke',[seat,'corrosion'])
+    }
+}

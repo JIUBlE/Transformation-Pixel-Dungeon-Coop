@@ -3309,4 +3309,217 @@ public final class CoopWandNetworkSmoke {
             }
         }
     }
+
+    /** Original corrosion ignores intermediate bodies, seeds its actual gas
+     * at the selected enemy, then evolves through native owned cloud actors. */
+    public static final class PrivateCorrosionPathSmoke {
+        private static final String TYPE="WandOfCorrosion";
+        private static com.shatteredpixel.shatteredpixeldungeon.actors.blobs.CorrosiveGas gas(CoopGeneratedRun r){
+            return (com.shatteredpixel.shatteredpixeldungeon.actors.blobs.CorrosiveGas)r.floor.blobs.get(
+                    com.shatteredpixel.shatteredpixeldungeon.actors.blobs.CorrosiveGas.class);
+        }
+        private static com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Corrosion corrosion(Char c){
+            return c.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Corrosion.class);
+        }
+        private static void hazards(JsonValue frame){
+            JsonValue cells=frame.get("hazards");String fov=frame.getString("renderFov");
+            for(int i=0;i<cells.size;i+=2)check(fov.charAt(cells.getInt(i))=='1',"never disclose hidden evolving gas");
+        }
+        private static void cast(Remote a,Remote b,int seat,int aim)throws Exception{
+            CoopFreerunnerNetworkSmoke.due(a,b,seat);Remote h=seat==0?a:b,p=seat==0?b:a;
+            int actor=player(h.f(),seat).getInt("id");JsonValue w=PrivateDirectTargetSmoke.wand(h.f(),TYPE);
+            int before=w.getInt("wandCharges");long rev=h.f().getLong("revision");float time=player(h.f(),seat).getFloat("nextTime");
+            long seq=h.client.submit(Kind.ZAP_WAND,w.getInt("handle"),aim);
+            await(()->h.rejected(seq)||h.event(actor,"ZAP_WAND",rev)!=null,a,b);
+            check(h.event(actor,"ZAP_WAND",rev)!=null,"real original corrosion target accepted");
+            await(()->p.event(actor,"ZAP_WAND",rev)!=null&&h.ack(seq,true),a,b);
+            JsonValue own=PrivateDirectTargetSmoke.exact(h,actor,rev),peer=PrivateDirectTargetSmoke.exact(p,actor,rev);
+            JsonValue e=own.get("event"),ep=peer.get("event"),trace=e.get("castTrace");
+            check(e.getLong("actionId")==ep.getLong("actionId")&&e.getLong("inputSequence")==seq&&ep.getLong("inputSequence")==-1
+                    &&Math.abs(player(own,seat).getFloat("nextTime")-time-1f)<.001f
+                    &&PrivateDirectTargetSmoke.wand(own,TYPE).getInt("wandCharges")==before-1&&e.getInt("targetCell")==aim
+                    &&e.getInt("targetId")==-1&&trace.size>=2&&trace.getInt(trace.size-1)==aim,
+                    "actual gas target unaffected by hidden intermediate body, one native tick and charge");
+            for(JsonValue f:new JsonValue[]{own,peer})hazards(f);
+        }
+        private static void deny(Remote a,Remote b,int seat,int cell)throws Exception{
+            CoopFreerunnerNetworkSmoke.due(a,b,seat);Remote h=seat==0?a:b;
+            PrivateDirectTargetSmoke.denied(a,b,h,cell,PrivateDirectTargetSmoke.wand(h.f(),TYPE).getInt("handle"),TYPE,
+                    player(h.f(),seat).getInt("id"));
+        }
+        private static void waitDamage(Remote a,Remote b,int seat,int targetId,boolean ff,boolean peerNear)throws Exception{
+            Remote h=seat==0?a:b,p=seat==0?b:a;await(()->stable(a,b),a,b);
+            int hp=PrivateDirectTargetSmoke.entity(h,targetId).getInt("hp"),peerHP=player(p.f(),1-seat).getInt("hp");
+            boolean hit=false;
+            for(int i=0;i<30;i++){
+                await(()->stable(a,b),a,b);hazards(h.f());hazards(p.f());
+                JsonValue eh=PrivateDirectTargetSmoke.entity(h,targetId),ep=PrivateDirectTargetSmoke.entity(p,targetId);
+                check(eh!=null&&ep!=null&&eh.getInt("hp")==ep.getInt("hp"),"actual visible native gas target HP shared");
+                boolean damaged=eh.getInt("hp")<hp,peerDamaged=player(p.f(),1-seat).getInt("hp")<peerHP;
+                if(!ff&&peerNear)check(!peerDamaged,"default FF prevents actual attributed gas harm");
+                if(damaged&&(!ff||!peerNear||peerDamaged)){hit=true;break;}
+                int due=a.f().getInt("dueSlot");check(due>=0&&due<=1,"native actor decision after gas tick");Remote next=due==0?a:b;
+                int who=player(next.f(),due).getInt("id");long before=next.f().getLong("revision"),wait=next.client.submit(Kind.WAIT,-1,0);
+                await(()->next.ack(wait,true)&&next.event(who,"WAIT",before)!=null,a,b);
+            }
+            check(hit,"actual native gas evolves into delayed damage over TCP");
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);boolean hard=Boolean.parseBoolean(args[1]);String mode=args[2];
+            boolean hidden=mode.startsWith("hidden"),ward=mode.endsWith("ward"),invalid=mode.endsWith("invalid-mark"),
+                    mark=mode.endsWith("hostile"),far=mode.equals("far"),wall=mode.equals("wall"),
+                    peerNear=mode.startsWith("peer-"),ff=mode.equals("peer-on");
+            boolean accepted=!invalid&&!wall&&(!far||!hard);
+            java.nio.file.Path path=args.length>3?Paths.get(args[3]):null;
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);AtomicReference<Throwable> failure=new AtomicReference<>();
+            AtomicReference<int[]> proof=new AtomicReference<>();java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);
+            Thread authority=new Thread(()->{try{
+                CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-private-corrosion-"),"0.3.2fix1",1006);
+                try(CoopGeneratedRun r=hard?CoopGeneratedRun.startVisionDiagnostic(123456789L,HeroClass.WARRIOR,HeroClass.WARRIOR):
+                        CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.WARRIOR)){
+                    int aim,origin,width=r.floor.width();
+                    Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];Rat victim;
+                    if(far){
+                        for(Mob m:r.floor.mobs.toArray(new Mob[0]))if(m.alignment==Char.Alignment.ENEMY)m.destroyWithoutRewards();
+                        int center=PrivatePrismaticPathSmoke.geometry(r.floor);aim=center+3;origin=center-3;
+                        victim=PrivateGroundNeutralSmoke.rat(r,aim);
+                    }else{
+                        aim=com.shatteredpixel.shatteredpixeldungeon.actors.CoopWandAreaSmoke.CursedCastSmoke.fixture(r,seat);
+                        origin=aim-2;victim=(Rat)Actor.findChar(aim);victim.HP=victim.HT=5000;
+                        victim.state=victim.PASSIVE;PrivateGroundNeutralSmoke.delay(victim);
+                    }
+                    int between=aim-1;
+                    h.pos=origin;p.pos=peerNear?aim+1:wall||far?aim-width:origin-width;r.floor.occupyCell(h);r.floor.occupyCell(p);
+                    h.HP=h.HT=p.HP=p.HT=500;
+                    Char blocker=null;
+                    if(ward){
+                        Wand pw=PrivateGroundPlacementSmoke.collect(p,new com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfWarding(),0);
+                        r.party.refreshVision();PrivateGroundNeutralSmoke.align(r,p);
+                        PrivateGroundNeutralSmoke.actualFixtureZap(r,p,pw,between);blocker=Actor.findChar(between);
+                        check(blocker instanceof com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfWarding.Ward
+                                &&((com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfWarding.Ward)blocker).summonOwner()==p,
+                                "actual p-owned native Ward; gas trajectory ignores bodies");
+                        blocker.HP=blocker.HT=5000;PrivateGroundNeutralSmoke.delay((Mob)blocker);
+                    }else if(mark||invalid){
+                        blocker=PrivateGroundNeutralSmoke.rat(r,between);
+                        if(mark){
+                            // Native valid marker hook fixture, not a fabricated mark record.
+                            ((com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon)h.belongings.weapon)
+                                    .enchant(new com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Blocking());
+                            com.shatteredpixel.shatteredpixeldungeon.actors.buffs.RuneMark.markAttack(h,blocker,false,
+                                    ((com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon)h.belongings.weapon).enchantment);
+                            check(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.RuneMark.forHero(blocker,h)!=null
+                                    &&!com.shatteredpixel.shatteredpixeldungeon.actors.buffs.RuneMark.hasUnportedMark(blocker),"actual native owned valid mark");
+                        }else com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff.affect(blocker,
+                                com.shatteredpixel.shatteredpixeldungeon.actors.buffs.RuneMark.class);
+                    }
+                    if(hidden)PrivateGroundNeutralSmoke.invisible(blocker);
+                    if(wall)com.shatteredpixel.shatteredpixeldungeon.levels.Level.set(between,
+                            com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.WALL);
+                    if(far||wall){
+                        if(far)h.viewDistance=2;
+                        com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff.prolong(h,
+                                com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MindVision.class,120f);
+                    }
+                    if(ff){
+                        java.lang.reflect.Method m=com.shatteredpixel.shatteredpixeldungeon.actors.CoopWandAreaSmoke.class
+                                .getDeclaredMethod("allowFriendlyFire",CoopGeneratedRun.class);
+                        m.setAccessible(true);m.invoke(null,r);
+                    }
+                    Wand w=PrivateGroundPlacementSmoke.collect(h,new com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfCorrosion(),2);
+                    w.curCharges=3;w.partialCharge=0f;r.party.refreshVision();PrivateGroundNeutralSmoke.align(r,h);
+                    Ballistica raw=new Ballistica(h.pos,aim,w.collisionProperties(aim));
+                    check(h.fieldOfView[aim]&&p.fieldOfView[aim]&&r.party.friendlyFire()==ff
+                            &&(blocker==null||r.party.nativeActorDisclosed(blocker,h.fieldOfView)!=hidden)
+                            &&(raw.collisionPos==aim)==!wall&&w.coopCanZap(h,aim)==accepted,
+                            "real original corrosion ray, private admission and native actor disclosure");
+                    if(far){
+                        boolean unseen=false;for(int i=1;i<=raw.dist;i++)if(!h.fieldOfView[raw.path.get(i)])unseen=true;
+                        check(unseen,"actual MindVision disclosed target along otherwise unseen passable geometry");
+                    }
+                    int charge=w.curCharges,peerHP=p.HP,hp=victim.HP;long spend=h.actionSpendCount();
+                    long credit=r.party.combatStats().run(seat).dealt,peerCredit=r.party.combatStats().run(1-seat).dealt;
+                    proof.set(new int[]{aim,between,victim.id(),blocker==null?-1:blocker.id()});ready.countDown();server.serve(r);
+                    if(accepted){
+                        check(gas(r)!=null&&gas(r).volume>0&&gas(r).provenOwnerAt(aim)==h
+                                &&corrosion(victim)!=null&&corrosion(victim).responsibleChar(victim)==h&&victim.HP<hp,
+                                "actual seeding and delayed native corrosion belong only to actual caster");
+                        check(h.actionSpendCount()>spend&&w.curCharges<=charge
+                                &&r.party.combatStats().run(seat).dealt>credit&&r.party.combatStats().run(1-seat).dealt==peerCredit,
+                                "actual world actions and original gas owner credit");
+                        if(mark)check(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.RuneMark.forHero(blocker,h)==null,
+                                "actual neighbor receives original valid mark proc, not selected direct actor leakage");
+                        if(peerNear)check((p.HP<peerHP)==ff&&(corrosion(p)!=null)==ff,"exact native attributed gas FF consent");
+                    }else check(gas(r)==null&&victim.HP==hp&&w.curCharges==charge&&h.actionSpendCount()==spend,
+                            "refused geometry/invalid mark consumes no native effect or time");
+                    if(path!=null){
+                        check(accepted&&hard&&mode.equals("empty"),"save actual paid native gas only");
+                        com.watabou.utils.Bundle saved=r.checkpoint();saved.put("gas_fixture",new int[]{seat,aim,victim.id(),victim.HP,w.curCharges});
+                        try(CoopRoomStore room=new CoopRoomStore(path)){room.write(saved);}
+                    }
+                }
+            }catch(Throwable ex){failure.set(ex);ready.countDown();server.close();}},"private-native-corrosion-authority");authority.start();
+            try{
+                check(ready.await(60,java.util.concurrent.TimeUnit.SECONDS),"native corrosion fixture ready");
+                if(failure.get()!=null)throw new AssertionError("corrosion fixture failed",failure.get());
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                    Remote h=seat==0?a:b;int[] q=proof.get();CoopFreerunnerNetworkSmoke.due(a,b,seat);
+                    JsonValue w=PrivateDirectTargetSmoke.wand(h.f(),TYPE);
+                    check(w.getBoolean("zapAllowed")&&"ENEMY".equals(w.getString("zapAim"))
+                            &&PrivateDirectTargetSmoke.entity(h,q[2])!=null
+                            &&(q[3]<0||(PrivateDirectTargetSmoke.entity(h,q[3])==null)==hidden),"native known physical aim and actor disclosure");
+                    if(hard&&(hidden||!ward&&!mark&&!far&&!wall&&!peerNear))deny(a,b,seat,q[1]);
+                    if(accepted){cast(a,b,seat,q[0]);waitDamage(a,b,seat,q[2],ff,peerNear);}
+                    else deny(a,b,seat,q[0]);
+                }
+                System.out.println("PASS native private corrosion seat="+seat+" hard="+hard+" mode="+mode);
+            }finally{server.close();authority.join(10000);
+                if(failure.get()!=null)throw new AssertionError("corrosion authority failed",failure.get());
+                check(!authority.isAlive(),"authority stopped");
+            }
+        }
+    }
+
+    public static final class PrivateCorrosionRestoreSmoke {
+        public static void main(String[] args)throws Exception{
+            java.nio.file.Path path=Paths.get(args[0]);String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);AtomicReference<Throwable> failure=new AtomicReference<>();
+            AtomicReference<int[]> proof=new AtomicReference<>();java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);
+            Thread authority=new Thread(()->{try{
+                CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-private-corrosion-restore-"),"0.3.2fix1",1006);
+                try(CoopRoomStore room=new CoopRoomStore(path)){
+                    com.watabou.utils.Bundle saved=room.read();int[] q=saved.getIntArray("gas_fixture");
+                    try(CoopGeneratedRun r=CoopGeneratedRun.restoreVisionDiagnostic(saved)){
+                        Hero h=r.party.heroes()[q[0]];Wand w=h.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfCorrosion.class);
+                        Char victim=(Char)Actor.findById(q[2]);
+                        check(w!=null&&r.party.ownerOf(w)==h&&w.curCharges==q[4]&&victim!=null&&victim.HP==q[3]
+                                &&PrivateCorrosionPathSmoke.gas(r).provenOwnerAt(q[1])==h
+                                &&PrivateCorrosionPathSmoke.corrosion(victim).responsibleChar(victim)==h,
+                                "fresh JVM actual native cloud and delayed effect preserve caster");
+                        long credit=r.party.combatStats().run(q[0]).dealt,peerCredit=r.party.combatStats().run(1-q[0]).dealt;
+                        proof.set(q);ready.countDown();server.serve(r);
+                        check(victim.HP<q[3]&&PrivateCorrosionPathSmoke.corrosion(victim).responsibleChar(victim)==h
+                                &&r.party.combatStats().run(q[0]).dealt>credit&&r.party.combatStats().run(1-q[0]).dealt==peerCredit,
+                                "native original cloud continues real damage and correct credit after restart");
+                    }
+                }
+            }catch(Throwable ex){failure.set(ex);ready.countDown();server.close();}},"private-native-corrosion-restored-authority");authority.start();
+            try{
+                check(ready.await(60,java.util.concurrent.TimeUnit.SECONDS),"restored cloud fixture ready");
+                if(failure.get()!=null)throw new AssertionError("restored cloud fixture failed",failure.get());
+                int[] q=proof.get();
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                    Remote h=q[0]==0?a:b;await(()->stable(a,b),a,b);
+                    check(PrivateDirectTargetSmoke.wand(h.f(),PrivateCorrosionPathSmoke.TYPE).getInt("wandCharges")==q[4],
+                            "actual saved physical wand visible after fresh connect");
+                    PrivateCorrosionPathSmoke.waitDamage(a,b,q[0],q[2],false,false);
+                }
+                System.out.println("PASS restored native private corrosion seat="+q[0]);
+            }finally{server.close();authority.join(10000);
+                if(failure.get()!=null)throw new AssertionError("restored cloud authority failed",failure.get());
+                check(!authority.isAlive(),"authority stopped");
+            }
+        }
+    }
 }

@@ -78,6 +78,7 @@ public class WandOfCorrosion extends Wand {
 		for (int i : PathFinder.NEIGHBOURS9) {
 			Char ch = Actor.findChar(bolt.collisionPos + i);
 			if (ch != null && !ch.rejectsAttackDelivery(caster())
+                    && (ch==caster() || coopPrivateAreaDeliveryAllowed(ch))
                     && !(cooperativePhysicalCast() && ch instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero
                     && ch!=caster() && com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active().blocksFriendlyEffect(caster(),ch))) {
 				wandProc(ch, chargesPerCast());

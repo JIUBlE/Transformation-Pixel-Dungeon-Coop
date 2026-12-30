@@ -1,0 +1,56 @@
+name: v134 integrated original armored boss sprite and reciprocal mine GL (diagnostic only)
+on:
+  push:
+    branches:
+      - coop/v134-reintegrated-ci
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native-fixtures:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: python3 scripts/privacy_guard.py --revision HEAD
+      - run: bash ./gradlew :core:verifyMessageEncoding :desktop:writeCoopGraphicsClasspath --no-problems-report --console=plain --no-daemon
+      - name: Actual native generated GL fixture and authority preflight
+        run: |
+          set -euo pipefail
+          cp=$(cat desktop/build/coop-graphics/classpath.txt)
+          fixture='com.shatteredpixel.shatteredpixeldungeon.actors.CoopTransitionSmoke$MiningBossUiSmoke'
+          for seat in 0 1; do for mode in geomancer enter return warning; do
+            java -Xmx600m -cp "$cp" "$fixture" "$seat" "$mode"
+          done; done
+  real-two-gl:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        fixture: [seat0-spire, seat1-spire, seat0-geomancer, seat1-geomancer, seat0-enter, seat1-enter, seat0-return, seat1-return, seat0-warning, seat1-warning]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: python3 scripts/privacy_guard.py --revision HEAD
+      - run: bash ./gradlew :core:verifyMessageEncoding :core:coopNativeServerDist :desktop:writeCoopGraphicsClasspath --no-problems-report --console=plain --no-daemon
+      - name: Two genuine desktop clients and native map/UI pointers
+        run: xvfb-run -a --server-args="-screen 0 1920x1080x24" python3 scripts/coop_graphical_smoke.py --server core/build/distributions/tpd-coop-native-*.zip --classpath desktop/build/coop-graphics/classpath.txt --mining-fixture ${{ matrix.fixture }} --screenshots mining-graphics
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-mining-${{ matrix.fixture }}
+          path: mining-graphics/game-*.png
+          if-no-files-found: warn
+          retention-days: 14
