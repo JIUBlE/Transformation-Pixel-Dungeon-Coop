@@ -1,0 +1,57 @@
+name: Fixed map tap natural and native item regression (candidate)
+
+on:
+  push:
+    branches:
+      - coop/android-pair-lost-cell-natural
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  natural:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Build actual authority and real desktop clients
+        run: |
+          python3 scripts/privacy_guard.py --revision HEAD
+          bash ./gradlew :core:verifyMessageEncoding :core:coopNativeServerDist :desktop:writeCoopGraphicsClasspath --no-problems-report --console=plain --no-daemon
+      - name: Natural two-player D1 to D6 retry
+        run: xvfb-run -a --server-args="-screen 0 1920x1080x24" python3 scripts/coop_graphical_smoke.py --journey --journey-depth 6 --allow-recall --server core/build/distributions/tpd-coop-native-*.zip --classpath desktop/build/coop-graphics/classpath.txt
+  prison-and-sewer:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Full original prison and sewer regression after disclosure fixes
+        run: bash ./gradlew :core:verifyMessageEncoding :core:runCoopPrisonSmoke :core:runCoopSewerBossSmoke :core:runCoopSewerHazardsSmoke --configure-on-demand --no-problems-report --console=plain --no-daemon
+  single-player:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Build actual single-player runtime
+        run: bash ./gradlew :core:verifyMessageEncoding :desktop:writeCoopGraphicsClasspath --no-problems-report --console=plain --no-daemon
+      - name: Real single-player graphical save and separate JVM reload
+        run: xvfb-run -a --server-args="-screen 0 1920x1080x24" python3 scripts/coop_solo_graphical_smoke.py --classpath desktop/build/coop-graphics/classpath.txt
