@@ -1,4 +1,4 @@
-name: v80 remote integration diagnostics (not release)
+name: Combined native integration candidate (not release)
 on:
   push:
     branches:
@@ -34,7 +34,7 @@ jobs:
           :core:runCoopDeathMarkSmoke :core:runCoopChampionShortcutSmoke :core:runCoopNativeProjectionSmoke :core:runCoopHourglassNetworkSmoke
           :core:runCoopColdWarProtectionSmoke :core:runCoopNativeWarEntrySmoke
           :core:runCoopShadowCloneSmoke :core:runCoopShadowCloneGearSmoke :core:runCoopShadowCloneMoreGearSmoke
-          :core:runCoopChallengeSmoke :core:runCoopElementalStrikeSmoke
+          :core:runCoopChallengeSmoke :core:runCoopElementalStrikeSmoke :core:runCoopSpiritHawkSmoke
           --configure-on-demand --no-problems-report --console=plain --no-daemon
       - uses: actions/upload-artifact@v4
         if: always()
@@ -44,7 +44,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
-  dm400-diagnostic-persistence:
+  dm400-native-admission:
     runs-on: ubuntu-22.04
     timeout-minutes: 25
     steps:
@@ -57,20 +57,5 @@ jobs:
           java-version: '17'
       - name: Privacy scan
         run: python3 scripts/privacy_guard.py --revision HEAD
-      - name: Controlled fresh-process native room test only (disposable class gate, no artifacts)
-        shell: bash
-        run: |
-          set -euo pipefail
-          path=core/src/main/java/com/shatteredpixel/shatteredpixeldungeon/services/coop/CoopGeneratedRun.java
-          trap 'git restore -- "$path"' EXIT
-          python3 - <<'PY'
-          from pathlib import Path
-          p=Path("core/src/main/java/com/shatteredpixel/shatteredpixeldungeon/services/coop/CoopGeneratedRun.java")
-          s=p.read_text(encoding="utf-8")
-          old="|| type==HeroClass.PRINCESS;"
-          assert s.count(old)==1
-          p.write_text(s.replace(old,"|| type==HeroClass.PRINCESS || type==HeroClass.DM400;"),encoding="utf-8")
-          PY
-          bash ./gradlew :core:runCoopDM400GasPersistenceSmoke --configure-on-demand --no-problems-report --console=plain --no-daemon
-          git restore -- "$path"
-          git diff --exit-code
+      - name: Actual DM400 starter, mask, native drones, crown and independent JVM reload
+        run: bash ./gradlew :core:runCoopDM400AdmissionSmoke --configure-on-demand --no-problems-report --console=plain --no-daemon
