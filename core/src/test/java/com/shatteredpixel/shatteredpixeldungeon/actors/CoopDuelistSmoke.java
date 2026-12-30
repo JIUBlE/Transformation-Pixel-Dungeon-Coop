@@ -4,6 +4,9 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Barrier;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Burning;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Poison;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Bleeding;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Corrosion;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Chill;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Frost;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
@@ -1156,6 +1159,9 @@ public final class CoopDuelistSmoke {
                 case "Blazing":return new com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Blazing();
                 case "Chilling":return new com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Chilling();
                 case "Shocking":return new com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Shocking();
+                case "Venomous":return new com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Venomous();
+                case "Vorpal":return new com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Vorpal();
+                case "CorrosionEnchanted":return new com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.CorrosionEnchanted();
                 default:throw new AssertionError("unsupported diagnostic "+kind);
             }
         }
@@ -1646,6 +1652,106 @@ public final class CoopDuelistSmoke {
                 Bundle root=r.checkpoint();root.put("ice_floor_verify",proof);
                 try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){store.write(root);}
                 revisit(r,seat,proof);
+            }
+        }
+    }
+
+    public static final class ElementalDotSmoke {
+        static Buff effect(Char ch,String kind){
+            return "Venomous".equals(kind)?ch.buff(Poison.class):"Vorpal".equals(kind)?ch.buff(Bleeding.class):ch.buff(Corrosion.class);
+        }
+        static Char source(Char ch,String kind){
+            Buff b=effect(ch,kind);
+            return b instanceof Char.DeathAttribution?((Char.DeathAttribution)b).responsibleChar(ch):null;
+        }
+        static void exact(Char ch,Hero owner,String kind){
+            Buff b=effect(ch,kind);check(b!=null&&source(ch,kind)==owner,"actual original status proven caster");
+            Bundle state=new Bundle();b.storeInBundle(state);
+            if("Venomous".equals(kind))check(Math.abs(state.getFloat("left")-19f)<.001f&&b.cooldown()>=2.99f,
+                    "native 10*1.9 poison duration and first tick delay");
+            else if("Vorpal".equals(kind))check(Math.abs(state.getFloat("level")-19f)<.001f,"native 10*1.9 Bleeding strength");
+            else check(Math.abs(state.getFloat("left")-11.4f)<.001f&&Math.abs(state.getFloat("damage")-3f)<.001f,
+                    "native 6*1.9 corrosion duration and floor(2*1.9) first damage");
+        }
+        public static int fixture(CoopGeneratedRun r,int seat,String kind,boolean primary){
+            ElementalStrikeSmoke.prepare(r,seat,kind);
+            Hero h=r.party.heroes()[seat];
+            int c=ElementalStrikeSmoke.geometry(r,seat,kind,false);
+            if(primary){
+                // Four native enemies in the real cone provide the original
+                // Directed Power multiplier > 4, making all three ordinary
+                // weapon proc chances >=1 without bypassing native RNG.
+                rapier(h).level(3);
+                Rat main=ElementalStrikeSmoke.rat(c-1);Rat fourth=null;
+                for(int e:ElementalFlameSmoke.cone(h,c-1).cells)
+                    if(r.floor.insideMap(e)&&r.floor.passable[e]&&!r.floor.pit[e]&&Actor.findChar(e)==null
+                            &&r.floor.traps.get(e)==null&&r.floor.getTransition(e)==null){
+                        fourth=ElementalStrikeSmoke.rat(e);break;
+                    }
+                check(fourth!=null,"actual four enemy cone");
+                float due=Math.max(0,h.cooldown());
+                Actor.rebaseCoopActor(main,due+32f);Actor.rebaseCoopActor(fourth,due+33f);
+                r.party.refreshVision();
+            }
+            return c;
+        }
+        static Bundle cast(CoopGeneratedRun r,int seat,String kind,int c,boolean primary){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];Char a=Actor.findChar(c),b=Actor.findChar(c+1),target=Actor.findChar(c-1);
+            float now=ElementalStrikeSmoke.deadline(h),peer=ElementalStrikeSmoke.deadline(p),delay=h.attackDelay();
+            long spends=p.actionSpendCount();
+            CoopEquipmentSmoke.act(r,h,Kind.TARGET_ARMOR_ABILITY,c-1,0,true);
+            check(ElementalStrikeSmoke.armor(h).charge==75f&&Math.abs(ElementalStrikeSmoke.deadline(h)-now-delay)<.001f
+                    &&Math.abs(ElementalStrikeSmoke.deadline(p)-peer)<.001f&&p.actionSpendCount()==spends,
+                    "actual personal armor charge/attack delay");
+            exact(a,h,kind);exact(b,h,kind);
+            check(effect(p,kind)==null&&p.HP==100,"default peer not affected by native cone");
+            if(primary){
+                check(target!=null&&effect(target,kind)!=null&&source(target,kind)==h,
+                        "original actual primary weapon enchantment exercised with Directed Power");
+                if(!"Vorpal".equals(kind))check(target.HP<500,"native direct weapon physical damage");
+                else check(((Bleeding)effect(target,kind)).level()>0,"native Vorpal main attack converted physical hit into real bleed");
+            }else check(a.HP==500&&b.HP==500,"empty aim correct original status-only cone");
+            Bundle proof=new Bundle();proof.put("owner",h.id());proof.put("a",a.id());proof.put("b",b.id());proof.put("cell",c);return proof;
+        }
+        static void verify(CoopGeneratedRun r,int seat,String kind,Bundle proof){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            Char a=Actor.findCharById(proof.getInt("a")),b=Actor.findCharById(proof.getInt("b"));
+            check(h.id()==proof.getInt("owner")&&a!=null&&b!=null&&ElementalStrikeSmoke.armor(h).charge==75f&&effect(p,kind)==null,
+                    "exact native checkpoint owner and armor");
+            exact(a,h,kind);exact(b,h,kind);
+            CoopWandAreaSmoke.allowFriendlyFire(r);
+            CoopEquipmentSmoke.act(r,h,Kind.TARGET_ARMOR_ABILITY,proof.getInt("cell")-1,0,true);
+            check(effect(p,kind)!=null&&source(p,kind)==h&&p.HP==100,"bilateral consent attaches actual status to native peer");
+            CoopWandAreaSmoke.disableFriendlyFire(r,p);
+            long before=r.party.combatStats().run(seat).dealt,other=r.party.combatStats().run(1-seat).dealt;
+            for(int i=0;r.party.combatStats().run(seat).dealt<=before;i++){
+                check(i<300,"actual delayed status damage tick");CoopWandAreaSmoke.next(r);
+            }
+            for(int i=0;i<5;i++)CoopWandAreaSmoke.next(r);
+            check(p.HP==100&&r.party.combatStats().run(1-seat).dealt==other,"revocation protects later friendly ticks, enemy damage belongs to caster");
+            System.out.println("PASS native ElementalStrike "+kind+" status magnitude, owner, checkpoint and dynamic consent seat "+seat);
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String kind=args[1],mode=args[2],path=args[3];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-elemental-dot-"),"0.3.2fix1",1006);
+            if("read".equals(mode)){
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){
+                    Bundle root=store.read();
+                    try(CoopGeneratedRun r=CoopGeneratedRun.restore(root)){
+                        for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                        CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                        verify(r,seat,kind,root.getBundle("dot_verify"));
+                    }
+                }
+                return;
+            }
+            try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,seat==0?HeroClass.DUELIST:HeroClass.WARRIOR,seat==1?HeroClass.DUELIST:HeroClass.WARRIOR)){
+                boolean primary="primary".equals(mode);
+                int cell=fixture(r,seat,kind,primary);Bundle proof=cast(r,seat,kind,cell,primary);
+                if(primary){System.out.println("PASS actual primary weapon "+kind+" plus native secondary statuses seat "+seat);return;}
+                Bundle root=r.checkpoint();root.put("dot_verify",proof);
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){store.write(root);}
+                verify(r,seat,kind,proof);
             }
         }
     }

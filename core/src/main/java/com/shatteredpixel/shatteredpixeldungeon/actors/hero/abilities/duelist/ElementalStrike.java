@@ -293,7 +293,8 @@ public class ElementalStrike extends ArmorAbility {
 
     private static boolean supportedCoopEnchant(Weapon.Enchantment ench){
         return ench==null||ench.getClass()==Blocking.class||ench.getClass()==Vampiric.class||ench.getClass()==Projecting.class
-                ||ench.getClass()==Blazing.class||ench.getClass()==Chilling.class||ench.getClass()==Shocking.class;
+                ||ench.getClass()==Blazing.class||ench.getClass()==Chilling.class||ench.getClass()==Shocking.class
+                ||ench.getClass()==Venomous.class||ench.getClass()==Vorpal.class||ench.getClass()==CorrosionEnchanted.class;
     }
     private static boolean safeCoopVictim(Hero owner,Char ch){
         CoopParty party=CoopParty.active();
@@ -650,7 +651,11 @@ public class ElementalStrike extends ArmorAbility {
 						}
 					}
 					if (poison != null){
-						poison.extend(10f*powerMulti);
+						if(CoopParty.active()==null)poison.extend(10f*powerMulti);
+                        else{
+                            CoopParty.active().noteFriendlyAction(hero,ch);
+                            poison.extendFromCast(10f*powerMulti,hero);
+                        }
 					}
 				}
 			}
@@ -659,7 +664,11 @@ public class ElementalStrike extends ArmorAbility {
 		} else if (ench instanceof Vorpal){
 			for (Char ch : affected){
 				if (ch != primaryTarget && !ch.isImmune(Bleeding.class)){
-					Buff.affect(ch, Bleeding.class).set(10f*powerMulti, Vorpal.class);
+					if(CoopParty.active()==null)Buff.affect(ch, Bleeding.class).set(10f*powerMulti, Vorpal.class);
+                    else{
+                        CoopParty.active().noteFriendlyAction(hero,ch);
+                        Buff.affect(ch,Bleeding.class).setFromCast(10f*powerMulti,Vorpal.class,hero);
+                    }
 				}
 			}
 
@@ -823,7 +832,11 @@ public class ElementalStrike extends ArmorAbility {
 			}
 		}else if (ench instanceof CorrosionEnchanted){
             for (Char ch : affected){
-                Buff.affect(ch, Corrosion.class).set(6f*powerMulti, (int)(2*powerMulti), null);
+                if(CoopParty.active()==null)Buff.affect(ch, Corrosion.class).set(6f*powerMulti, (int)(2*powerMulti), null);
+                else{
+                    CoopParty.active().noteFriendlyAction(hero,ch);
+                    Buff.affect(ch,Corrosion.class).set(6f*powerMulti,(int)(2*powerMulti),null,0,false,hero.id());
+                }
             }
         }
 

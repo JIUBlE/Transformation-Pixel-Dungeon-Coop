@@ -850,4 +850,84 @@ public final class CoopDuelistNetworkSmoke {
             System.out.println("PASS real TCP ice shatter exact physical inventory, original Frost, bilateral consent, reconnect seat "+seat);
         }
     }
+
+    public static final class ElementalDotNetworkSmoke {
+        static String name(String kind){return "Venomous".equals(kind)?"Poison":"Vorpal".equals(kind)?"Bleeding":"Corrosion";}
+        static long cast(Remote a,Remote b,int seat,int target)throws Exception{
+            Remote h=seat==0?a:b,p=seat==0?b:a;
+            CoopMissileNetworkSmoke.due(a,b,seat);
+            int actor=player(h.f(),seat).getInt("id"),old=player(h.f(),seat).getInt("cell");
+            long rev=h.f().getLong("revision"),seq=h.client.submit(Kind.TARGET_ARMOR_ABILITY,target,0);
+            await(()->h.event(actor,"TARGET_ARMOR_ABILITY",rev)!=null&&p.event(actor,"TARGET_ARMOR_ABILITY",rev)!=null,a,b);
+            JsonValue e=h.event(actor,"TARGET_ARMOR_ABILITY",rev),other=p.event(actor,"TARGET_ARMOR_ABILITY",rev);
+            check(e.getLong("actionId")==other.getLong("actionId")&&e.getLong("inputSequence")==seq&&other.getLong("inputSequence")==-1
+                    &&e.getInt("from")==old&&e.getInt("to")==old,"actual shared native armor cast");
+            return e.getLong("actionId");
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String kind=args[1],status=name(kind);
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-elemental-dot-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun run=CoopGeneratedRun.start(123456789L,
+                            seat==0?HeroClass.DUELIST:HeroClass.WARRIOR,seat==1?HeroClass.DUELIST:HeroClass.WARRIOR)){
+                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopDuelistSmoke.ElementalDotSmoke.fixture(run,seat,kind,false);
+                        ready.countDown();server.serve(run);
+                    }
+                }catch(Throwable t){failure.set(t);server.close();}
+                finally{ready.countDown();}
+            },"elemental-dot-native-authority");authority.start();
+            try{
+                check(ready.await(60,java.util.concurrent.TimeUnit.SECONDS)&&failure.get()==null,"native status fixture "+failure.get());
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                    Remote h=seat==0?a:b,p=seat==0?b:a;
+                    CoopMissileNetworkSmoke.due(a,b,seat);
+                    int target=player(h.f(),seat).getInt("cell")+1,center=target+1;
+                    float charge=h.f().getFloat("armorCharge"),peerTime=player(p.f(),1-seat).getFloat("nextTime");
+                    long id=cast(a,b,seat,target);
+                    JsonValue hf=FeintNetworkSmoke.actionFrame(h,id),pf=FeintNetworkSmoke.actionFrame(p,id);
+                    check(Math.abs(hf.getFloat("armorCharge")-charge+25f)<.001f,"first native charge exact");
+                    for(JsonValue f:new JsonValue[]{hf,pf})check(FeintNetworkSmoke.buff(ElementalStrikeNetworkSmoke.enemy(f,center),status)
+                            &&FeintNetworkSmoke.buff(ElementalStrikeNetworkSmoke.enemy(f,center+1),status)
+                            &&!FeintNetworkSmoke.buff(player(f,1-seat),status)&&Math.abs(player(f,1-seat).getFloat("nextTime")-peerTime)<.001f,
+                            "both exact native status cells and default teammate safety");
+                    await(()->stable(a,b),a,b);
+                    long first=h.client.submit(Kind.FRIENDLY_FIRE_ON,-1,0);await(()->h.ack(first,true),a,b);
+                    check(!h.f().getBoolean("friendlyFire"),"one vote insufficient");
+                    long second=p.client.submit(Kind.FRIENDLY_FIRE_ON,-1,0);
+                    await(()->p.ack(second,true)&&h.f().getBoolean("friendlyFire")&&p.f().getBoolean("friendlyFire"),a,b);
+                    CoopMissileNetworkSmoke.due(a,b,seat);
+                    float nextCharge=h.f().getFloat("armorCharge");
+                    id=cast(a,b,seat,target);
+                    hf=FeintNetworkSmoke.actionFrame(h,id);pf=FeintNetworkSmoke.actionFrame(p,id);
+                    check(Math.abs(hf.getFloat("armorCharge")-nextCharge+25f)<.001f
+                            &&FeintNetworkSmoke.buff(player(hf,1-seat),status)&&FeintNetworkSmoke.buff(player(pf,1-seat),status),
+                            "both actual consented status frames and second exact native debit");
+                    long off=p.client.submit(Kind.FRIENDLY_FIRE_OFF,-1,0);
+                    await(()->p.ack(off,true)&&!p.f().getBoolean("friendlyFire")&&!h.f().getBoolean("friendlyFire"),a,b);
+                    await(()->stable(a,b),a,b);
+                    int hp=player(p.f(),1-seat).getInt("hp");
+                    long dealt=player(h.f(),seat).get("runCombat").getLong("dealt");
+                    long other=player(p.f(),1-seat).get("runCombat").getLong("dealt");
+                    for(int i=0;player(h.f(),seat).get("runCombat").getLong("dealt")<=dealt;i++){
+                        check(i<20,"actual enemy deferred damage observable");ElementalFlameNetworkSmoke.waitTurn(a,b);
+                    }
+                    check(player(p.f(),1-seat).getInt("hp")==hp&&player(h.f(),1-seat).getInt("hp")==hp
+                            &&player(p.f(),1-seat).get("runCombat").getLong("dealt")==other,"revocation safe and actual enemy damage only credited to caster");
+                    h.close();await(()->p.f().getBoolean("paused"),p);
+                    try(Remote back=new Remote(server.port(),seat,seat==0?t0:t1)){
+                        Remote x=seat==0?back:p,y=seat==0?p:back;await(()->stable(x,y),x,y);
+                        check(back.f().getInt("armorAbility")==2&&player(back.f(),seat).get("runCombat").getLong("dealt")>dealt
+                                &&player(back.f(),1-seat).getInt("hp")==hp,"same native deferred attribution and peer state after reconnect");
+                    }
+                }
+            }finally{server.close();authority.join(15000);}
+            check(!authority.isAlive()&&failure.get()==null,"authority stopped "+failure.get());
+            System.out.println("PASS actual TCP ElementalStrike "+kind+" secondary status, consent/deferred attribution/reconnect seat "+seat);
+        }
+    }
 }

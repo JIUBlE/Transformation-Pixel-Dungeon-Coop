@@ -3264,3 +3264,33 @@ tasks.register('runCoopElementalIceSmoke') {
         }
     }
 }
+
+
+/** Diagnostic native Elemental Strike delayed status enchantments. Production crown selection remains closed. */
+tasks.register('runCoopElementalDotSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        def run = { String smoke, List arguments ->
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = "com.shatteredpixel.shatteredpixeldungeon.${smoke}"
+                workingDir = rootProject.projectDir
+                args arguments
+                systemProperty 'file.encoding','UTF-8'
+            }
+        }
+        ['0','1'].each { seat ->
+            ['Venomous','Vorpal','CorrosionEnchanted'].each { enchant ->
+                def room=java.nio.file.Files.createTempDirectory('tpd-elemental-dot-room-').toFile()
+                try {
+                    ['write','read'].each { mode ->
+                        run('actors.CoopDuelistSmoke$ElementalDotSmoke',[seat,enchant,mode,room.absolutePath])
+                    }
+                } finally { room.deleteDir() }
+                run('actors.CoopDuelistSmoke$ElementalDotSmoke',[seat,enchant,'primary','unused'])
+                run('services.coop.CoopDuelistNetworkSmoke$ElementalDotNetworkSmoke',[seat,enchant])
+            }
+        }
+    }
+}
