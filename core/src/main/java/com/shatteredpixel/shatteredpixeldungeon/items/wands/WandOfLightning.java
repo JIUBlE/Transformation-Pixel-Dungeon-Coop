@@ -130,7 +130,10 @@ public class WandOfLightning extends DamageWand {
                     && !(cooperativePhysicalCast()&&com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active().friendlyTarget(caster(),ch))){
 				continue;
 			}
-			if (ch != caster() && ch.rejectsAttackDelivery(caster())) continue;
+			// Keep the native graph (even friendly/charged conductors) and
+            // multiplier. Only actual hard-private delivery needs the extra
+            // authority guard; the native caster's self-effect is unchanged.
+            if (ch != caster() && (ch.rejectsAttackDelivery(caster()) || !coopPrivateAreaDeliveryAllowed(ch))) continue;
 			wandProc(ch, chargesPerCast());
 			if (ch == caster() && ch.isAlive()) {
 				if(heroCaster() != null && heroCaster().hasTalent(Talent.WULEI_ZHENGFA)){

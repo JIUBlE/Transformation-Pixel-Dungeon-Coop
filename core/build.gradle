@@ -7471,3 +7471,20 @@ registerPrivateDiagnostic('runCoopPrivateFrostPathSmoke') { root, run ->
         run('actors.CoopWandAreaSmoke$BattlemageSmoke',[seat,'frost'])
     }
 }
+
+registerPrivateDiagnostic('runCoopPrivateLightningPathSmoke') { root, run ->
+    ['0','1'].each { seat ->
+        def cls = 'services.coop.CoopWandNetworkSmoke$PrivateLightningPathSmoke'
+        ['true','false'].each { hard ->
+            ['empty','hidden-hostile','visible-hostile','hidden-ward','visible-ward','hidden-invalid-mark','wall',
+             'hidden-neighbor','dry-gap','water-gap','peer-off','peer-on','charge-bridge','caster-charged'].each { mode ->
+                run(cls,[seat,hard,mode])
+            }
+        }
+        def room = new File(root, "private-lightning-chain-${seat}").absolutePath
+        run(cls,[seat,'true','hidden-hostile',room])
+        run('services.coop.CoopWandNetworkSmoke$PrivateLightningRestoreSmoke',[room])
+        run('actors.CoopWandAreaSmoke',[seat,'lightning'])
+        run('actors.CoopWandAreaSmoke$BattlemageSmoke',[seat,'lightning'])
+    }
+}
