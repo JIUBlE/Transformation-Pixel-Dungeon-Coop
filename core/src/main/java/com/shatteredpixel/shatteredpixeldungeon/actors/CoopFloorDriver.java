@@ -141,7 +141,8 @@ public final class CoopFloorDriver {
             Intent choice=party.inputs().takeAnkhDecision(slot);
             if(choice==null)continue;
             Hero owner=party.heroes()[slot];int from=owner.pos;
-            boolean success=party.decideAnkh(slot,choice);
+            boolean success;
+            try(CoopKnowledge.Scope ignored=party.knowledge().seat(slot)){success=party.decideAnkh(slot,choice);}
             journal.commit(success?CoopWorldJournal.EventType.HERO:CoopWorldJournal.EventType.REJECTED_BOUNDARY,
                     owner,choice.kind,journal.nextRevision(),choice.sequence,from,owner.pos,-1);
             return Result.ADVANCED;
@@ -149,7 +150,7 @@ public final class CoopFloorDriver {
         int confirmed=party.confirmedNoRescuer();
         if(confirmed>=0){
             Hero owner=party.heroes()[confirmed];int from=owner.pos;
-            party.commitUnblessed(confirmed);
+            try(CoopKnowledge.Scope ignored=party.knowledge().seat(confirmed)){party.commitUnblessed(confirmed);}
             journal.commit(CoopWorldJournal.EventType.HERO,owner,Kind.ANKH_CONFIRM,journal.nextRevision(),-1,from,owner.pos,-1);
             return Result.ADVANCED;
         }
@@ -239,6 +240,11 @@ public final class CoopFloorDriver {
                 }
             }
         }
+        Hero knowledgeOwner=scheduled instanceof Hero?(Hero)scheduled:
+                scheduled instanceof com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff
+                        &&((com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff)scheduled).target instanceof Hero
+                ?(Hero)((com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff)scheduled).target:null;
+        try(CoopKnowledge.Scope knowledgeScope=party.knowledge().seat(knowledgeOwner==null?-1:party.slotOf(knowledgeOwner))){
         Hero[] members = party.heroes();
         // A native death bypassing cooperative lifecycle is an unported error.
         for (Hero member : members)
@@ -455,6 +461,7 @@ public final class CoopFloorDriver {
             failed = true;
             party.inputs().invalidateWorldInput();
             throw ex; // never repeat a partially executed world action
+        }
         }
     }
 

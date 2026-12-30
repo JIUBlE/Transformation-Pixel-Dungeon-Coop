@@ -463,7 +463,14 @@ public final class CoopNativeServer implements AutoCloseable {
 
     /** Explicit TLS is allowed for dedicated deployment. No secrets on the command line. */
     public static void main(String[] args)throws Exception{
-        if(args.length!=6)throw new IllegalArgumentException("Usage: assets room port seed HERO0 HERO1");
+        if(args.length!=6&&args.length!=7)throw new IllegalArgumentException("Usage: assets room port seed HERO0 HERO1 [NORMAL|HARDCORE]");
+        // The seventh argument is an optional creation-mode assertion. Omitted means
+        // ordinary on a new room and the saved immutable mode on a resumed room.
+        final Boolean requestedMode;
+        if(args.length==6)requestedMode=null;
+        else if("NORMAL".equals(args[6]))requestedMode=Boolean.FALSE;
+        else if("HARDCORE".equals(args[6]))requestedMode=Boolean.TRUE;
+        else throw new IllegalArgumentException("Room mode must be NORMAL or HARDCORE");
         String t0=System.getenv("TPD_NATIVE_SLOT0_TOKEN"),t1=System.getenv("TPD_NATIVE_SLOT1_TOKEN");
         if(t0==null||t1==null)throw new IllegalArgumentException("Set TPD_NATIVE_SLOT0_TOKEN and TPD_NATIVE_SLOT1_TOKEN");
         String bindEnv=System.getenv("TPD_NATIVE_BIND"), keyPath=System.getenv("TPD_NATIVE_TLS_KEYSTORE");
@@ -482,16 +489,21 @@ public final class CoopNativeServer implements AutoCloseable {
             CoopHeadlessRuntime.initialize(Paths.get(args[0]),Paths.get(args[1]),"0.3.2fix1",1006);
             boolean resumed=store.exists();
             Bundle saved=resumed?store.read():null;
-            // All normal dedicated rooms use the fixed original-mainline
-            // policy; diagnostic origins can never enter this CLI.
-            try(CoopGeneratedRun run=resumed?CoopGeneratedRun.restoreProduction(saved):CoopGeneratedRun.startProduction(seed,a,b);
-                CoopNativeServer server=new CoopNativeServer(Integer.parseInt(args[2]),t0,t1,bind,tls)){
+            // Both production modes use the fixed original-mainline policy;
+            // diagnostic origins can never enter this CLI. Refuse mismatches
+            // before constructing/binding the listener or writing a checkpoint.
+            try(CoopGeneratedRun run=resumed?CoopGeneratedRun.restoreProduction(saved):
+                    CoopGeneratedRun.startProduction(seed,a,b,Boolean.TRUE.equals(requestedMode))){
                 if(com.shatteredpixel.shatteredpixeldungeon.Dungeon.seed!=seed
-                        ||run.party.heroes()[0].heroClass!=a||run.party.heroes()[1].heroClass!=b)
-                    throw new IllegalArgumentException("Room seed/class arguments do not match existing checkpoint; use a new room directory for a new game");
-                Runtime.getRuntime().addShutdownHook(new Thread(server::close));
-                System.out.println((resumed?"Resumed":"Created")+" native authority listening on "+bind.getHostAddress()+":"+server.port()+" ("+(server.tls()?"TLS":"loopback plaintext")+")");
-                server.serve(run,store);
+                        ||run.party.heroes()[0].heroClass!=a||run.party.heroes()[1].heroClass!=b
+                        ||requestedMode!=null&&run.party.hardcore()!=requestedMode)
+                    throw new IllegalArgumentException("Room seed/class/mode arguments do not match existing checkpoint; use a new room directory for a new game");
+                try(CoopNativeServer server=new CoopNativeServer(Integer.parseInt(args[2]),t0,t1,bind,tls)){
+                    Runtime.getRuntime().addShutdownHook(new Thread(server::close));
+                    System.out.println("Native room mode: "+(run.party.hardcore()?"HARDCORE":"NORMAL"));
+                    System.out.println((resumed?"Resumed":"Created")+" native authority listening on "+bind.getHostAddress()+":"+server.port()+" ("+(server.tls()?"TLS":"loopback plaintext")+")");
+                    server.serve(run,store);
+                }
             }
         }
     }

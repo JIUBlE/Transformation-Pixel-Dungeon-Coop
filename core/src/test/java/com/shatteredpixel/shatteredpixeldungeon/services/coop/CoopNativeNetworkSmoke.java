@@ -34,6 +34,12 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import static com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopActorInputs.Kind;
 import static com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeProtocol.*;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopPartyFloorSmoke.VisionModeSmoke;
+import com.watabou.utils.Bundle;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import static com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopWondrousWeaponNetworkSmoke.actionFrame;
+import static com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopWondrousWeaponNetworkSmoke.inv;
 
 /** Two real wire clients, independent socket workers. Gameplay assertions use
  * only received JSON; the authority runs on a separate single engine thread. */
@@ -3570,6 +3576,153 @@ public final class CoopNativeNetworkSmoke {
             }finally{server.close();auth.join(10000);}
             if(failure.get()!=null)throw new AssertionError(failure.get());
             System.out.println("PASS dual TCP original reciprocal stair and private inventory lock owner seat="+seat);
+        }
+    }
+
+    /** Real paired socket movement creates/retracts team sight; hardcore is
+     * fixed for that actual production room; disclosure never grants control. */
+    public static final class VisionModeNetworkSmoke {
+        static boolean pair(JsonValue a,int cell){
+            for(int i=0;i<a.size;i+=2)if(a.getInt(i)==cell)return true;
+            return false;
+        }
+        static JsonValue entity(JsonValue f,int id){
+            for(JsonValue e:f.get("entities"))if(e.getInt("id")==id)return e;
+            return null;
+        }
+        static JsonValue heap(JsonValue f,int cell){
+            for(JsonValue row:f.get("heaps"))if(row.getInt("cell")==cell)return row;
+            return null;
+        }
+        static void project(JsonValue f,Bundle b,boolean hardcore,boolean peer,int stage){
+            boolean[] expect=VisionModeSmoke.expected(hardcore,!peer,stage);
+            check(f.getBoolean("hardcore")==hardcore,"actual room mode on authenticated wire frame");
+            int[] cells=VisionModeSmoke.markers(b),terrain=VisionModeSmoke.terrain();
+            for(int i=0;i<cells.length;i++){
+                int c=cells[i];
+                check((f.getString("personalFov").charAt(c)=='1')==expect[0]
+                        &&(f.getString("renderFov").charAt(c)=='1')==expect[1]
+                        &&(f.getString("teamFov").charAt(c)=='1')==expect[1],
+                        "actual separate native masks on wire marker "+i+" stage "+stage);
+                check(f.get("terrain").getInt(c)==(expect[2]?terrain[i]:-1),"actual wire remembered terrain marker "+i+" stage "+stage);
+            }
+            check((entity(f,b.getInt("mob"))!=null)==expect[1]&&(heap(f,b.getInt("heap"))!=null)==expect[1]
+                    &&pair(f.get("plants"),b.getInt("plant"))==expect[1]
+                    &&pair(f.get("traps"),b.getInt("trap"))==expect[1]
+                    &&pair(f.get("hazards"),b.getInt("web"))==expect[1],
+                    "actual native dynamic observation filtered by mode on wire");
+            check(player(f,0)!=null&&player(f,1)!=null,"rescue/party hero public identity preserved");
+        }
+        static void mapped(JsonValue frame,Bundle b,boolean hardcore,boolean peer,boolean used){
+            int c=b.getInt("mapOnly");
+            check(frame.getString("personalFov").charAt(c)=='0'&&frame.getString("teamFov").charAt(c)=='0'
+                    &&frame.getString("renderFov").charAt(c)=='0'&&frame.get("terrain").getInt(c)==
+                    (used&&(!hardcore||peer)?b.getInt("mapTile"):-1),
+                    "actual mapped-only cell private or shared on wire, never reveals live sight");
+        }
+        static boolean hasAction(Remote r,long id){
+            for(JsonValue f:r.packets)if("frame".equals(f.getString("type"))&&f.get("event").getLong("actionId")==id)return true;
+            return false;
+        }
+        static long action(Remote a,Remote b,int seat,Kind kind,int target,int amount)throws Exception{
+            CoopMissileNetworkSmoke.due(a,b,seat);
+            Remote h=seat==0?a:b,p=seat==0?b:a;
+            int actor=player(h.f(),seat).getInt("id");long rev=h.f().getLong("revision");
+            long seq=h.client.submit(kind,target,amount);
+            await(()->h.event(actor,kind.name(),rev)!=null,a,b);
+            JsonValue own=h.event(actor,kind.name(),rev);long id=own.getLong("actionId");
+            await(()->hasAction(p,id),a,b);
+            JsonValue other=actionFrame(p,id).get("event");
+            check(own.getLong("inputSequence")==seq&&other.getLong("inputSequence")==-1,
+                    "same authoritative boundary, private input sequence");
+            if(!h.f().getBoolean("hardcore"))check(other.getInt("actorId")==actor&&kind.name().equals(other.getString("kind","")),
+                    "normal mode discloses actual shared event");
+            return id;
+        }
+        static long walk(Remote a,Remote b,int seat,Bundle proof,boolean reveal)throws Exception{
+            int c=proof.getInt("c");long id=0;
+            Remote p=seat==0?a:b;
+            for(int cell:reveal?new int[]{c,c+1,c+2}:new int[]{c+1,c,c-1}){
+                id=action(a,b,seat,Kind.CELL,cell,0);
+                check(player(actionFrame(p,id),seat).getInt("cell")==cell,"actual native network movement to adjacent cell");
+            }
+            return id;
+        }
+        static void deny(Remote a,Remote b,int seat,Kind kind,int target,int amount)throws Exception{
+            CoopMissileNetworkSmoke.due(a,b,seat);
+            Remote own=seat==0?a:b,peer=seat==0?b:a;
+            long rev=own.f().getLong("revision");int actor=player(own.f(),seat).getInt("id");
+            long seq=own.client.submit(kind,target,amount);
+            await(()->own.ack(seq,false)||own.rejected(seq),a,b);
+            check(own.event(actor,kind.name(),rev)==null&&peer.event(actor,kind.name(),rev)==null,
+                    "remote forged or unobserved action never commits "+kind);
+        }
+        public static void main(String[]args)throws Exception{
+            int viewer=Integer.parseInt(args[0]),mate=1-viewer;boolean hardcore=Boolean.parseBoolean(args[1]);boolean mapping=args.length>2&&args[2].equals("map");
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            CountDownLatch ready=new CountDownLatch(1);AtomicReference<Throwable> failure=new AtomicReference<>();
+            AtomicReference<Bundle> recorded=new AtomicReference<>();
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("vision-mode-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=VisionModeSmoke.start(hardcore)){
+                        Bundle proof=mapping?VisionModeSmoke.mappingFixture(r,viewer,hardcore):VisionModeSmoke.fixture(r,viewer,hardcore);
+                        recorded.set(proof);ready.countDown();server.serve(r);
+                    }
+                }catch(Throwable t){failure.set(t);server.close();}finally{ready.countDown();}
+            },"native-vision-mode-authority");
+            authority.start();
+            try{
+                check(ready.await(60,TimeUnit.SECONDS)&&failure.get()==null,"production vision-mode room ready "+failure.get());
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                    Remote own=viewer==0?a:b,peer=viewer==0?b:a;
+                    await(()->stable(a,b),a,b);
+                    Bundle proof=recorded.get();
+                    if(mapping){
+                        mapped(own.f(),proof,hardcore,false,false);mapped(peer.f(),proof,hardcore,true,false);
+                        int map=proof.getInt("mapHandle");
+                        deny(a,b,viewer,Kind.READ_SCROLL,map,0);
+                        long read=action(a,b,mate,Kind.READ_SCROLL,map,0);
+                        JsonValue of=actionFrame(own,read),pf=actionFrame(peer,read);
+                        check(inv(pf,map)==null,"actual one owner's native mapping scroll consumed");
+                        mapped(of,proof,hardcore,false,true);mapped(pf,proof,hardcore,true,true);
+                        System.out.println("PASS real TCP native mode mapping viewer="+viewer+" hardcore="+hardcore);return;
+                    }
+                    int target=proof.getInt("mob"),cell=proof.getInt("enemy");
+                    project(own.f(),proof,hardcore,false,0);project(peer.f(),proof,hardcore,true,0);
+                    long reveal=walk(a,b,mate,proof,true);
+                    JsonValue of=actionFrame(own,reveal),pf=actionFrame(peer,reveal);
+                    project(of,proof,hardcore,false,1);project(pf,proof,hardcore,true,1);
+                    int ow=proof.getInt("ownWand"),pw=proof.getInt("peerWand");
+                    int oc=inv(of,ow).getInt("wandCharges"),pc=inv(pf,pw).getInt("wandCharges");
+                    int ground=heap(pf,proof.getInt("heap")).getInt("itemHandle");
+                    check(inv(of,pw)==null&&inv(pf,ow)==null&&ground>0,"inventory stays private even when team sees terrain");
+                    deny(a,b,viewer,Kind.ATTACK,target,0);
+                    deny(a,b,viewer,Kind.ZAP_WAND,ow,cell);
+                    deny(a,b,viewer,Kind.ZAP_WAND,pw,cell);
+                    deny(a,b,viewer,Kind.PICKUP_ITEM,ground,0);
+                    check(inv(own.f(),ow).getInt("wandCharges")==oc&&inv(peer.f(),pw).getInt("wandCharges")==pc
+                            &&entity(peer.f(),target).getInt("hp")==500&&heap(peer.f(),proof.getInt("heap"))!=null,
+                            "invalid requests spent no real item charge or native target health/custody");
+                    long cast=action(a,b,mate,Kind.ZAP_WAND,pw,cell);
+                    of=actionFrame(own,cast);pf=actionFrame(peer,cast);
+                    check(entity(pf,target).getInt("hp")<500&&entity(pf,target).getInt("hp")>0
+                            &&inv(pf,pw).getInt("wandCharges")==pc-1&&inv(of,ow).getInt("wandCharges")==oc,
+                            "actual rightful native wand cast, single charge and enemy-only damage");
+                    JsonValue event=of.get("event");
+                    check(event.getInt("targetCell")== (hardcore?-1:cell)
+                            &&(hardcore?event.getInt("actorId")==0&&event.get("castTrace").size==0
+                                :event.getInt("actorId")==player(pf,mate).getInt("id")&&event.get("castTrace").size>0)
+                            &&(entity(of,target)!=null)==!hardcore,
+                            "actual teammate action presentation obeys mode, without exposing hidden target trace");
+                    long retreat=walk(a,b,mate,proof,false);
+                    of=actionFrame(own,retreat);pf=actionFrame(peer,retreat);
+                    project(of,proof,hardcore,false,2);project(pf,proof,hardcore,true,2);
+
+                }
+            }finally{server.close();authority.join(15000);check(!authority.isAlive()&&failure.get()==null,"real authority stopped "+failure.get());}
+            System.out.println("PASS real TCP native vision viewer="+viewer+" hardcore="+hardcore);
         }
     }
 }

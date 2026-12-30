@@ -35,6 +35,8 @@ import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Shortsword;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.VelvetPouch;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.ShopRoom;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHaste;
+import com.watabou.utils.PathFinder;
 
 /** Real generated 1..6 floors, real Boss damage/death and original merchant.
  * Test fixtures position heroes and clear ordinary enemies, and inject controlled boss
@@ -535,6 +537,86 @@ public final class CoopFirstShopSmoke {
             if(sandSlot>=0)sandCommerce(r,shop,sandSlot,glass);
             System.out.printf("PASS seed=%d boss=%s lostSlot=%d actual floors 1..6, natural gold=%d, test top-up=%d, remaining gold=%d%n",
                     seed,bossType,lostSlot,naturalGold,gold-naturalGold,Dungeon.gold);
+        }
+    }
+
+    /** Real generated D6 store; hidden offer capability and exact per-owner prices. */
+    public static final class KnowledgeShopSmoke {
+        private static int near(CoopGeneratedRun r,Shopkeeper shop,Hero owner){
+            for(int d:PathFinder.NEIGHBOURS8){
+                int c=shop.pos+d;
+                if(r.floor.insideMap(c)&&r.floor.passable[c]&&!r.floor.pit[c]&&r.floor.traps.get(c)==null
+                        &&(Actor.findChar(c)==null||Actor.findChar(c)==owner))return c;
+            }
+            throw new AssertionError("actual free merchant-adjacent cell");
+        }
+        private static CoopShopBook.SaleView quote(CoopGeneratedRun r,int slot,Item item){
+            for(CoopShopBook.SaleView q:r.driver.journal().snapshot(slot).shopSales)
+                if(q.image==item.image&&q.quantity==item.quantity()&&q.stackQuantity==item.quantity())return q;
+            throw new AssertionError("missing owner quote");
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);boolean hardcore=Boolean.parseBoolean(args[1]);
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-knowledge-shop-"),"0.3.2fix1",1006);
+            try(CoopGeneratedRun r=CoopGeneratedRun.startProduction(123456789L,HeroClass.WARRIOR,HeroClass.MAGE,hardcore)){
+                Hero owner=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+                CoopConsumableSmoke.KnowledgeSmoke.stock(r);
+                Item p=CoopConsumableSmoke.KnowledgeSmoke.exact(owner,PotionOfHaste.class),q=CoopConsumableSmoke.KnowledgeSmoke.exact(peer,PotionOfHaste.class);
+                CoopEquipmentSmoke.act(r,owner,Kind.DRINK_POTION,CoopItemTransferSmoke.handle(r,owner,p),0,true);
+                CoopConsumableSmoke.waitDue(r,owner);
+                for(int d=1;d<5;d++){
+                    CoopTransitionSmoke.clearThreats(r);
+                    descend(r);
+                }
+                Mob boss=null;
+                for(Mob m:r.floor.mobs)if(m instanceof Goo||m.getClass().getSimpleName().equals("WarriorBoss"))boss=m;
+                check(boss!=null&&boss.isAlive(),"actual D5 native boss");
+                moveFixture(r,owner,CoopTransitionSmoke.adjacent(r.floor,boss.pos));
+                damageBoss(r,boss,owner,1);damageBoss(r,boss,owner,10000);
+                check(!boss.isAlive()&&!r.floor.locked,"native terminal boss defeat");
+                moveFixture(r,owner,findDrop(r,SoulEmberSeal.class));CoopFirstShopSmoke.act(r,owner,Kind.PICKUP_ASH,-1);
+                moveFixture(r,owner,findDrop(r,WornKey.class));CoopFirstShopSmoke.act(r,owner,Kind.PICKUP_KEY,-1);
+                int lock=-1;
+                for(int c=0;c<r.floor.length();c++)if(r.floor.map[c]==Terrain.LOCKED_EXIT){lock=c;break;}
+                check(lock>=0,"native lock");
+                moveFixture(r,owner,CoopTransitionSmoke.adjacent(r.floor,lock));
+                CoopFirstShopSmoke.act(r,owner,Kind.UNLOCK,lock);
+                CoopTransitionSmoke.clearThreats(r);descend(r);
+                check(Dungeon.depth==6,"actual original D6");
+                Shopkeeper shop=null;
+                for(Mob m:r.floor.mobs)if(m instanceof Shopkeeper){shop=(Shopkeeper)m;break;}
+                check(shop!=null,"actual merchant");
+                CoopTransitionSmoke.clearThreats(r);
+                moveFixture(r,owner,near(r,shop,owner));
+                boolean hidden=false;
+                for(int c=0;c<r.floor.length();c++){
+                    if(!r.floor.insideMap(c)||!r.floor.passable[c]||r.floor.pit[c]||r.floor.traps.get(c)!=null
+                            ||Actor.findChar(c)!=null||r.floor.distance(c,shop.pos)<8)continue;
+                    moveFixture(r,peer,c);
+                    if(!peer.fieldOfView[shop.pos]){hidden=true;break;}
+                }
+                check(hidden&&owner.fieldOfView[shop.pos],"only owner currently sees actual shop");
+                java.util.List<CoopShopBook.OfferView> ownOffers=r.driver.journal().snapshot(seat).shopOffers;
+                java.util.List<CoopShopBook.OfferView> peerOffers=r.driver.journal().snapshot(1-seat).shopOffers;
+                check(!ownOffers.isEmpty(),"actual visible merchant stock");
+                check(peerOffers.isEmpty()==hardcore,"mode-specific offer capability projection");
+                for(CoopShopBook.OfferView offer:peerOffers)check(!offer.canBuyHere,"shared visibility never grants remote purchase");
+                moveFixture(r,peer,near(r,shop,peer));
+                // Recompute real owner-private quotes while the other player is a contextual reader.
+                CoopShopBook.SaleView[] sales=new CoopShopBook.SaleView[2];
+                r.party.knowledge().runAs(1-seat,()->sales[0]=quote(r,seat,p));
+                r.party.knowledge().runAs(seat,()->sales[1]=quote(r,1-seat,q));
+                check(sales[0].price==40*p.quantity()&&sales[1].price==(hardcore?30:40)*q.quantity(),
+                        "exact native known/unknown per-owner sale price");
+                check(sales[0].id!=sales[1].id&&sales[0].canSellHere&&sales[1].canSellHere,"private valid quote handles");
+                int gold=Dungeon.gold;
+                CoopEquipmentSmoke.act(r,peer,Kind.SELL_OFFER,sales[0].id,0,false);
+                check(Dungeon.gold==gold,"foreign quote cannot change shared wallet");
+                CoopEquipmentSmoke.act(r,owner,Kind.SELL_OFFER,sales[0].id,0,true);
+                check(Dungeon.gold==gold+sales[0].price&&owner.belongings.getItem(PotionOfHaste.class)==null
+                        &&peer.belongings.getItem(PotionOfHaste.class)==q,"real owner sale and exact native credit");
+                System.out.println("PASS native D6 merchant visibility, quote pricing and custody seat="+seat+" hardcore="+hardcore);
+            }
         }
     }
 }

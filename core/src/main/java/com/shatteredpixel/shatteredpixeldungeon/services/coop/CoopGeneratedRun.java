@@ -192,6 +192,7 @@ public final class CoopGeneratedRun implements AutoCloseable {
             visited.put(current,level);
             Dungeon.installCoopRestoredLevel(level,companion);
             CoopParty party=CoopParty.restoreCheckpoint(level,Dungeon.hero,companion,root.getBundle("party"),root.getBundle("schedule"),visited);
+            com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand.rebindCoopPresentation(party);
             if(chaos)party.enableChaosTowerDiagnostic();else if(diagnostic)party.enableOrdinaryTowerDiagnostic();
             CoopGeneratedRun run=new CoopGeneratedRun(level,party,visited,root.getBundle("driver"),diagnostic,chaos);
             if(!root.contains("rng"))throw new IllegalArgumentException("Missing saved RNG");
@@ -206,11 +207,17 @@ public final class CoopGeneratedRun implements AutoCloseable {
 
     /** Disabled-capability factory retained for isolated actor regressions. */
     public static CoopGeneratedRun start(long seed, HeroClass first, HeroClass second) {
-        return startInternal(seed,first,second,false,false);
+        return start(seed,first,second,false);
+    }
+    public static CoopGeneratedRun start(long seed,HeroClass first,HeroClass second,boolean hardcore){
+        return startInternal(seed,first,second,false,false,hardcore);
     }
     /** Normal dedicated authority uses the fixed admitted mainline policy. */
     public static CoopGeneratedRun startProduction(long seed,HeroClass first,HeroClass second){
-        CoopGeneratedRun run=start(seed,first,second);
+        return startProduction(seed,first,second,false);
+    }
+    public static CoopGeneratedRun startProduction(long seed,HeroClass first,HeroClass second,boolean hardcore){
+        CoopGeneratedRun run=start(seed,first,second,hardcore);
         try{run.party.admitProductionUnblessed();return run;}
         catch(RuntimeException|Error e){run.close();throw e;}
     }
@@ -227,14 +234,14 @@ public final class CoopGeneratedRun implements AutoCloseable {
     // Package-private, explicit isolated test profile. Normal production start
     // and restore never grant the still-closed tower branch entry.
     static CoopGeneratedRun startOrdinaryTowerDiagnostic(long seed,HeroClass first,HeroClass second) {
-        return startInternal(seed,first,second,true,false);
+        return startInternal(seed,first,second,true,false,false);
     }
 
     static CoopGeneratedRun startChaosTowerDiagnostic(long seed,HeroClass first,HeroClass second) {
-        return startInternal(seed,first,second,true,true);
+        return startInternal(seed,first,second,true,true,false);
     }
 
-    private static CoopGeneratedRun startInternal(long seed, HeroClass first, HeroClass second,boolean diagnostic,boolean chaos) {
+    private static CoopGeneratedRun startInternal(long seed, HeroClass first, HeroClass second,boolean diagnostic,boolean chaos,boolean hardcore) {
         if (Gdx.app != null || Gdx.files == null || Dungeon.hero != null || Dungeon.level != null)
             throw new IllegalStateException("A fresh headless room is required");
         if (!supported(first) || !supported(second))
@@ -243,24 +250,33 @@ public final class CoopGeneratedRun implements AutoCloseable {
         Dungeon.seed = seed;
         Dungeon.daily = Dungeon.dailyReplay = false;
         Dungeon.customSeedText = "";
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopKnowledge knowledge=
+                new com.shatteredpixel.shatteredpixeldungeon.actors.CoopKnowledge(hardcore);
         try {
-            Dungeon.init();
+            try(com.shatteredpixel.shatteredpixeldungeon.actors.CoopKnowledge.Scope ignored=knowledge.seat(0)){
+                Dungeon.init();
+            }
             Random.initCoopBase();
             if(diagnostic){Dungeon.depth=1;Dungeon.branch=TowerLevel.BRANCH;}
             // The content generation profile remains the primary's. Initial
             // companion items do not consume a second global limited bag drop.
             Hero companion = new Hero();
             companion.enableIndependentQuickSlots();
-            companion.live();
-            HeroRandomizer.setupNewRun(companion, second);
-            second.initHero(companion);
-            Level floor = CoopResourceBudget.generate(diagnostic?0:CoopResourceBudget.VERSION,Dungeon::newLevel);
+            try(com.shatteredpixel.shatteredpixeldungeon.actors.CoopKnowledge.Scope ignored=knowledge.seat(1)){
+                companion.live();
+                HeroRandomizer.setupNewRun(companion, second);
+                second.initHero(companion);
+            }
+            Level floor;
+            try(com.shatteredpixel.shatteredpixeldungeon.actors.CoopKnowledge.Scope ignored=knowledge.seat(-1)){
+                floor=CoopResourceBudget.generate(diagnostic?0:CoopResourceBudget.VERSION,Dungeon::newLevel);
+            }
             requireAddress(floor,floorKey(Dungeon.depth,Dungeon.branch),diagnostic,chaos,false);
             Dungeon.installCoopInitialLevel(floor);
             companion.viewDistance = floor.viewDistance;
             int spawn = spawnBeside(floor, Dungeon.hero.pos);
             if (spawn < 0) throw new IllegalStateException("Generated entrance has no safe companion cell");
-            CoopParty party = CoopParty.attach(floor, Dungeon.hero, companion, spawn);
+            CoopParty party = CoopParty.attach(floor, Dungeon.hero, companion, spawn,hardcore,knowledge);
             if(chaos)party.enableChaosTowerDiagnostic();else if(diagnostic)party.enableOrdinaryTowerDiagnostic();else party.enableNewResourceBudget();
             return new CoopGeneratedRun(floor, party, diagnostic,chaos);
         } catch (RuntimeException | Error error) {

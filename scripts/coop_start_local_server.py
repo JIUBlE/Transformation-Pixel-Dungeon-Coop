@@ -95,27 +95,60 @@ def private_state(path: Path, package: Path) -> Path:
     return path
 
 
-def room_config(state: Path, manifest: dict, seed: int | None, hero0: str | None, hero1: str | None) -> dict:
+def room_config(state: Path, manifest: dict, seed: int | None, hero0: str | None, hero1: str | None,
+                hardcore: bool | None = None) -> dict:
+    if hardcore is not None and type(hardcore) is not bool:
+        raise ValueError("Invalid room mode")
     path = state / "room-config.json"
-    if path.exists() or path.is_symlink():
+    legacy_keys = {"commit", "protocol", "seed", "hero0", "hero1", "slot0", "slot1"}
+    existing = path.exists() or path.is_symlink()
+    if existing:
         if path.is_symlink() or not path.is_file() or (os.name != "nt" and path.stat().st_mode & 0o077):
             raise ValueError("Private room identity must be a 0600 regular file")
         config = json.loads(path.read_text(encoding="utf-8"))
+        # A pre-mode identity is ordinary; do not alter its private record or
+        # invent a mode for a different commit/protocol. The actual authority
+        # also verifies the saved mode before opening its listener.
+        if isinstance(config, dict) and set(config) == legacy_keys:
+            config = dict(config, hardcore=False)
     else:
+        # Never fabricate a new identity/mode around an existing room whose
+        # original private identity was removed; restore that identity instead.
+        checkpoint = state / "room" / "coop-room-v1.dat"
+        if checkpoint.exists() or checkpoint.is_symlink():
+            raise ValueError("Existing room is missing its private identity; restore it or use a new state directory")
         config = {"commit": manifest["commit"], "protocol": manifest["protocol"],
                   "seed": seed if seed is not None else 123456789, "hero0": hero0 or "WARRIOR", "hero1": hero1 or "MAGE",
+                  "hardcore": hardcore is True,
                   "slot0": secrets.token_hex(32), "slot1": secrets.token_hex(32)}
-        with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as f:
-            json.dump(config, f, indent=2); f.write("\n")
-    if (set(config) != {"commit", "protocol", "seed", "hero0", "hero1", "slot0", "slot1"}
+    if (not isinstance(config, dict) or set(config) != legacy_keys | {"hardcore"}
             or config["commit"] != manifest["commit"] or config["protocol"] != manifest["protocol"]
+            or type(config["hardcore"]) is not bool
             or type(config["seed"]) is not int or not -(2**63) <= config["seed"] < 2**63
             or config["hero0"] not in HEROES or config["hero1"] not in HEROES
             or not all(isinstance(config[key], str) and re.fullmatch(r"[a-f0-9]{64}", config[key]) for key in ("slot0", "slot1"))
             or config["slot0"] == config["slot1"]
-            or any(value is not None and config[key] != value for key, value in (("seed", seed), ("hero0", hero0), ("hero1", hero1)) )):
+            or any(value is not None and config[key] != value for key, value in (("seed", seed), ("hero0", hero0), ("hero1", hero1), ("hardcore", hardcore)) )):
         raise ValueError("Room identity/configuration mismatch; use a new private state directory, never overwrite a room")
+    if not existing:
+        with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as f:
+            json.dump(config, f, indent=2); f.write("\n")
     return config
+
+
+def native_room_mode(config: dict) -> str:
+    if type(config.get("hardcore")) is not bool:
+        raise ValueError("Invalid stored room mode")
+    return "HARDCORE" if config["hardcore"] else "NORMAL"
+
+
+def add_room_mode_argument(parser: argparse.ArgumentParser) -> None:
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--hardcore", dest="hardcore", action="store_true",
+                      help="Create a hardcore room (individual discovery and identification), or require an existing hardcore room")
+    mode.add_argument("--normal", dest="hardcore", action="store_false",
+                      help="Create an ordinary shared-discovery/identification room, or require an existing ordinary room")
+    parser.set_defaults(hardcore=None)
 
 
 def private_env(config: dict) -> dict:
@@ -143,10 +176,11 @@ def invites(package: Path, state: Path, config: dict, env: dict) -> Path:
     return output
 
 
-def launch(package: Path, state_arg: Path | None, seed: int | None, hero0: str | None, hero1: str | None, java: str) -> int:
+def launch(package: Path, state_arg: Path | None, seed: int | None, hero0: str | None, hero1: str | None, java: str,
+           hardcore: bool | None = None) -> int:
     manifest, archive = safe_manifest(package)
     state = private_state(state_arg or Path.home() / ".tpd-coop-diagnostics" / manifest["commit"][:12], package)
-    config = room_config(state, manifest, seed, hero0, hero1)
+    config = room_config(state, manifest, seed, hero0, hero1, hardcore)
     env = private_env(config)
     version = subprocess.run([java, "-version"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, check=True).stdout
     match = re.search(r'version "(\d+)', version)
@@ -159,13 +193,13 @@ def launch(package: Path, state_arg: Path | None, seed: int | None, hero0: str |
     room.mkdir(mode=0o700, exist_ok=True)
     if not room.is_dir() or (os.name != "nt" and room.stat().st_mode & 0o077):
         raise ValueError("Room must be a private directory")
-    print(f"LOCAL diagnostic only. Protocol {config['protocol']}, {HOST}:{PORT}.")
+    print(f"LOCAL diagnostic only. Protocol {config['protocol']}, {HOST}:{PORT}; room mode {native_room_mode(config)}.")
     print("Private player-1.txt and player-2.txt are in:", invitation_dir)
     print("Send each file only to its matching player. Stop server with Ctrl+C; no VPS or external listeners.", flush=True)
     with tempfile.TemporaryDirectory(prefix="runtime-", dir=state) as runtime:
         extract_runtime(archive, Path(runtime))
         command = [java, "-Dfile.encoding=UTF-8", "-cp", "lib/*", ENTRY, "assets", str(room), str(PORT),
-                   str(config["seed"]), config["hero0"], config["hero1"]]
+                   str(config["seed"]), config["hero0"], config["hero1"], native_room_mode(config)]
         process = subprocess.Popen(command, cwd=runtime, env=env)
         try:
             return process.wait()
@@ -198,7 +232,51 @@ def selftest() -> None:
             pass
         else:
             raise AssertionError("Existing private room was silently reconfigured")
-        print("PASS local private room identity retained; independent tokens; loopback-only environment")
+        assert initial["hardcore"] is False and native_room_mode(initial) == "NORMAL"
+        ordinary_bytes = (state / "room-config.json").read_bytes()
+        try:
+            room_config(state, manifest, None, None, None, True)
+            raise AssertionError("Ordinary room mode changed")
+        except ValueError:
+            pass
+        assert (state / "room-config.json").read_bytes() == ordinary_bytes
+        hard = Path(temporary) / "hard"
+        hard.mkdir(mode=0o700)
+        created = room_config(hard, manifest, None, None, None, True)
+        assert created["hardcore"] is True and native_room_mode(created) == "HARDCORE"
+        assert room_config(hard, manifest, None, None, None) == created
+        hard_bytes = (hard / "room-config.json").read_bytes()
+        for expected in (False, 1):
+            try:
+                room_config(hard, manifest, None, None, None, expected)
+                raise AssertionError("Hardcore room mode changed or non-boolean accepted")
+            except ValueError:
+                pass
+        assert (hard / "room-config.json").read_bytes() == hard_bytes
+        legacy = Path(temporary) / "legacy"
+        legacy.mkdir(mode=0o700)
+        record = {k: v for k, v in initial.items() if k != "hardcore"}
+        identity = legacy / "room-config.json"
+        with os.fdopen(os.open(identity, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as f:
+            json.dump(record, f)
+        legacy_bytes = identity.read_bytes()
+        assert room_config(legacy, manifest, None, None, None)["hardcore"] is False
+        try:
+            room_config(legacy, manifest, None, None, None, True)
+            raise AssertionError("Legacy ordinary identity changed mode")
+        except ValueError:
+            pass
+        assert identity.read_bytes() == legacy_bytes
+        orphan = Path(temporary) / "orphan"
+        (orphan / "room").mkdir(mode=0o700, parents=True)
+        (orphan / "room" / "coop-room-v1.dat").write_bytes(b"existing-room-marker")
+        try:
+            room_config(orphan, manifest, None, None, None, True)
+            raise AssertionError("Existing room was assigned a fabricated new identity")
+        except ValueError:
+            pass
+        assert not (orphan / "room-config.json").exists()
+        print("PASS local private room identity retained; independent tokens; loopback-only environment; ordinary default, explicit hardcore, immutable restart and legacy ordinary")
 
 
 def main() -> int:
@@ -208,6 +286,7 @@ def main() -> int:
     parser.add_argument("--hero0", choices=sorted(HEROES))
     parser.add_argument("--hero1", choices=sorted(HEROES))
     parser.add_argument("--java", default="java")
+    add_room_mode_argument(parser)
     parser.add_argument("--selftest", action="store_true")
     args = parser.parse_args()
     try:
@@ -215,7 +294,7 @@ def main() -> int:
             selftest(); return 0
         if args.seed is not None and not -(2**63) <= args.seed < 2**63:
             raise ValueError("Invalid seed")
-        return launch(Path(__file__).resolve().parent, args.state_dir, args.seed, args.hero0, args.hero1, args.java)
+        return launch(Path(__file__).resolve().parent, args.state_dir, args.seed, args.hero0, args.hero1, args.java, args.hardcore)
     except (ValueError, KeyError, TypeError, OSError, RuntimeError, zipfile.BadZipFile, subprocess.SubprocessError) as exc:
         print("Local server stopped:", str(exc).splitlines()[0], file=sys.stderr)
         return 1

@@ -111,6 +111,20 @@ public final class CoopParty implements AutoCloseable {
     private static final float COMBAT_LINGER = 2f;
 
     private final Hero primary, companion;
+    private final boolean hardcore;
+    private final CoopKnowledge knowledge;
+    private final CoopPrivateTerrain privateTerrain;
+    /** Immutable room setting; only gameplay information is affected. */
+    public boolean hardcore(){return hardcore;}
+    public CoopKnowledge knowledge(){return knowledge;}
+    public int cameraSlot(int slot){return life(slot)==Life.LOST&&!failed()?1-slot:slot;}
+    public boolean[] renderMask(int slot){
+        return hardcore?heroes()[cameraSlot(slot)].fieldOfView:floor.heroFOV;
+    }
+    int[] privateTerrainFor(int slot){return privateTerrain.terrain(floor,cameraSlot(slot));}
+    void updatePrivateTerrain(){
+        if(hardcore)privateTerrain.observe(floor,primary.fieldOfView,companion.fieldOfView);
+    }
     private Level floor;
     // Explicit local diagnostic capability, never granted by network input or a normal room restore.
     private boolean ordinaryTowerDiagnostic,chaosTowerDiagnostic;
@@ -138,13 +152,20 @@ public final class CoopParty implements AutoCloseable {
     /** A native Foresight scan reveals exactly its scanned cells to the team,
      * not unrelated terrain previously discovered elsewhere. */
     public void noteCoopMappedCell(Hero reader,int cell){
-        if(contains(reader)&&floor==Dungeon.level&&cell>=0&&cell<floor.length())mappingCells.set(cell);
+        if(contains(reader)&&floor==Dungeon.level&&cell>=0&&cell<floor.length()){
+            mappingCells.set(cell);
+            if(hardcore)privateTerrain.map(floor,slotOf(reader),cell);
+        }
     }
     java.util.BitSet takeCoopMappedCells(){
         java.util.BitSet result=(java.util.BitSet)mappingCells.clone();
         mappingCells.clear();return result;
     }
-    void noteCoopMapping(){mappingRevealed=true;}
+    void noteCoopMapping(Hero reader){
+        mappingRevealed=true;
+        if(hardcore&&contains(reader))for(int cell=0;cell<floor.length();cell++)
+            if(floor.discoverable[cell])privateTerrain.map(floor,slotOf(reader),cell);
+    }
     boolean takeCoopMapping(){boolean value=mappingRevealed;mappingRevealed=false;return value;}
     private final CoopWondrousReturn wondrousReturn=new CoopWondrousReturn();
     private final long[] wondrousWeaponFizzle={0L,0L};
@@ -1418,7 +1439,10 @@ public final class CoopParty implements AutoCloseable {
     private java.util.HashSet<Integer> visibleThreats = new java.util.HashSet<>();
     private java.util.HashSet<Integer> closeThreats = new java.util.HashSet<>();
 
-    private CoopParty(Level floor, Hero primary, Hero companion) {
+    private CoopParty(Level floor, Hero primary, Hero companion, boolean hardcore, CoopKnowledge knowledge) {
+        this.hardcore=hardcore;
+        this.knowledge=java.util.Objects.requireNonNull(knowledge);
+        this.privateTerrain=new CoopPrivateTerrain();
         this.floor = floor;
         this.primary = primary;
         this.companion = companion;
@@ -1426,6 +1450,10 @@ public final class CoopParty implements AutoCloseable {
     }
 
     public static CoopParty attach(Level floor, Hero primary, Hero companion, int companionCell) {
+        return attach(floor,primary,companion,companionCell,false,new CoopKnowledge(false));
+    }
+    public static CoopParty attach(Level floor, Hero primary, Hero companion, int companionCell,
+                                   boolean hardcore,CoopKnowledge knowledge) {
         if (installed != null || floor == null || floor != Dungeon.level || primary == null
                 || primary != Dungeon.hero || companion == null || companion == primary
                 || !primary.isAlive() || !companion.isAlive()
@@ -1436,7 +1464,7 @@ public final class CoopParty implements AutoCloseable {
                 || Actor.findChar(companionCell) != null) {
             throw new IllegalArgumentException("Invalid cooperative floor or companion spawn");
         }
-        CoopParty party = new CoopParty(floor, primary, companion);
+        CoopParty party = new CoopParty(floor, primary, companion,hardcore,knowledge);
         companion.pos = companionCell;
         Actor.add(companion);
         installed = party;
@@ -1474,6 +1502,9 @@ public final class CoopParty implements AutoCloseable {
         SpiritHawk.validateRestored(visited.values(),primary,companion);
         validateEndgame();
         Bundle b=new Bundle();b.put("generation",floorGeneration);b.put("inputs",inputs.checkpoint());
+        b.put("hardcore",hardcore);
+        b.put("knowledge",knowledge.checkpoint());
+        if(hardcore)b.put("private_terrain",privateTerrain.checkpoint(visited));
         b.put("wondrous_return",wondrousReturn.checkpoint());
         for(int i=0;i<2;i++)b.put("wondrous_weapon_fizzle_"+i,wondrousWeaponFizzle[i]);
         b.put("mastery_unlocked",masteryUnlocked);
@@ -1581,7 +1612,13 @@ public final class CoopParty implements AutoCloseable {
             DeathMark.validateRestored(other,primary,companion);
         }
         SpiritHawk.validateRestored(visited.values(),primary,companion);
-        CoopParty p=new CoopParty(floor,primary,companion);
+        Boolean savedMode=b.getTyped("hardcore",Boolean.class);
+        if(b.contains("hardcore")&&savedMode==null)throw new IllegalArgumentException("Invalid hardcore mode");
+        boolean hardcore=Boolean.TRUE.equals(savedMode);
+        if(hardcore!=b.contains("private_terrain"))throw new IllegalArgumentException("Missing or unexpected private terrain");
+        CoopParty p=new CoopParty(floor,primary,companion,hardcore,
+                CoopKnowledge.restore(hardcore,b.contains("knowledge")?b.getBundle("knowledge"):null));
+        if(hardcore)p.privateTerrain.restore(visited,b.getBundle("private_terrain"));
         String[] states=b.getStringArray("life");float[] guard=b.getFloatArray("guard");int[] view=b.getIntArray("view");
         long generation=b.getLong("generation");
         if(states==null||states.length!=2||guard==null||guard.length!=2||view==null||view.length!=2
@@ -3355,6 +3392,7 @@ public final class CoopParty implements AutoCloseable {
             floor.heroFOV[cell] = primary.fieldOfView[cell] || companion.fieldOfView[cell];
             floor.visited[cell] |= floor.heroFOV[cell];
         }
+        updatePrivateTerrain();
         java.util.HashSet<Integer> nowVisible = new java.util.HashSet<>();
         java.util.HashSet<Integer> nowClose = new java.util.HashSet<>();
         for (Mob mob : floor.mobs.toArray(new Mob[0])) {

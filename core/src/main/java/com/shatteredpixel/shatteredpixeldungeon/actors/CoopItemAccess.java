@@ -81,7 +81,7 @@ final class CoopItemAccess {
     private HashMap<Integer,StaffImbueQuote> staffQuotes=new HashMap<>();
     private void refreshStaffQuotes(CoopParty party){
         HashMap<Integer,StaffImbueQuote> old=staffQuotes,fresh=new HashMap<>();
-        for(int slot=0;slot<2;slot++){
+        for(int slot=0;slot<2;slot++)try(CoopKnowledge.Scope ignored=party.knowledge().seat(slot)){
             Hero owner=party.heroes()[slot];
             if(!party.canTrade(owner)||party.hasPendingRead(owner))continue;
             for(Item source:owner.belongings)if(source instanceof MagesStaff){

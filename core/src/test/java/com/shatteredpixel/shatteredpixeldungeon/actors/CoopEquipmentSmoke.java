@@ -50,6 +50,10 @@ import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopHeadlessRuntim
 import java.nio.file.Files;
 import java.nio.file.Paths;
 import static com.shatteredpixel.shatteredpixeldungeon.actors.CoopItemTransferSmoke.*;
+import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
+import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfFrost;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff;
+import java.util.List;
 
 public final class CoopEquipmentSmoke {
     static void act(CoopGeneratedRun r,Hero h,Kind kind,int id,int amount,boolean valid) {
@@ -4152,4 +4156,48 @@ public final class CoopEquipmentSmoke {
         }
     }
 
+    /** Foreign actor frame refresh must retain a genuine private staff imbue quote. */
+    public static final class KnowledgeStaffSmoke {
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);boolean hardcore=Boolean.parseBoolean(args[1]);
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-knowledge-staff-"),"0.3.2fix1",1006);
+            SPDSettings.randomMode(true);
+            try(CoopGeneratedRun run=CoopGeneratedRun.startProduction(123456789L,HeroClass.MAGE,HeroClass.MAGE,hardcore)){
+                CoopTransitionSmoke.clearThreats(run);
+                Hero owner=run.party.heroes()[seat],peer=run.party.heroes()[1-seat];
+                check(owner.randomMode&&peer.randomMode,"native random-mode fixture");
+                Wand frost=(Wand)new WandOfFrost().random();
+                check(frost.collect(owner.belongings.backpack)&&new ScrollOfIdentify().collect(owner.belongings.backpack),"native physical wand and identify scroll");
+                MagesStaff staff=owner.belongings.getItem(MagesStaff.class);
+                check(staff!=null&&staff.wand()!=null&&staff.levelKnown&&staff.wand()!=frost,"actual native starting staff");
+                Item id=owner.belongings.getItem(ScrollOfIdentify.class);
+                check(id!=null,"actual identify source");
+                act(run,owner,Kind.READ_TARGET_SCROLL,handle(run,owner,id),handle(run,owner,frost),true);
+                run.party.knowledge().runAs(seat,()->check(frost.isIdentified(),"owner physically fully identified wand"));
+                run.party.knowledge().runAs(1-seat,()->check(frost.isKnown()==!hardcore,"foreign reader personal type state"));
+                // The current owner action/own projection have previously generated
+                // the proper quote. Now commit a genuine action by the other seat.
+                int sid=handle(run,owner,staff),wid=handle(run,owner,frost);
+                long revision=run.driver.journal().snapshot(seat).revision;
+                act(run,peer,Kind.WAIT,-1,0,true);
+                List<CoopWorldJournal.Frame> frames=run.driver.journal().after(seat,revision);
+                check(frames!=null&&!frames.isEmpty(),"actual retained foreign action frame");
+                CoopWorldJournal.Frame frame=frames.get(frames.size()-1);
+                check(frame.event.kind==Kind.WAIT,"foreign native WAIT receipt");
+                int quote=0,preview=Integer.MIN_VALUE;
+                for(CoopWorldJournal.InventoryItem item:frame.inventory)if(item.handle==sid){
+                    int[] offers=item.staffImbueOffers();
+                    for(int i=0;i<offers.length;i+=3)if(offers[i]==wid){quote=offers[i+1];preview=offers[i+2];}
+                }
+                check(quote>0&&preview==staff.imbuedLevel(frost),"known native preview not lost in a foreign action frame");
+                final int q=quote;
+                check(run.party.knowledge().withSeat(seat,()->run.party.itemAccess().staffQuote(owner,seat,sid,q))!=null,
+                        "disclosed private quote validates under its actual reader");
+                act(run,owner,Kind.STAFF_IMBUE,sid,q,true);
+                check(staff.wand()==frost&&owner.belongings.getItem(WandOfFrost.class)==null
+                        &&peer.belongings.getItem(MagesStaff.class)!=staff,"native successful physical imbue and separate peer custody");
+                System.out.println("PASS actual cross-seat native staff quote and imbue seat="+seat+" hardcore="+hardcore);
+            }
+        }
+    }
 }
