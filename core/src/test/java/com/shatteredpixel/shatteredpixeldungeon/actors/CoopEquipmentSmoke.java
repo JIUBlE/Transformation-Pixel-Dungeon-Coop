@@ -10,6 +10,8 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Fire;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.CursedFlame;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Electricity;
+import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Inferno;
+import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blizzard;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ToxicGas;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ConfusionGas;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.CorrosiveGas;
@@ -9650,12 +9652,14 @@ public final class CoopEquipmentSmoke {
                 case "PotionOfLevitation":return ConfusionGas.class;
                 case "exotic.PotionOfCorrosiveGas":return CorrosiveGas.class;
                 case "exotic.PotionOfShroudingFog":return com.shatteredpixel.shatteredpixeldungeon.actors.blobs.SmokeScreen.class;
+                case "brews.InfernalBrew":return Inferno.class;
                 case "brews.ShockingBrew":return Electricity.class;
                 case "exotic.PotionOfStormClouds":return com.shatteredpixel.shatteredpixeldungeon.actors.blobs.StormCloud.class;
                 default:throw new AssertionError("unsupported test bottle");
             }
         }
         static Hero owner(Blob b,int cell){
+            if(b instanceof Inferno)return ((Inferno)b).provenOwnerAt(cell);
             if(b instanceof Electricity)return ((Electricity)b).provenOwnerAt(cell);
             if(b instanceof Fire)return ((Fire)b).provenOwnerAt(cell);
             if(b instanceof ToxicGas)return ((ToxicGas)b).provenOwnerAt(cell);
@@ -9667,6 +9671,7 @@ public final class CoopEquipmentSmoke {
             return ((com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ParalyticGas)b).provenOwnerAt(cell);
         }
         static Blob seed(String family,int cell,Hero h){
+            if(type(family)==Inferno.class)return Inferno.seedFromCast(cell,MIX,h);
             if(type(family)==Electricity.class)return Electricity.seedFromCast(cell,MIX,h);
             if(type(family)==Fire.class)return Fire.seedFromCast(cell,MIX,h);
             if(type(family)==ToxicGas.class)return ToxicGas.seedFromCast(cell,MIX,h);
@@ -9678,7 +9683,7 @@ public final class CoopEquipmentSmoke {
         }
         static boolean fog(String family){return type(family)==com.shatteredpixel.shatteredpixeldungeon.actors.blobs.SmokeScreen.class;}
         static boolean storm(String family){return type(family)==com.shatteredpixel.shatteredpixeldungeon.actors.blobs.StormCloud.class;}
-        static boolean ring(String family){return type(family)==CorrosiveGas.class||fog(family)||storm(family);}
+        static boolean ring(String family){return type(family)==CorrosiveGas.class||fog(family)||storm(family)||type(family)==Inferno.class;}
         static boolean legal(Level f,int cell){return f.insideMap(cell)&&(f.passable[cell]||cell==f.entrance());}
         static void delay(Blob b){
             if(!Actor.all().contains(b))com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene.add(b);
@@ -9690,7 +9695,7 @@ public final class CoopEquipmentSmoke {
             for(Class<? extends Blob> k:java.util.Arrays.<Class<? extends Blob>>asList(Fire.class,CursedFlame.class,Freezing.class,ToxicGas.class,
                     ConfusionGas.class,com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ParalyticGas.class,
                     CorrosiveGas.class,com.shatteredpixel.shatteredpixeldungeon.actors.blobs.SmokeScreen.class,
-                    com.shatteredpixel.shatteredpixeldungeon.actors.blobs.StormCloud.class,Electricity.class)){
+                    com.shatteredpixel.shatteredpixeldungeon.actors.blobs.StormCloud.class,Electricity.class,Inferno.class,Blizzard.class)){
                 Blob field=r.floor.blobs.get(k);if(field!=null)field.fullyClear();
             }
             CursedFlame marker=null;Blob previous=null;Hero source=r.party.heroes()[seat];
@@ -9737,7 +9742,7 @@ public final class CoopEquipmentSmoke {
                 if(type(family)==Fire.class&&i==cell)expected=0; // native splash clears prior center fire
                 if(affected.get(i)){
                     if(ring(family)){
-                        int amount=fog(family)?180:storm(family)?120:25;
+                        int amount=fog(family)?180:storm(family)||type(family)==Inferno.class?120:25;
                         // Native exotic ring moves each walled-neighbour
                         // contribution back to its non-solid center.
                         expected+=i==cell?amount*(10-affected.cardinality()):amount;
@@ -9783,6 +9788,7 @@ public final class CoopEquipmentSmoke {
         }
         static void tick(CoopGeneratedRun r,int seat,String family,boolean mixed)throws Exception{tick(r,seat,family,mixed,false);}
         static void tick(CoopGeneratedRun r,int seat,String family,boolean mixed,boolean downed)throws Exception{
+            if(type(family)==Inferno.class){ChasmInfernoSmoke.tick(r,seat,mixed,downed,null);return;}
             if(type(family)==Electricity.class){ChasmElectricSmoke.tick(r,seat,mixed,downed,null);return;}
             int cell=verifyField(r,seat,family,mixed);java.util.BitSet affected=geometry(r,family,cell);
             Blob field=r.floor.blobs.get(type(family));Blob marker=r.floor.blobs.get(CursedFlame.class);marker.fullyClear();
@@ -9965,7 +9971,7 @@ public final class CoopEquipmentSmoke {
                 final int cell=c;
                 check(owner.fieldOfView[cell]&&!peer.fieldOfView[cell]&&r.floor.heroFOV[cell],"actual sole witness, not global primary or borrowed peer FOV");
                 CoopDM300Smoke.event(r,()->unit.shatterForCoopChasmArrival(cell));
-                if(type(family)==Electricity.class){
+                if(type(family)==Electricity.class||type(family)==Inferno.class){
                     // Brews are intrinsically known in the original game,
                     // and native Shocking shatter never identifies a potion.
                     check(unit.isKnown()&&!r.party.knowsType(owner,unit.getClass())&&!r.party.knowsType(peer,unit.getClass()),
@@ -10541,6 +10547,39 @@ public final class CoopEquipmentSmoke {
             }
             check(Dungeon.hero==r.party.heroes()[0],"no singleton hero swap");
         }
+        // Controlled native trap event while an actual zero-time selector is
+        // open. Exercise the original trigger, not a mutation of pending state.
+        static void pending(CoopGeneratedRun r,int seat){
+            CoopTransitionSmoke.clearThreats(r);
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            h.upLevel(10);fixtureRanks(h);fixtureRanks(p);
+            int c=CoopWandAreaSmoke.blastCenter(r);
+            CoopFirstShopSmoke.moveFixture(r,h,c-1);
+            CoopFirstShopSmoke.moveFixture(r,p,c+2);
+            Talent old=seat==0?Talent.IRON_STOMACH:Talent.ENERGIZING_MEAL;
+            check(h.talents.get(1).containsKey(old),"actual metamorph source");
+            Item scroll=new com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfMetamorphosis();
+            check(scroll.collect(h.belongings.backpack),"actual physical scroll");
+            int code=CoopMetamorph.encode(2,old.ordinal()+1,Talent.TalentType.RESOURCE.ordinal());
+            r.party.refreshVision();
+            act(r,h,Kind.READ_TARGET_SCROLL,handle(r,h,scroll),code,true);
+            CoopMetamorph.Selection choice=r.party.pendingMetamorph(h);
+            check(choice!=null&&!choice.preserve&&r.party.pendingReadToken(h)>0&&!h.belongings.contains(scroll),
+                    "actual native pending consumed scroll");
+            java.util.Map<Talent,Integer> a=tree(h),b=tree(p);
+            long action=h.actionSpendCount(),other=p.actionSpendCount();
+            Level.set(c,Terrain.TRAP);
+            Trap t=new com.shatteredpixel.shatteredpixeldungeon.levels.traps.TransformationTrap();
+            r.floor.setTrap(t,c).reveal();
+            t.trigger();
+            verify(r,seat,a,true);verify(r,1-seat,b,false);
+            check(!t.active&&r.party.pendingMetamorph(h)==null&&r.party.pendingReadToken(h)==0
+                    &&!r.party.hasPendingRead(h)&&h.belongings.getItem(scroll.getClass())==null
+                    &&h.actionSpendCount()==action&&p.actionSpendCount()==other,
+                    "original forced change closes stale selector with no new spend or duplicate scroll");
+            check(!r.party.hasPendingRead(p),"peer selector unaffected");
+            check(r.checkpoint()!=null,"actual owner-private state checkpoint");
+        }
         static int[] encoded(CoopGeneratedRun r,int slot){
             java.util.List<CoopWorldJournal.TalentView> t=r.driver.journal().snapshot(slot).talents;
             int[] out=new int[t.size()*3];int i=0;
@@ -10555,7 +10594,7 @@ public final class CoopEquipmentSmoke {
                     for(int i=0;i<2;i++)check(java.util.Arrays.equals(encoded(r,i),room.read().getIntArray("tree"+i)),"actual own native tree restored");
                 }
             }else try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
-                exercise(r,seat,mode);
+                if(mode.equals("pending"))pending(r,seat);else exercise(r,seat,mode);
                 if(mode.equals("write"))try(CoopRoomStore room=new CoopRoomStore(Paths.get(args[2]))){
                     com.watabou.utils.Bundle b=r.checkpoint();for(int i=0;i<2;i++)b.put("tree"+i,encoded(r,i));room.write(b);
                 }
@@ -10701,6 +10740,132 @@ public final class CoopEquipmentSmoke {
                 tick(r,seat,mixed,false,args[3]);
             }
             System.out.println("PASS native actual Chasm electric persisted water/ground/actors seat="+seat+" mixed="+mixed+" mode="+args[2]);
+        }
+    }
+
+    /** Actual ownerless InfernalBrew chasm arrival, delayed native flame
+     * effects on people, ground items, plants, terrain and opposing clouds. */
+    public static final class ChasmInfernoSmoke {
+        static final String FAMILY="brews.InfernalBrew";
+        static void tick(CoopGeneratedRun r,int seat,boolean mixed,boolean downed,String path)throws Exception{
+            int c=ChasmTypedBottleSmoke.verifyField(r,seat,FAMILY,mixed);
+            java.util.BitSet affected=ChasmTypedBottleSmoke.geometry(r,FAMILY,c);
+            Inferno field=(Inferno)r.floor.blobs.get(Inferno.class);
+            r.floor.blobs.get(CursedFlame.class).fullyClear();
+            for(int i=0;i<r.floor.length();i++)if(!affected.get(i)&&field.cur[i]>0)field.clear(i);
+            CoopTransitionSmoke.clearThreats(r);Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            h.HP=h.HT;peer.HP=peer.HT;
+            int far=-1,ground=-1,opposing=-1;
+            for(int i=0;i<r.floor.length();i++)if(ChasmElectricSmoke.free(r,i)&&!affected.get(i)&&r.floor.distance(i,c)>5){far=i;break;}
+            check(far>=0,"actual distant dry unaffected teammate");
+            CoopFirstShopSmoke.moveFixture(r,peer,far);CoopFirstShopSmoke.moveFixture(r,h,c);
+            for(int i=affected.nextSetBit(0);i>=0;i=affected.nextSetBit(i+1))if(ChasmElectricSmoke.free(r,i)&&i!=c){
+                if(ground<0)ground=i;else if(opposing<0)opposing=i;
+            }
+            // A true radius-one arrival can occupy a narrow dead-end. The
+            // ground fixture needs only one original non-stair affected cell.
+            check(ground>=0,"actual native affected ground fixture");
+            if(r.floor.water[c])Level.set(c,Terrain.EMPTY);
+            Level.set(ground,Terrain.HIGH_GRASS);r.floor.plant(new com.shatteredpixel.shatteredpixeldungeon.plants.Sungrass.Seed(),ground);
+            com.shatteredpixel.shatteredpixeldungeon.items.food.MysteryMeat raw=
+                    new com.shatteredpixel.shatteredpixeldungeon.items.food.MysteryMeat();
+            raw.quantity(2);ScrollOfIdentify scroll=new ScrollOfIdentify();Shortsword sword=new Shortsword();
+            Heap heap=r.floor.drop(raw,ground);r.floor.drop(scroll,ground);r.floor.drop(sword,ground);
+            check(heap.items.contains(raw)&&heap.items.contains(scroll)&&heap.items.contains(sword)&&r.floor.plants.get(ground)!=null,
+                    "actual physical meat, scroll, equipment and plant");
+            ChasmTypedBottleSmoke.delay(Blob.seed(c,8,Fire.class));
+            ChasmTypedBottleSmoke.delay(Blob.seed(ground,9,CursedFlame.class));
+            ChasmTypedBottleSmoke.delay(Blob.seed(ground,6,Freezing.class));
+            if(opposing>=0)ChasmTypedBottleSmoke.delay(Blob.seed(opposing,20,Blizzard.class));
+            if(downed){h.HP=1;h.damage(1000,new RockfallTrap(),DamageTag.UNAVOIDABLE);
+                check(r.party.life(seat)==CoopParty.Life.DOWNED,"actual physical downed body before native Inferno");}
+            int hp=h.HP,other=peer.HP;long a=r.party.combatStats().run(0).dealt,b=r.party.combatStats().run(1).dealt;
+            Actor.rebaseCoopActor(field,0f);ChasmElectricSmoke.tickDue(r,field);
+            check(Blob.volumeAt(c,Fire.class)==0&&Blob.volumeAt(ground,CursedFlame.class)==0&&Blob.volumeAt(ground,Freezing.class)==0,
+                    "actual native Inferno extinguishes competing Fire, CursedFlame and Freezing");
+            if(opposing>=0)check(Blob.volumeAt(opposing,Blizzard.class)==0&&Blob.volumeAt(opposing,Inferno.class)==0,
+                    "actual native opposite Blizzard/Inferno cancellation");
+            int sum=0;for(int v:field.cur)sum+=v;check(field.volume==sum&&sum>0,"actual native post-cancellation blob volume consistent");
+            check(r.floor.plants.get(ground)==null&&r.floor.map[ground]==Terrain.EMBERS&&heap.items.contains(sword)
+                    &&!heap.items.contains(raw)&&!heap.items.contains(scroll),"actual native original plant withered, vegetation destroyed, scroll burned and weapon preserved");
+            Item cooked=null;for(Item item:heap.items)if(item instanceof com.shatteredpixel.shatteredpixeldungeon.items.food.ChargrilledMeat)cooked=item;
+            check(cooked!=null&&cooked.quantity()==2,"actual original native meat cooking preserves quantity");
+            Burning burning=h.buff(Burning.class);
+            if(downed)check(h.HP==hp&&burning==null&&r.party.life(seat)==CoopParty.Life.DOWNED,"actual native nearby downed body protected");
+            else {
+                check(burning!=null&&burning.responsibleChar(h)==null&&field.provenOwnerAt(c)==null,"actual ambient native Burning no borrowed player cause");
+                ChasmElectricSmoke.tickDue(r,burning);check(h.HP<hp,"actual native delayed Burning damage");
+            }
+            check(peer.HP==other&&peer.buff(Burning.class)==null&&!r.party.friendlyFire()
+                    &&r.party.combatStats().run(0).dealt==a&&r.party.combatStats().run(1).dealt==b,
+                    "actual natural Inferno no borrowed seat credit or changed consent");
+            if(path!=null)try(CoopRoomStore room=new CoopRoomStore(Paths.get(path))){
+                com.watabou.utils.Bundle saved=r.checkpoint();saved.put("native_inferno_id",field.id());
+                saved.put("native_inferno_deadline",Actor.absoluteTime()+field.cooldown());saved.put("native_inferno_grid",field.cur.clone());
+                saved.put("native_inferno_ground",ground);saved.put("native_inferno_opposing",opposing);saved.put("native_inferno_hp",h.HP);
+                saved.put("native_inferno_burn",burning.id());saved.put("native_inferno_burn_deadline",Actor.absoluteTime()+burning.cooldown());
+                room.write(saved);
+            }
+        }
+        static void counter(CoopGeneratedRun r,int seat,boolean mixed)throws Exception{
+            int c=ChasmTypedBottleSmoke.verifyField(r,seat,FAMILY,mixed);
+            Inferno field=(Inferno)r.floor.blobs.get(Inferno.class);
+            java.util.BitSet affected=ChasmTypedBottleSmoke.geometry(r,FAMILY,c);
+            r.floor.blobs.get(CursedFlame.class).fullyClear();
+            for(int i=0;i<r.floor.length();i++)if(!affected.get(i)&&field.cur[i]>0)field.clear(i);
+            CoopTransitionSmoke.clearThreats(r);
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            int opposite=-1,far=-1,far2=-1;
+            for(int i=affected.nextSetBit(0);i>=0;i=affected.nextSetBit(i+1))
+                if(i!=c&&ChasmElectricSmoke.free(r,i)){opposite=i;break;}
+            for(int i=0;i<r.floor.length();i++)if(ChasmElectricSmoke.free(r,i)&&!affected.get(i)&&r.floor.distance(i,c)>5){
+                if(far<0)far=i;else {far2=i;break;}
+            }
+            check(opposite>=0&&far>=0&&far2>=0,"actual required native cancellation fixture");
+            CoopFirstShopSmoke.moveFixture(r,h,far);CoopFirstShopSmoke.moveFixture(r,peer,far2);
+            Blizzard cold=Blob.seed(opposite,42,Blizzard.class);ChasmTypedBottleSmoke.delay(cold);
+            check(cold.cur[opposite]==42&&field.cur[opposite]>0,"actual opposing original clouds both active");
+            int a=h.HP,b=peer.HP;
+            Actor.rebaseCoopActor(field,0f);ChasmElectricSmoke.tickDue(r,field);
+            check(cold.cur[opposite]==0&&cold.volume==0&&field.cur[opposite]==0,"actual native opposite Inferno and Blizzard mutually canceled");
+            int sum=0;for(int v:field.cur)sum+=v;check(sum==field.volume&&sum>0,"exact actual post-cancel active grid volume");
+            check(h.HP==a&&peer.HP==b&&h.buff(Burning.class)==null&&peer.buff(Burning.class)==null,
+                    "actual distant teammates unaffected by native counter");
+        }
+        static void read(CoopGeneratedRun r,int seat,com.watabou.utils.Bundle saved){
+            Inferno field=(Inferno)r.floor.blobs.get(Inferno.class);Hero h=r.party.heroes()[seat];Burning burning=h.buff(Burning.class);
+            int ground=saved.getInt("native_inferno_ground");Heap heap=r.floor.heaps.get(ground);boolean weapon=false,cooked=false,raw=false,scroll=false;
+            for(Item item:heap.items){
+                if(item instanceof Shortsword)weapon=true;
+                if(item instanceof com.shatteredpixel.shatteredpixeldungeon.items.food.ChargrilledMeat&&item.quantity()==2)cooked=true;
+                if(item instanceof com.shatteredpixel.shatteredpixeldungeon.items.food.MysteryMeat)raw=true;
+                if(item instanceof ScrollOfIdentify)scroll=true;
+            }
+            check(r.floor.map[ground]==Terrain.EMBERS&&r.floor.plants.get(ground)==null&&weapon&&cooked&&!raw&&!scroll,
+                    "actual cooked food, preserved weapon and terrain persisted without replay");
+            check(field.id()==saved.getInt("native_inferno_id")&&java.util.Arrays.equals(field.cur,saved.getIntArray("native_inferno_grid"))
+                    &&Math.abs(Actor.absoluteTime()+field.cooldown()-saved.getFloat("native_inferno_deadline"))<.001f
+                    &&field.provenOwnerAt(h.pos)==null&&burning!=null&&burning.id()==saved.getInt("native_inferno_burn")
+                    &&Math.abs(Actor.absoluteTime()+burning.cooldown()-saved.getFloat("native_inferno_burn_deadline"))<.001f
+                    &&burning.responsibleChar(h)==null&&h.HP==saved.getInt("native_inferno_hp"),
+                    "actual native flame grid and timed environmental Burning persisted");
+            int hp=h.HP;long a=r.party.combatStats().run(0).dealt,b=r.party.combatStats().run(1).dealt;
+            ChasmElectricSmoke.tickDue(r,burning);
+            check(h.HP<hp&&r.party.combatStats().run(0).dealt==a&&r.party.combatStats().run(1).dealt==b,
+                    "actual resumed original uncredited Burning without duplicate initial arrival");
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);boolean mixed=Boolean.parseBoolean(args[1]);
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-chasm-inferno-"),"0.3.2fix1",1006);
+            if(args[2].equals("read"))try(CoopRoomStore room=new CoopRoomStore(Paths.get(args[3]))){
+                com.watabou.utils.Bundle saved=room.read();try(CoopGeneratedRun r=CoopGeneratedRun.restore(saved)){
+                    CoopChainsSmoke.CoopHoneySmoke.connect(r);read(r,seat,saved);
+                }
+            }else try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                ChasmTypedBottleSmoke.prepare(r,seat,FAMILY,mixed);ChasmTypedBottleSmoke.arrive(r,seat,FAMILY,mixed);
+                if(args[2].equals("counter"))counter(r,seat,mixed);else tick(r,seat,mixed,false,args[3]);
+            }
+            System.out.println("PASS native actual Chasm Inferno persisted ground and actor effects seat="+seat+" mixed="+mixed+" mode="+args[2]);
         }
     }
 }

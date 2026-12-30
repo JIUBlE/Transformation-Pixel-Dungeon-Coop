@@ -26,6 +26,8 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.DamageTag;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Spear;
 import com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
@@ -81,6 +83,9 @@ public class GnollGuard extends Mob implements PhysicalRangedAttack {
 		super.damage(dmg, src, damageTags);
 	}
 
+	@Override protected Hero negativeTalentOwner(Char target){
+		return CoopParty.active()==null?super.negativeTalentOwner(target):target instanceof Hero&&CoopParty.active().contains(target)?(Hero)target:null;
+	}
 	@Override
 	public int damageRoll() {
 		if (enemy != null && !Dungeon.level.adjacent(pos, enemy.pos)){
@@ -93,7 +98,7 @@ public class GnollGuard extends Mob implements PhysicalRangedAttack {
 	@Override
 	public int attackProc(Char enemy, int damage, DamageTag... damageTags) {
 		int dmg = super.attackProc(enemy, damage, damageTags);
-		if (enemy == Dungeon.hero && !Dungeon.level.adjacent(pos, enemy.pos) && dmg > 12){
+		if ((CoopParty.active()==null?enemy==Dungeon.hero:CoopParty.active().contains(enemy)) && !Dungeon.level.adjacent(pos, enemy.pos) && dmg > 12){
 			GLog.n(Messages.get(this, "spear_warn"));
 		}
 		return dmg;

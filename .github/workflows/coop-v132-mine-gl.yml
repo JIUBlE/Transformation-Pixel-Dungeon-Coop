@@ -1,0 +1,66 @@
+name: v132 mine-gl (diagnostic)
+on:
+  push:
+    branches:
+      - coop/v132-reintegrated-ci
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: python3 scripts/privacy_guard.py --revision HEAD
+      - run: bash ./gradlew :core:verifyMessageEncoding :desktop:writeCoopGraphicsClasspath --no-problems-report --console=plain --no-daemon
+      - name: Native capability, original ladder geometry and all authentic protocol clients
+        run: |
+          set -euo pipefail
+          cp=$(cat desktop/build/coop-graphics/classpath.txt)
+          ui='com.shatteredpixel.shatteredpixeldungeon.actors.CoopTransitionSmoke$MiningUiSmoke'
+          terrain='com.shatteredpixel.shatteredpixeldungeon.actors.CoopTransitionSmoke$MiningTerrainSmoke'
+          npc='com.shatteredpixel.shatteredpixeldungeon.actors.CoopTransitionSmoke$MiningNpcSmoke'
+          branch='com.shatteredpixel.shatteredpixeldungeon.actors.CoopTransitionSmoke$MiningBranchSmoke'
+          java -Xmx600m -cp "$cp" "$ui" normal
+          for seat in 0 1; do for quest in 1 2; do
+            java -Xmx600m -cp "$cp" "$ui" npc "$seat" "$quest"
+            java -Xmx600m -cp "$cp" "$ui" terrain "$seat" "$quest"
+            java -Xmx600m -cp "$cp" "$npc" wire "$seat" "$quest" 2
+            java -Xmx600m -cp "$cp" "$terrain" wire "$seat" "$quest"
+            java -Xmx600m -cp "$cp" "$branch" wire-enter "$seat" "$quest"
+            java -Xmx600m -cp "$cp" "$branch" wire-return "$seat" "$quest"
+          done; done
+          java -Xmx600m -cp "$cp" com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke
+  real-two-gl:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        fixture: [seat0-npc, seat1-npc, seat0-terrain, seat1-terrain, seat0-spire, seat1-spire]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: python3 scripts/privacy_guard.py --revision HEAD
+      - run: bash ./gradlew :core:verifyMessageEncoding :core:coopNativeServerDist :desktop:writeCoopGraphicsClasspath --no-problems-report --console=plain --no-daemon
+      - name: Two genuine desktop viewers, on-screen pointer and original native private item
+        run: xvfb-run -a --server-args="-screen 0 1920x1080x24" python3 scripts/coop_graphical_smoke.py --server core/build/distributions/tpd-coop-native-*.zip --classpath desktop/build/coop-graphics/classpath.txt --mining-fixture ${{ matrix.fixture }} --screenshots mining-graphics
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-mining-${{ matrix.fixture }}
+          path: mining-graphics/game-*.png
+          if-no-files-found: warn
+          retention-days: 14

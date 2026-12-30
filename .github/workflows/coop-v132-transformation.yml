@@ -1,0 +1,41 @@
+name: v132 original Transformation Trap (diagnostic)
+on:
+  push:
+    branches: [coop/v132-reintegrated-ci]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  transformation:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        seat: [0, 1]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: python3 scripts/privacy_guard.py --revision HEAD
+      - run: bash ./gradlew :core:verifyMessageEncoding :desktop:writeCoopGraphicsClasspath --no-problems-report --console=plain --no-daemon
+      - name: Original talent metamorphosis, save-reload and two real TCP clients
+        run: |
+          set -euo pipefail
+          cp=$(cat desktop/build/coop-graphics/classpath.txt)
+          s=${{ matrix.seat }}
+          actor='com.shatteredpixel.shatteredpixeldungeon.actors.CoopEquipmentSmoke$TransformationTrapSmoke'
+          prior='com.shatteredpixel.shatteredpixeldungeon.actors.CoopEquipmentSmoke$ReclaimSpellActorSmoke'
+          wire='com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke$TransformationTrapNetworkSmoke'
+          for mode in natural-one natural-both natural-down pending off on self; do
+            java -Xmx600m -cp "$cp" "$actor" "$s" "$mode"
+          done
+          dir=$(mktemp -d)
+          java -Xmx600m -cp "$cp" "$actor" "$s" write "$dir"
+          java -Xmx600m -cp "$cp" "$actor" "$s" read "$dir"
+          for mode in safety friendly; do java -Xmx600m -cp "$cp" "$prior" "$s" "$mode"; done
+          for ff in false true; do java -Xmx600m -cp "$cp" "$wire" "$s" "$ff"; done

@@ -27,10 +27,6 @@ import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
-import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
-import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
-import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.RuneMark;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.FlavourBuff;
 import com.shatteredpixel.shatteredpixeldungeon.effects.SpellSprite;
@@ -58,42 +54,13 @@ public class WandOfMagicMissile extends DamageWand {
 		return 8+2*lvl;
 	}
 	
-    /** The selected enemy was already disclosed and validated by Wand. Use
-     * disclosed geometry to determine whether that aimed shot can be taken,
-     * then let the actual native missile ray hit a hidden earlier obstruction.
-     * Do not admit any empty pressure callback or unseen terrain path. */
-    boolean coopPrivateShotAllowed(Hero owner,int target,Ballistica actual){
-        CoopParty party=CoopParty.active();
-        if(party==null||!party.privateVision()||owner==null||!party.contains(owner))return false;
-        Ballistica disclosed=new Ballistica(owner.pos,target,collisionProperties(target),
-                ch->party.nativeActorDisclosed(ch,owner.fieldOfView));
-        if(disclosed.collisionPos!=target)return false;
-        for(int i=1;i<=disclosed.dist;i++)
-            if(!owner.fieldOfView[disclosed.path.get(i)])return false;
-        if(actual.collisionPos==target)return true;
-        if(actual.dist<1||actual.dist>=disclosed.dist
-                ||!actual.collisionPos.equals(disclosed.path.get(actual.dist)))return false;
-        Char obstruction=Actor.findChar(actual.collisionPos);
-        return obstruction!=null&&obstruction.blocksBallistica()
-                &&!party.nativeActorDisclosed(obstruction,owner.fieldOfView);
-    }
-
-    /** A hidden obstruction is a real impact, not permission to deliver a
-     * hostile attack or an unsupported RuneMark effect to an invalid actor. */
-    private boolean coopPrivateImpactAllowed(Char target){
-        CoopParty party=CoopParty.active();
-        if(!cooperativePhysicalCast()||!party.privateVision())return true;
-        return coopPrivateAreaDeliveryAllowed(target)&&!RuneMark.hasUnportedMark(target)
-                &&(target instanceof Mob&&target.alignment==Char.Alignment.ENEMY
-                    ||party.friendlyTarget(caster(),target));
-    }
 
 	@Override
 	public void onZap(Ballistica bolt) {
 				
 		Char ch = Actor.findChar( bolt.collisionPos );
 		if (ch != null) {
-			if (ch.rejectsAttackDelivery(caster())||!coopPrivateImpactAllowed(ch)) return;
+			if (ch.rejectsAttackDelivery(caster())||!coopPrivateDirectImpactAllowed(ch)) return;
 
 			wandProc(ch, chargesPerCast());
 			ch.damage(damageRoll(ch), this, DamageTag.MAGICAL);

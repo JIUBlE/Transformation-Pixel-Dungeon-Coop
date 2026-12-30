@@ -565,6 +565,37 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
         return this instanceof WandOfLightning || this instanceof WandOfDisintegration || this instanceof WandOfCorrosion || this instanceof WandOfFireblast || this instanceof WandOfCursedFlame || this instanceof WandOfBlastWave || this instanceof WandOfRegrowth;
     }
 
+    /** The selected enemy was already disclosed and validated by Wand. Use
+     * disclosed geometry to determine whether that aimed shot can be taken,
+     * then let the actual native projectile ray hit a hidden earlier obstruction.
+     * Do not admit any empty pressure callback or unseen terrain path. */
+    private boolean coopPrivateDisclosedRayAllowed(Hero owner,int target,Ballistica actual){
+        CoopParty party=CoopParty.active();
+        if(party==null||!party.privateVision()||owner==null||!party.contains(owner))return false;
+        Ballistica disclosed=new Ballistica(owner.pos,target,collisionProperties(target),
+                ch->party.nativeActorDisclosed(ch,owner.fieldOfView));
+        if(disclosed.collisionPos!=target)return false;
+        for(int i=1;i<=disclosed.dist;i++)
+            if(!owner.fieldOfView[disclosed.path.get(i)])return false;
+        if(actual.collisionPos==target)return true;
+        if(actual.dist<1||actual.dist>=disclosed.dist
+                ||!actual.collisionPos.equals(disclosed.path.get(actual.dist)))return false;
+        Char obstruction=Actor.findChar(actual.collisionPos);
+        return obstruction!=null&&obstruction.blocksBallistica()
+                &&!party.nativeActorDisclosed(obstruction,owner.fieldOfView);
+    }
+
+    /** A hidden obstruction is a real impact, not permission to deliver a
+     * hostile attack or an unsupported RuneMark effect to an invalid actor. */
+    protected final boolean coopPrivateDirectImpactAllowed(Char target){
+        CoopParty party=CoopParty.active();
+        if(!cooperativePhysicalCast()||!party.privateVision())return true;
+        return coopPrivateAreaDeliveryAllowed(target)&&!RuneMark.hasUnportedMark(target)
+                &&(target instanceof Mob&&target.alignment==Char.Alignment.ENEMY
+                    ||party.friendlyTarget(caster(),target));
+    }
+
+
     public boolean coopCanZap(Hero owner,int target) {
         CoopParty party = CoopParty.active();
         if (party == null || owner == null || !party.contains(owner) || party.ownerOf(this) != owner
@@ -632,8 +663,8 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
         if (this instanceof WandOfDisintegration) return ((WandOfDisintegration)this).coopReaches(shot,target);
         if (this instanceof WandOfFireblast || this instanceof WandOfRegrowth) return shot.path.indexOf(target)>0;
         if(this instanceof WandOfBlastWave)return shot.collisionPos==target&&((WandOfBlastWave)this).coopBlastAllowed(owner,shot);
-        if(party.privateVision()&&getClass()==WandOfMagicMissile.class)
-            return ((WandOfMagicMissile)this).coopPrivateShotAllowed(owner,target,shot);
+        if(party.privateVision()&&(getClass()==WandOfMagicMissile.class||getClass()==WandOfPrismaticLight.class))
+            return coopPrivateDisclosedRayAllowed(owner,target,shot);
         return shot.collisionPos == target;
     }
 

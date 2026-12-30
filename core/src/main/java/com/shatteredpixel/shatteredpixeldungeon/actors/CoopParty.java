@@ -2944,6 +2944,8 @@ public final class CoopParty implements AutoCloseable {
             return true;
         }
         if(kind==Kind.INTERACT_BOSS){
+            if(miningDiagnostic&&quantity==0&&Actor.findById(cell) instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollGeomancer)
+                return canStrikeGeomancer(h,(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollGeomancer)Actor.findById(cell));
             if(miningDiagnostic&&quantity==0&&Actor.findById(cell) instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.CrystalSpire)
                 return canStrikeSpire(h,(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.CrystalSpire)Actor.findById(cell));
             if(miningDiagnostic&&quantity==0&&Actor.findById(cell) instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith)
@@ -3105,6 +3107,26 @@ public final class CoopParty implements AutoCloseable {
             }
         }
         return picks==1&&owner.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.quest.Pickaxe.class)!=null;
+    }
+
+    /** Private native armored Geomancer pick interaction, not ordinary ATTACK. */
+    public int miningGeomancerId(Hero owner){
+        if(!miningDiagnostic||Dungeon.branch!=1)return -1;
+        for(Mob mob:floor.mobs)if(mob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollGeomancer
+                &&canStrikeGeomancer(owner,(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollGeomancer)mob))return mob.id();
+        return -1;
+    }
+    public boolean canStrikeGeomancer(Hero owner,com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollGeomancer boss){
+        return miningDiagnostic&&Dungeon.branch==1&&floor.getClass()==com.shatteredpixel.shatteredpixeldungeon.levels.MiningLevel.class
+                &&com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith.Quest.given()
+                &&com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith.Quest.started()
+                &&!com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith.Quest.completed()
+                &&!com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith.Quest.bossBeaten()
+                &&canTrade(owner)&&!hasPendingRead(owner)&&owner.paralysed<=0&&!WarCommander.protects(owner)
+                &&!owner.belongings.lostInventory()&&boss!=null&&boss.getClass()==com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollGeomancer.class
+                &&boss.isAlive()&&boss.coopRockArmored()&&!boss.isInvulnerable(com.shatteredpixel.shatteredpixeldungeon.items.quest.Pickaxe.class)
+                &&floor.mobs.contains(boss)&&Actor.findById(boss.id())==boss&&floor.insideMap(boss.pos)&&floor.adjacent(owner.pos,boss.pos)
+                &&owner.fieldOfView!=null&&owner.fieldOfView[boss.pos]&&hasNativeMinePick(owner);
     }
 
     /** Exact viewer-private native special interaction capability. */
@@ -3393,6 +3415,8 @@ public final class CoopParty implements AutoCloseable {
             return h.actionSpendCount()!=before;
         }
         if(kind==Kind.INTERACT_BOSS){
+            if(miningDiagnostic&&Actor.findById(cell) instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollGeomancer)
+                return ((com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollGeomancer)Actor.findById(cell)).strikeArmorForCoop(h);
             if(miningDiagnostic&&Actor.findById(cell) instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.CrystalSpire)
                 return ((com.shatteredpixel.shatteredpixeldungeon.actors.mobs.CrystalSpire)Actor.findById(cell)).strikeForCoop(h);
             if(miningDiagnostic&&Actor.findById(cell) instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith)
@@ -3685,6 +3709,12 @@ public final class CoopParty implements AutoCloseable {
         if(com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb.hasCoopFuse(floor))return true;
         for (Mob mob : floor.mobs.toArray(new Mob[0])) {
             if (visibleThreat(mob)) return true;
+            if(miningDiagnostic&&Dungeon.branch==1&&mob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollGeomancer
+                    &&mob.isAlive()&&(((com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollGeomancer)mob).coopThrowWarningCells().length>0
+                    ||!mob.buffs(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollGeomancer.GnollRockFall.class).isEmpty()))return true;
+            if(miningDiagnostic&&Dungeon.branch==1&&mob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollSapper
+                    &&mob.isAlive()&&(((com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollSapper)mob).coopThrowWarningCells().length>0
+                    ||!mob.buffs(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollGeomancer.GnollRockFall.class).isEmpty()))return true;
             if(mob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.CrystalSpire&&mob.isAlive()
                     &&((com.shatteredpixel.shatteredpixeldungeon.actors.mobs.CrystalSpire)mob).coopWarningCells().length>0)return true;
             if (!mob.isAlive() || mob.alignment != Char.Alignment.ENEMY) continue;

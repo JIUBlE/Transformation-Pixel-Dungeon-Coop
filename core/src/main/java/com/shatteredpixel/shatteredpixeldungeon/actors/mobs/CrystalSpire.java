@@ -165,7 +165,12 @@ public class CrystalSpire extends Mob {
 					if(coopLanding(ch,n,wave)&&floor.trueDistance(n,reference)>floor.trueDistance(dest,reference))dest=n;
 				}
 			}
-			if(dest!=cell){ch.pos=dest;floor.occupyCell(ch);if(Actor.findChar(cell)==null)coopCrystalAt(cell);}
+			if(dest!=cell){
+				ch.pos=dest;
+				if(party.contains(ch)){party.onMove((Hero)ch,cell);((Hero)ch).interrupt();}
+				floor.occupyCell(ch);
+				if(Actor.findChar(cell)==null)coopCrystalAt(cell);
+			}
 		}
 	}
 

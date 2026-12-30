@@ -26,6 +26,8 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.DamageTag;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.effects.TargetedCell;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica;
@@ -64,6 +66,7 @@ public class GnollSapper extends Mob {
 
 	public int throwingRockFromPos = -1;
 	public int throwingRockToPos = -1;
+	public int[] coopThrowWarningCells(){return GnollGeomancer.coopThrowWarningCells(new int[]{throwingRockFromPos},throwingRockToPos);}
 
 	public void linkPartner(Char c){
 		losePartner();
@@ -96,6 +99,9 @@ public class GnollSapper extends Mob {
 		losePartner();
 	}
 
+	@Override protected Hero negativeTalentOwner(Char target){
+		return CoopParty.active()==null?super.negativeTalentOwner(target):target instanceof Hero&&CoopParty.active().contains(target)?(Hero)target:null;
+	}
 	@Override
 	public int damageRoll() {
 		return Random.NormalIntRange( 1, 6 );
@@ -130,6 +136,10 @@ public class GnollSapper extends Mob {
 	@Override
 	protected boolean act() {
 		if (throwingRockFromPos != -1){
+			if(CoopParty.active()!=null){
+				GnollGeomancer.coopRockThrows(this,new int[]{throwingRockFromPos},throwingRockToPos);
+				throwingRockFromPos=-1;throwingRockToPos=-1;spend(TICK);return true;
+			}
 			TargetedCell.clear(this);
 
 			boolean attacked = Dungeon.level.map[throwingRockFromPos] == Terrain.MINE_BOULDER;
@@ -202,16 +212,16 @@ public class GnollSapper extends Mob {
 						Ballistica warnPath = new Ballistica(aim.sourcePos, aim.collisionPos, Ballistica.STOP_SOLID);
 						float warningDelay = GameMath.gate(TICK, (int)Math.ceil(enemy.cooldown()), 3*TICK);
 						for (int i : warnPath.subPath(0, warnPath.dist)){
-							sprite.parent.add(new TargetedCell(i, 0xFF0000, warningDelay).ownedBy(GnollSapper.this));
+							if(sprite!=null&&sprite.parent!=null)sprite.parent.add(new TargetedCell(i, 0xFF0000, warningDelay).ownedBy(GnollSapper.this));
 						}
 
-						Dungeon.hero.interrupt();
+						if(CoopParty.active()==null)Dungeon.hero.interrupt();else if(enemy instanceof Hero)((Hero)enemy).interrupt();
 						abilityCooldown = Random.NormalIntRange(4, 6);
 						spend(warningDelay);
 						return true;
 					} else if (GnollGeomancer.prepRockFallAttack(enemy, GnollSapper.this, 2, true)) {
 						lastAbilityWasRockfall = true;
-						Dungeon.hero.interrupt();
+						if(CoopParty.active()==null)Dungeon.hero.interrupt();else if(enemy instanceof Hero)((Hero)enemy).interrupt();
 						spend(GameMath.gate(TICK, (int)Math.ceil(enemy.cooldown()), 3*TICK));
 						abilityCooldown = Random.NormalIntRange(4, 6);
 						return true;

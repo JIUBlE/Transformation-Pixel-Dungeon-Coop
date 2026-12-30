@@ -1,0 +1,34 @@
+name: v132 authority and protocol 94 regression (diagnostic)
+on:
+  push:
+    branches: [coop/v132-reintegrated-ci]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - scope: clocks
+            tasks: ':core:runCoopFractionalClockSmoke :core:runCoopNativeRestartSmoke'
+          - scope: secured-network
+            tasks: ':core:runCoopNativeTlsSmoke :core:test'
+          - scope: actual-assisted-endgame
+            tasks: ':core:runCoopAssistedEndToEndSmoke'
+          - scope: traps-and-wands
+            tasks: ':core:runCoopChasmStormSmoke :core:runCoopPrivateConeFireSmoke :core:runCoopPrivateConeGrowthSmoke :core:runCoopPrivateConeBeamSmoke'
+    name: ${{ matrix.scope }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: python3 scripts/privacy_guard.py --revision HEAD
+      - run: bash ./gradlew :core:verifyMessageEncoding ${{ matrix.tasks }} --configure-on-demand --no-problems-report --console=plain --no-daemon

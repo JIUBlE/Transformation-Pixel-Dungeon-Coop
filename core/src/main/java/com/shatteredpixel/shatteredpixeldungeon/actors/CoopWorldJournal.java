@@ -624,7 +624,7 @@ public final class CoopWorldJournal {
         public final List<CoopShopBook.OfferView> shopOffers;
         public final List<CoopShopBook.SaleView> shopSales;
         public final List<HeapView> visibleHeaps;
-        public final int miningNpcId,miningSpireId,miningQuestType,miningStairCell,miningStairGraphic,miningTransitionCell,miningTeamOre;
+        public final int miningNpcId,miningSpireId,miningGeomancerId,miningQuestType,miningStairCell,miningStairGraphic,miningTransitionCell,miningTeamOre;
         public final boolean miningBossBeaten;
         private final int[] miningTargets;
         public int[] miningTargets(){return miningTargets.clone();}
@@ -676,7 +676,7 @@ public final class CoopWorldJournal {
             crystalKeys = com.shatteredpixel.shatteredpixeldungeon.journal.Notes.keyCount(new com.shatteredpixel.shatteredpixeldungeon.items.keys.CrystalKey(depth));
             wornKeys = com.shatteredpixel.shatteredpixeldungeon.journal.Notes.keyCount(new com.shatteredpixel.shatteredpixeldungeon.items.keys.WornKey(depth));
             Mob assigned=com.shatteredpixel.shatteredpixeldungeon.ui.BossHealthBar.authorityBoss();
-            boss=assigned==null||(privateVision||assigned instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.CrystalSpire)
+            boss=assigned==null||(privateVision||assigned instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.CrystalSpire||assigned instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollGeomancer)
                     &&!party.nativeActorDisclosed(assigned,renderFov)?null:new BossView(assigned);
             time = Actor.absoluteTime();
             Actor due = driver.due();
@@ -694,6 +694,7 @@ public final class CoopWorldJournal {
             miningTargets=party.miningTargets(owner);
             miningNpcId=party.miningNpcId(owner);
             miningSpireId=party.miningSpireId(owner);
+            miningGeomancerId=party.miningGeomancerId(owner);
             miningStairCell=party.miningStairCell(owner);
             miningStairGraphic=party.miningStairGraphic(miningStairCell);
             miningTransitionCell=party.miningTransitionCell(owner,miningStairCell);
@@ -949,6 +950,12 @@ public final class CoopWorldJournal {
                 for(int cell:((com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GoldBoss.Thymor)mob).coopWarningCells())
                     if(cell>=0&&cell<masks.length&&fov[cell])
                         masks[cell]|=com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GoldBoss.Thymor.CURSE_WARNING_MASK;
+            if(mob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollGeomancer)
+                for(int cell:((com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollGeomancer)mob).coopThrowWarningCells())
+                    if(cell>=0&&cell<masks.length&&fov[cell])masks[cell]|=TERRAIN_COLLAPSE_WARNING;
+            if(mob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollSapper)
+                for(int cell:((com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollSapper)mob).coopThrowWarningCells())
+                    if(cell>=0&&cell<masks.length&&fov[cell])masks[cell]|=TERRAIN_COLLAPSE_WARNING;
             if(mob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.CrystalSpire)
                 for(int cell:((com.shatteredpixel.shatteredpixeldungeon.actors.mobs.CrystalSpire)mob).coopWarningCells())
                     if(cell>=0&&cell<masks.length&&fov[cell])masks[cell]|=TERRAIN_COLLAPSE_WARNING;
@@ -981,6 +988,11 @@ public final class CoopWorldJournal {
             if(mob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Pylon)
                 for(int cell:((com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Pylon)mob).nextShockCells())
                     if(cell>=0&&cell<masks.length&&fov[cell])masks[cell]|=8192;
+            // Native delayed Gnoll rockfall is a different buff family from
+            // DM300.FallingRockBuff. Project only disclosed pending cells.
+            for(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollGeomancer.GnollRockFall rock:
+                    mob.buffs(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollGeomancer.GnollRockFall.class))
+                for(int cell:rock.warningCells())if(cell>=0&&cell<masks.length&&fov[cell])masks[cell]|=TERRAIN_COLLAPSE_WARNING;
             for(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.DM300.FallingRockBuff rock:
                     mob.buffs(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.DM300.FallingRockBuff.class))
                 for(int cell:rock.warningCells())if(cell>=0&&cell<masks.length&&fov[cell])masks[cell]|=TERRAIN_COLLAPSE_WARNING;

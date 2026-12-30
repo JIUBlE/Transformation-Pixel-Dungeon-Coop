@@ -1904,6 +1904,12 @@ public final class CoopNativeScene extends PixelScene {
             return;
         }
         for(JsonValue e:shown.get("entities"))if(e.getInt("cell")==cell&&shown.getString("renderFov").charAt(cell)=='1'){
+            if("GnollGeomancer".equals(e.getString("type"))&&shown.getInt("branch")==1&&e.getInt("shield")>0){
+                if(shown.getInt("miningGeomancerId",-1)==e.getInt("id")&&near(my,cell,w)&&visibleToSelf(shown,cell))
+                    send(Kind.INTERACT_BOSS,e.getInt("id"),0);
+                else notice="需解除豺狼护盾，并由矿镐持有者靠近凿击";
+                return;
+            }
             if(e.getBoolean("hostile")){
                 if(visibleToSelf(shown,cell))send(Kind.ATTACK,e.getInt("id"),0);
                 else notice="请接近队友发现的敌人后攻击";
