@@ -1592,6 +1592,8 @@ public final class CoopParty implements AutoCloseable {
             case NO_PICK: case FOOD_BONUS: case DELICIOUS_DIGESTION:
             case VIOLENT_STORM: case HOLY_BATH:
             case OVER_TIME: case DEADLY_GAS: case DISCHARGE_HAPPY:
+            case OVER_EXTEND: case TERROR_MACH: case STRONG_PERSERVE:
+            case PROCESS_EXTEND: case GLORIOUS_DEAD: case UPON_WAVE:
             case HEARTY_MEAL: case VETERANS_INTUITION: case IRON_STOMACH: case LIQUID_WILLPOWER:
             case IRON_WILL: case RUNIC_TRANSFERENCE:
             case EMPOWERING_MEAL: case BACKUP_BARRIER: case ENERGIZING_MEAL: case INSCRIBED_POWER: case WAND_PRESERVATION:
