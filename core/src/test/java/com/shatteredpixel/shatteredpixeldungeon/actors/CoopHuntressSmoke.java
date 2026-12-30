@@ -2236,6 +2236,270 @@ public final class CoopHuntressSmoke {
         }
     }
 
+    /** Both original D15 variants; ordinary arena only, no return encounter reset. */
+    public static final class UnblessedCavesSmoke {
+        static boolean hunt(CoopGeneratedRun r){return r.floor instanceof com.shatteredpixel.shatteredpixeldungeon.levels.HuntressBossLevel;}
+        public static long seed(boolean hunt){return hunt?CoopHuntressBossSmoke.seed():CoopDM300Smoke.seed();}
+        static com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob boss(CoopGeneratedRun r){
+            return hunt(r)?CoopHuntressBossSmoke.boss(r):CoopDM300Smoke.boss(r);
+        }
+        static com.shatteredpixel.shatteredpixeldungeon.levels.returnboss.BlacksmithArena arena(CoopGeneratedRun r){
+            return (com.shatteredpixel.shatteredpixeldungeon.levels.returnboss.BlacksmithArena)r.floor;
+        }
+        static void assemble(CoopGeneratedRun r,boolean hunt){
+            if(hunt){CoopHuntressBossSmoke.prepare(r,0);CoopHuntressBossSmoke.enter(r);}
+            else{CoopDM300Smoke.prepare(r,false);CoopDM300Smoke.enter(r);}
+            check(Dungeon.depth==15&&r.floor.locked&&boss(r).isAlive()&&!arena(r).ordinaryBossDefeated()
+                    &&arena(r).blacksmithEncounter().phase()==com.shatteredpixel.shatteredpixeldungeon.levels.returnboss.BlacksmithEncounter.AVAILABLE,"actual first sealed caves encounter");
+        }
+        static int safe(CoopGeneratedRun r,Hero member,boolean entrance){
+            if(entrance&&!hunt(r)){
+                int at=r.floor.entrance();
+                for(int y=at/r.floor.width()-1;y<=at/r.floor.width()+1;y++)
+                    for(int x=at%r.floor.width()-1;x<=at%r.floor.width()+1;x++){
+                        int c=x+y*r.floor.width();
+                        if(c!=at&&r.floor.insideMap(c)&&r.floor.passable[c]&&!r.floor.solid[c]&&!r.floor.pit[c]
+                                &&arena(r).containsCombatCell(c)&&r.floor.traps.get(c)==null&&r.floor.plants.get(c)==null
+                                &&r.floor.heaps.get(c)==null&&r.floor.getTransition(c)==null
+                                &&(Actor.findChar(c)==null||Actor.findChar(c)==member))return c;
+                    }
+                throw new AssertionError("actual entrance-side native pack fixture");
+            }
+            return UnblessedPrisonSmoke.safe(r,member,boss(r).pos);
+        }
+        static int down(CoopGeneratedRun r,int seat,boolean twin,boolean entrance){
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            CoopFirstShopSmoke.moveFixture(r,h,safe(r,h,entrance));CoopFirstShopSmoke.moveFixture(r,peer,safe(r,peer,false));
+            check(new Ankh().collect(h.belongings.backpack)&&new Ankh().collect(peer.belongings.backpack),"actual two physical native Ankhs");
+            r.party.enableDiagnosticUnblessed();int at=h.pos;
+            UnblessedSmoke.die(h);if(twin)UnblessedSmoke.die(peer);r.party.refreshVision();
+            check(r.party.ankhOfferToken(seat)>0&&r.floor.locked&&r.party.life(seat)==CoopParty.Life.DOWNED,"actual sealed caves owner offer");
+            return at;
+        }
+        public static int fixture(CoopGeneratedRun r,int seat,boolean hunt,boolean twin){
+            assemble(r,hunt);
+            if(hunt)CoopHuntressBossSmoke.aim(r);else CoopDM300Smoke.charged(r);
+            return down(r,seat,twin,false);
+        }
+        static int[] warningCells(CoopGeneratedRun r){
+            java.util.BitSet cells=new java.util.BitSet(r.floor.length());
+            if(hunt(r)){
+                com.shatteredpixel.shatteredpixeldungeon.actors.mobs.HuntressBoss b=CoopHuntressBossSmoke.boss(r);
+                for(int c:b.coopGaleWarningCells())cells.set(c);
+                if(b.plantHuntState()==com.shatteredpixel.shatteredpixeldungeon.actors.mobs.HuntressBoss.PlantHuntState.SELECTED){
+                    int at=b.markedPlantCell();for(int c=0;c<r.floor.length();c++)if(r.floor.distance(c,at)<=1)cells.set(c);
+                }
+            }else{
+                com.shatteredpixel.shatteredpixeldungeon.actors.mobs.DM300 b=CoopDM300Smoke.boss(r);
+                for(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.DM300.FallingRockBuff buff:b.buffs(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.DM300.FallingRockBuff.class))
+                    for(int c:buff.warningCells())if(c>=0&&c<r.floor.length())cells.set(c);
+                for(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.DM300.PendingCoopGas buff:b.buffs(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.DM300.PendingCoopGas.class))
+                    for(int c:buff.warningCells())for(int n=0;n<r.floor.length();n++)if(r.floor.distance(c,n)<=1)cells.set(n);
+                for(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob mob:r.floor.mobs)
+                    if(mob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Pylon&&mob.alignment==Char.Alignment.ENEMY)
+                        for(int c=0;c<r.floor.length();c++)if(r.floor.distance(c,mob.pos)<=1)cells.set(c);
+            }
+            return cells.stream().toArray();
+        }
+        static String state(CoopGeneratedRun r){
+            if(hunt(r)){
+                com.shatteredpixel.shatteredpixeldungeon.actors.mobs.HuntressBoss b=CoopHuntressBossSmoke.boss(r);
+                return b.phase().name()+":"+b.galeState().name()+":"+b.plantHuntState().name()+":"+b.markedPlantCell();
+            }
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.DM300 b=CoopDM300Smoke.boss(r);
+            return b.supercharged+":"+b.pylonsActivated+":"+b.totalPylonsToActivate();
+        }
+        static void direct(CoopGeneratedRun r,int seat){
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];Level floor=r.floor;
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob b=boss(r);String stage=state(r);
+            int death=h.pos,other=peer.pos,hp=peer.HP,id=b.id(),bossHP=b.HP,bossPos=b.pos,used=Statistics.ankhsUsed;
+            float now=Actor.absoluteTime(),debt=b.cooldown();
+            int[] map=floor.map.clone(),warning=warningCells(r);
+            java.util.IdentityHashMap<Actor,Float> agents=new java.util.IdentityHashMap<>();
+            for(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob m:r.floor.mobs){
+                agents.put(m,m.cooldown());for(Buff buff:m.buffs())agents.put(buff,buff.cooldown());
+            }
+            check(warning.length>0,"actual native pending hazard or charged pylon");
+            com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LockedFloor lock=UnblessedArenaSmoke.lock(h),ally=UnblessedArenaSmoke.lock(peer);
+            float own=UnblessedArenaSmoke.allowance(lock),budget=UnblessedArenaSmoke.allowance(ally);
+            UnblessedSmoke.confirm(r,seat,false);UnblessedSmoke.revived(r,seat,death,other,used,false);
+            check(r.floor==floor&&Dungeon.level==floor&&floor.locked&&java.util.Arrays.equals(map,floor.map)&&state(r).equals(stage)
+                    &&Actor.findById(id)==b&&b.HP==bossHP&&b.pos==bossPos&&b.cooldown()==debt&&Actor.absoluteTime()==now
+                    &&peer.HP==hp&&peer.pos==other&&UnblessedArenaSmoke.lock(h)==lock&&UnblessedArenaSmoke.lock(peer)==ally
+                    &&UnblessedArenaSmoke.allowance(lock)==Math.min(own,budget)&&UnblessedArenaSmoke.allowance(ally)==budget,
+                    "original D15 map, boss phase, exact native actor clock and peer unchanged");
+            for(java.util.Map.Entry<Actor,Float> e:agents.entrySet())check(e.getKey().cooldown()==e.getValue()
+                    &&(e.getKey() instanceof Buff||Actor.findById(e.getKey().id())==e.getKey()),"native enemy actor debt unchanged");
+            check(java.util.Arrays.equals(warning,warningCells(r)),"native committed warning unchanged");
+            for(int c:warning)check(h.pos!=c,"actual native warning excluded from revived tile");
+            check(arena(r).containsCombatCell(h.pos)&&(!hunt(r)||CoopHuntressBossSmoke.floor(r).coopSealedCombatCell(h.pos)),
+                    "same actual sealed combat component");
+            if(r.floor.blobs.get(com.shatteredpixel.shatteredpixeldungeon.levels.CavesBossLevel.PylonEnergy.class)!=null)
+                check(Blob.volumeAt(h.pos,com.shatteredpixel.shatteredpixeldungeon.levels.CavesBossLevel.PylonEnergy.class)==0,"no native charged tile revival");
+            r.checkpoint();
+        }
+        static void nativeWarnings(CoopGeneratedRun r,int seat,boolean hunt){
+            assemble(r,hunt);
+            if(hunt){CoopHuntressBossSmoke.warden(r);CoopHuntressBossSmoke.mark(r);}
+            else CoopDM300Smoke.pending(r);
+            down(r,seat,true,false);direct(r,seat);
+        }
+        static Item firstMarker(CoopGeneratedRun r,int seat,boolean hunt,boolean entrance){
+            assemble(r,hunt);int death=down(r,seat,false,entrance);
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];int other=peer.pos,used=Statistics.ankhsUsed;
+            UnblessedSmoke.confirm(r,seat,false);UnblessedSmoke.waitThrough(r,seat);
+            UnblessedSmoke.revived(r,seat,death,other,used,false);
+            UnblessedCustodySmoke.seq(r);return UnblessedCustodySmoke.marker(r.floor,seat);
+        }
+        static void checkMarker(CoopGeneratedRun r,int seat,Item pack,int original){
+            Hero owner=r.party.heroes()[seat];
+            check(pack!=null&&UnblessedCustodySmoke.cell(r.floor,pack)==original&&r.floor.passable[original]&&!r.floor.pit[original]
+                    &&r.floor.traps.get(original)==null&&r.floor.plants.get(original)==null&&r.floor.getTransition(original)==null
+                    &&((com.shatteredpixel.shatteredpixeldungeon.items.LostBackpack)pack).canRecoverForCoop(owner,original),
+                    "exact physical owner marker stays on original native D15 death tile");
+            r.checkpoint();
+        }
+        static void progressDM(CoopGeneratedRun r,Hero peer,boolean kill){
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.DM300 b=CoopDM300Smoke.boss(r);
+            for(int i=0;b.isAlive();i++){
+                check(i<12,"native DM300 phases progress");
+                if(b.supercharged){
+                    com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Pylon tower=CoopDM300Smoke.active(r);
+                    CoopDM300Smoke.hit(r,tower,peer,10000);check(!tower.isAlive()&&!b.supercharged,"actual native active tower death and charge loss");
+                }else{
+                    if(!kill&&b.pylonsActivated==b.totalPylonsToActivate())return;
+                    CoopDM300Smoke.hit(r,b,peer,10000);
+                }
+            }
+        }
+        static void progressHunt(CoopGeneratedRun r,Hero peer,boolean kill){
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.HuntressBoss b=CoopHuntressBossSmoke.boss(r);
+            for(int i=0;b.isAlive();i++){
+                check(i<100,"native Huntress capped HP progress");
+                if(!kill&&b.HP<=30)return;
+                CoopHuntressBossSmoke.hit(r,b,peer);
+            }
+        }
+        static void victory(CoopGeneratedRun r,int seat,Item pack,int death){
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            checkMarker(r,seat,pack,death);
+            if(hunt(r)){
+                if(CoopHuntressBossSmoke.boss(r).phase()!=com.shatteredpixel.shatteredpixeldungeon.actors.mobs.HuntressBoss.Phase.WARDEN)
+                    CoopHuntressBossSmoke.warden(r);
+                checkMarker(r,seat,pack,death);
+                CoopHuntressBossSmoke.mark(r);CoopHuntressBossSmoke.claim(r);CoopHuntressBossSmoke.teleport(r);
+                checkMarker(r,seat,pack,death);
+                progressHunt(r,peer,true);
+            }else{
+                if(CoopDM300Smoke.boss(r).pylonsActivated==0)CoopDM300Smoke.charged(r);
+                checkMarker(r,seat,pack,death);progressDM(r,peer,true);
+            }
+            check(!r.floor.locked&&arena(r).ordinaryBossDefeated()&&CoopFirstShopSmoke.findDrop(r,com.shatteredpixel.shatteredpixeldungeon.items.quest.SoulEmberSeal.class)>=0
+                    &&UnblessedArenaSmoke.lock(h)==null&&UnblessedArenaSmoke.lock(peer)==null,
+                    "native first D15 defeat unseals both and grants original reward");
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob smith=null;
+            for(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob m:r.floor.mobs)
+                if(m instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.ReturnBlacksmith)smith=m;
+            check(smith!=null&&smith.pos!=death,"native Blacksmith NPC spawns without moving pack");
+            checkMarker(r,seat,pack,death);
+            CoopTransitionSmoke.clearThreats(r);UnblessedCustodySmoke.take(r,seat,death);
+            UnblessedCustodySmoke.travel(r,com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition.Type.REGULAR_EXIT);
+            check(Dungeon.depth==16,"actual next native floor after physical pack recovered");
+        }
+        static void pendingVictory(CoopGeneratedRun r,int seat,boolean hunt,java.nio.file.Path write)throws Exception{
+            assemble(r,hunt);Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            if(hunt)progressHunt(r,peer,false);else progressDM(r,peer,false);
+            int death=down(r,seat,false,!hunt),used=Statistics.ankhsUsed,token=r.party.ankhOfferToken(seat);
+            if(hunt)progressHunt(r,peer,true);else progressDM(r,peer,true);
+            check(!r.floor.locked&&arena(r).ordinaryBossDefeated()&&h.pos==death&&r.party.life(seat)==CoopParty.Life.DOWNED
+                    &&r.party.ankhOfferToken(seat)==token&&Statistics.ankhsUsed==used&&AnkhSmoke.get(h,false)!=null,
+                    "native D15 victory keeps unconsumed pending owner offer and downed position");
+            if(write!=null)try(CoopRoomStore store=new CoopRoomStore(write)){store.write(r.checkpoint());}
+            else finishPending(r,seat);
+        }
+        static void finishPending(CoopGeneratedRun r,int seat){
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];int death=h.pos,used=Statistics.ankhsUsed;
+            check(!r.floor.locked&&arena(r).ordinaryBossDefeated()&&r.party.life(seat)==CoopParty.Life.DOWNED
+                    &&r.party.ankhOfferToken(seat)>0&&AnkhSmoke.get(h,false)!=null,"actual owner pending choice in won ordinary arena");
+            int other=peer.pos;UnblessedSmoke.confirm(r,seat,false);UnblessedSmoke.waitThrough(r,seat);
+            UnblessedSmoke.revived(r,seat,death,other,used,false);UnblessedCustodySmoke.seq(r);
+            Item pack=UnblessedCustodySmoke.marker(r.floor,seat);checkMarker(r,seat,pack,death);
+            UnblessedCustodySmoke.take(r,seat,death);
+        }
+        static void twoMarkers(CoopGeneratedRun r,int seat,boolean hunt){
+            fixture(r,seat,hunt,true);Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];int used=Statistics.ankhsUsed;
+            UnblessedSmoke.confirm(r,seat,false);Item first=UnblessedPrisonSmoke.ownedPack(r,h);
+            UnblessedSmoke.confirm(r,1-seat,false);UnblessedSmoke.waitThrough(r,1-seat);
+            Item second=UnblessedPrisonSmoke.ownedPack(r,peer);
+            int a=UnblessedCustodySmoke.cell(r.floor,first),b=UnblessedCustodySmoke.cell(r.floor,second);
+            check(first!=second&&a!=b&&Statistics.ankhsUsed==used+2&&r.party.bothActive()
+                    &&h.belongings.lostInventory()&&peer.belongings.lostInventory(),"two physical independent D15 native revivals");
+            // Deliberately isolate native phase custody after proving original
+            // resurrection, rather than testing boss kill HP balance here.
+            h.HP=h.HT=peer.HP=peer.HT=500;
+            UnblessedCustodySmoke.seq(r);checkMarker(r,seat,first,a);checkMarker(r,1-seat,second,b);
+            if(hunt){
+                CoopHuntressBossSmoke.warden(r);checkMarker(r,seat,first,a);checkMarker(r,1-seat,second,b);
+                progressHunt(r,peer,true);
+            }else progressDM(r,peer,true);
+            check(!r.floor.locked&&arena(r).ordinaryBossDefeated(),"actual native boss victory after distinct owner revivals");
+            checkMarker(r,seat,first,a);checkMarker(r,1-seat,second,b);
+            CoopTransitionSmoke.clearThreats(r);UnblessedCustodySmoke.pickupMarker(r,seat,a);
+            check(!h.belongings.lostInventory()&&peer.belongings.lostInventory()&&UnblessedPrisonSmoke.ownedPack(r,peer)==second,
+                    "first D15 pickup never frees other owner's pack");
+            UnblessedCustodySmoke.pickupMarker(r,1-seat,b);
+            check(!peer.belongings.lostInventory()&&UnblessedCustodySmoke.cell(r.floor,second)<0,"second D15 marker recovered exactly once");
+            r.checkpoint();
+        }
+        static void lostOwner(CoopGeneratedRun r,int seat,boolean hunt){
+            Item pack=firstMarker(r,seat,hunt,!hunt);Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            int death=UnblessedCustodySmoke.cell(r.floor,pack),used=Statistics.ankhsUsed;
+            UnblessedSmoke.die(h);UnblessedSmoke.waitThrough(r,seat);UnblessedCustodySmoke.seq(r);
+            check(r.party.life(seat)==CoopParty.Life.LOST&&h.belongings.lostInventory()&&Statistics.ankhsUsed==used,
+                    "second native death while locked never duplicates Ankh or D15 pack");
+            if(hunt)progressHunt(r,peer,true);else progressDM(r,peer,true);
+            check(!r.floor.locked&&arena(r).ordinaryBossDefeated()&&UnblessedPrisonSmoke.ownedPack(r,h)==pack
+                    &&UnblessedCustodySmoke.cell(r.floor,pack)==death&&r.party.life(seat)==CoopParty.Life.LOST
+                    &&!((com.shatteredpixel.shatteredpixeldungeon.items.LostBackpack)pack).canRecoverForCoop(peer,death),
+                    "actual D15 victory preserves physical LOST marker, never unlocks survivor");
+            r.checkpoint();Level previous=r.floor;
+            UnblessedCustodySmoke.travel(r,com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition.Type.REGULAR_EXIT);
+            check(Dungeon.depth==16&&UnblessedCustodySmoke.cell(previous,pack)==death&&r.party.life(seat)==CoopParty.Life.LOST,
+                    "survivor progresses native D16 without stealing spectator marker");
+            r.checkpoint();
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);boolean hunt="huntress".equals(args[1]);String mode=args[2];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-unblessed-caves-"),"0.3.2fix1",1006);
+            if("read".equals(mode)||"read-pack".equals(mode)||"read-pending".equals(mode)){
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[3]));CoopGeneratedRun r=CoopGeneratedRun.restore(store.read())){
+                    for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);UnblessedCustodySmoke.seq(r);
+                    if("read".equals(mode))direct(r,seat);
+                    else if("read-pending".equals(mode))finishPending(r,seat);
+                    else{Item pack=UnblessedCustodySmoke.marker(r.floor,seat);victory(r,seat,pack,UnblessedCustodySmoke.cell(r.floor,pack));}
+                }
+            }else try(CoopGeneratedRun r=CoopGeneratedRun.start(seed(hunt),HeroClass.HUNTRESS,HeroClass.HUNTRESS)){
+                if("warning".equals(mode))nativeWarnings(r,seat,hunt);
+                else if("pending".equals(mode)||"write-pending".equals(mode))pendingVictory(r,seat,hunt,"write-pending".equals(mode)?Paths.get(args[3]):null);
+                else if("two-markers".equals(mode))twoMarkers(r,seat,hunt);
+                else if("lost-owner".equals(mode))lostOwner(r,seat,hunt);
+                else if("victory".equals(mode)||"write-pack".equals(mode)){
+                    Item pack=firstMarker(r,seat,hunt,!hunt);int at=UnblessedCustodySmoke.cell(r.floor,pack);
+                    if("write-pack".equals(mode)){
+                        if(hunt)CoopHuntressBossSmoke.warden(r);else CoopDM300Smoke.charged(r);
+                        checkMarker(r,seat,pack,at);
+                        try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[3]))){store.write(r.checkpoint());}
+                    }else victory(r,seat,pack,at);
+                }else{
+                    fixture(r,seat,hunt,true);
+                    if("write".equals(mode))try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[3]))){store.write(r.checkpoint());}
+                    else direct(r,seat);
+                }
+            }
+            System.out.println("PASS actual native sealed caves unblessed "+args[1]+" seat="+seat+" "+mode);
+        }
+    }
+
     /** Endgame deliberately cannot acquire the one physical Amulet while an
      * ACTIVE owner still needs to return to a retained floor. A LOST owner can
      * spectate a genuine finish/ascent without forfeiting or moving their pack. */

@@ -10,6 +10,7 @@
 
 package com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments;
 
+import com.watabou.utils.Bundle;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.DamageTag;
@@ -53,6 +54,20 @@ public class Vorpal extends Weapon.Enchantment {
 
         public float powerMulti = 1f;
         public int targetId = -1;
+
+        @Override public void storeInBundle(Bundle b){
+            super.storeInBundle(b);
+            if(com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()!=null){
+                b.put("coop_vorpal_power",powerMulti);b.put("coop_vorpal_target",targetId);
+            }
+        }
+        @Override public void restoreFromBundle(Bundle b){
+            super.restoreFromBundle(b);
+            if(b.contains("coop_vorpal_power")){
+                powerMulti=b.getFloat("coop_vorpal_power");targetId=b.getInt("coop_vorpal_target");
+            }
+        }
+
 
         public boolean matches(Char source, Char defender, DamageTag... tags) {
             if (target != source || defender == null || defender.id() != targetId) {

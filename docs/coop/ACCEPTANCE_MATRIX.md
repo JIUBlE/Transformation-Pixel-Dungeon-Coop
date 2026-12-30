@@ -186,3 +186,11 @@ v63 强制坠坑与便携交接：真实 Hero.move/Level.occupyCell、漂浮自�
 - [DM400 Routine / HoneyComb](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52656007693) 隔离提交 `12702a848c8a25d1beed43ebbc08d7d631d79191` 成功，两席实际皇冠、四回合超载只限制本人、独立队友行动时间轴、原版恐惧来源与护盾、无人机死亡回血与充能、fresh JVM/TCP 重连。在下一轮联合源码中，本地 6 项再次通过。
 - 下一轮联合源码：影分身范围诅咒、元素打击火/冰/雷及持续伤害、战塔原版三波与真实终局；保留此前普通冻结碎瓶路径，与元素打击受限的冻结来源区分并可跨层/存档。联合本地两席冰霜/碎瓶 34 条 PASS，战斗/诅咒 60 条 PASS；战塔原版指挥、物资借还、护卫、存档、奖励及末阶段实际击杀/两席凭证拾取路径均通过，其中测试按需使用受控 HT 与落点，真实伤害、物理奖励与实际 authority 输入不跳过。新联合远端矩阵仍待执行，尚不宣称通过。
 - 未开放的 ShadowClone / ElementalStrike、尚未完善的其他原版职业与特殊能力、完整战塔指挥 UI，以及 Android 实机双客户端、最终发布验收均为剩余工作。开发过程中不访问 VPS，不将任何真实服务器凭证写入公开仓库。测试数包含重复回归，不是完整玩法覆盖率。
+
+## v94–v95 集成进展（候选检查点，非正式发布）
+
+- v94 精确源码 `b0f31ecbb570a286f598a18a3a33ebfcf42a3a6e`：本地 Java8 全量编译；37 组 / 150 次独立 JVM 与认证 TCP 专项全部通过。[联合专项](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52677914202)、[私人重生双图形客户端](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52677914118)、[Champion 双图形](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52677960310)、[Spirit Hawk 双图形](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52677960265)、公开源码隐私检查均成功。全量流水线与联合构建仍需各自确认，不能由这些专项推定通过。
+- v95 增量：普通第15层真实封闭洞穴 DM300 / 女猎手，两席的倒地、原版危险、真实 Boss 胜利、个人遗留背包、转层、持久化与 TCP 共 52 次独立运行，在 v94 + 此增量的组合中全部通过。原版可选返程 Boss 未纳入该项验收。
+- 另合并原版 Unstable 16 项随机池，保留完整原版选取，不筛掉未支持的随机结果。测试覆盖原始受限条件下选中实际原版附魔、实际原版攻击及存读档/网络来源归属；[独立云端验证](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52675874271)成功。多重复杂触发等未经验证的组合仍拒绝执行；整体 ElementalStrike 皇冠入口保持关闭。v95 组合全量验收需独立确认。
+- 实际生产职业准入以 `CoopGeneratedRun.supported` 为准：WARRIOR、MAGE、HUNTRESS、ROGUE、DUELIST、CLERIC、FREEMAN、FRIAR、PRINCESS、DM400，共 10/13；SLIMEGIRL、NINJA、RATKING 仍未开放。职业准入不等于每种天赋、装备或皇冠技能均已覆盖。`CoopParty.canChooseArmorAbility` 仍明确禁止选择 ShadowClone / ElementalStrike。
+- 剩余必须真实验证：三种未开放职业和未开放能力、剩余战塔原版效果、实际 D20/D25 及可选返程相关救援边界、最终全量构建和两独立 Android 客户端验收、全量单机回归和可回滚交接。候选产物及专项 PASS 不称作正式安装包；不访问用户 VPS。

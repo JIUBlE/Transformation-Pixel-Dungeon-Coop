@@ -130,6 +130,8 @@ jobs:
             tasks: ":core:runCoopTowerFuryBurnFreezeSmoke"
           - scope: elemental-sweeping
             tasks: ":core:runCoopElementalSweepingSmoke"
+          - scope: elemental-unstable-pool
+            tasks: ":core:runCoopElementalUnstablePoolSmoke"
           - scope: tower-fury-purity
             tasks: ":core:runCoopTowerFuryPuritySmoke"
           - scope: friendly-revocation
