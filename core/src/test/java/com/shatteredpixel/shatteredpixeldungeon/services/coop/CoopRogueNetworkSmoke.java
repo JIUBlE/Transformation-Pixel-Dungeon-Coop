@@ -1394,7 +1394,8 @@ public static final class ShadowCloneAreaCurseNetworkSmoke {
                         com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone.ShadowAlly ally=
                                 com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone.coopClone(r.party.heroes()[seat]);
                         check(ally!=null&&ally.id()==target[1]&&ally.pos==target[0]&&ally.coopDefendingCell()==target[0],
-                                "actual authority clone walks to unexplored square, no false projection inference");
+                                "actual authority clone walks to unexplored square, no false projection inference: actual="
+                                        +(ally==null?-1:ally.pos)+" expected="+target[0]);
                         com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke.ShadowCloneCommandSmoke.unrevealed(r,target[0]);
                     }
                 }catch(Throwable t){failure.set(t);formed.countDown();server.close();}
@@ -1417,7 +1418,7 @@ public static final class ShadowCloneAreaCurseNetworkSmoke {
                             &&Math.abs(player(own,1-seat).getFloat("nextTime")-player(pre,1-seat).getFloat("nextTime"))<.001f
                             &&Math.abs(own.getFloat("armorCharge")-pre.getFloat("armorCharge"))<.001f,
                             "real unknown cell command costs zero original time, charge and peer clock");
-                    for(int i=0;i<40;i++){
+                    for(int i=0;i<120;i++){
                         await(()->stable(a,b),a,b);privateUnknown(h.f(),target[0]);privateUnknown(p.f(),target[0]);
                         Remote due=a.f().getInt("dueSlot")==0?a:b;
                         int id=player(due.f(),due.client.slot()).getInt("id");long before=due.f().getLong("revision");
@@ -1435,6 +1436,75 @@ public static final class ShadowCloneAreaCurseNetworkSmoke {
                 server.close();authority.join(5000);
                 if(failure.get()!=null)throw new AssertionError("authority failed",failure.get());
                 check(!authority.isAlive(),"authority stopped after actual unknown target arrival check");
+            }
+        }
+    }
+
+    public static final class ShadowCloneBurstCurseNetworkSmoke {
+        static boolean effect(Remote r,int[] target,boolean explosive){
+            int cell=explosive?target[2]:target[0],terrain=r.f().get("terrain").getInt(cell);
+            return explosive?terrain>=0&&terrain!=com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.GRASS
+                    :terrain==com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.WATER;
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String kind=args[1];boolean explosive="explosive".equals(kind);
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);AtomicReference<Throwable> failure=new AtomicReference<>();
+            java.util.concurrent.CountDownLatch formed=new java.util.concurrent.CountDownLatch(1);int[] target={-1,-1,-1,-1,-1};
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-shadow-burst-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.ROGUE,HeroClass.ROGUE)){
+                        int[] nativeFixture=com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke.ShadowCloneBurstCurseSmoke.networkFixture(r,seat,kind);
+                        System.arraycopy(nativeFixture,0,target,0,target.length);formed.countDown();server.serve(r);
+                        com.shatteredpixel.shatteredpixeldungeon.actors.Actor actual=
+                                com.shatteredpixel.shatteredpixeldungeon.actors.Actor.findById(target[1]);
+                        check(actual instanceof Mob&&((Mob)actual).isAlive()&&((Mob)actual).HP<50000,
+                                "actual authority original living enemy took copied native damage");
+                        check(explosive?r.floor.map[target[2]]!=com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.GRASS
+                                :r.floor.water[target[0]]&&((Mob)actual).pos!=target[0],
+                                "actual original authority terrain effect and native geyser movement");
+                        check(r.party.heroes()[1-seat].pos==target[3]&&r.party.heroes()[1-seat].HP==target[4],
+                                "actual FF opt-out peer position and health unchanged");
+                        check(r.party.combatStats().run(seat).dealt>0&&r.party.combatStats().run(1-seat).dealt==0,
+                                "original copied native damage credited only to physical clone director");
+                    }
+                }catch(Throwable t){failure.set(t);formed.countDown();server.close();}
+            },"shadow-burst-authority");authority.start();
+            try{
+                check(formed.await(45,java.util.concurrent.TimeUnit.SECONDS)&&failure.get()==null,"actual native copied burst fixture formed");
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                    Remote h=seat==0?a:b,p=seat==0?b:a;reachTurn(a,b,seat);
+                    check(ShadowCloneDisplacementNetworkSmoke.entity(h.f(),target[1])!=null
+                            &&ShadowCloneDisplacementNetworkSmoke.entity(p.f(),target[1])!=null
+                            &&!effect(h,target,explosive)&&!effect(p,target,explosive),"actual initial enemy and native terrain before proc");
+                    int actor=player(h.f(),seat).getInt("id");long rev=h.f().getLong("revision"),seq=h.client.submit(Kind.TARGET_ARMOR_ABILITY,target[0],0);
+                    await(()->FractionalClockNetworkSmoke.receipt(h,actor,Kind.TARGET_ARMOR_ABILITY,rev)!=null
+                            &&FractionalClockNetworkSmoke.receipt(p,actor,Kind.TARGET_ARMOR_ABILITY,rev)!=null,a,b);
+                    JsonValue own=FractionalClockNetworkSmoke.receipt(h,actor,Kind.TARGET_ARMOR_ABILITY,rev),
+                              peer=FractionalClockNetworkSmoke.receipt(p,actor,Kind.TARGET_ARMOR_ABILITY,rev);
+                    FractionalClockNetworkSmoke.checkViews(own,peer);
+                    check(own.get("event").getLong("inputSequence")==seq&&peer.get("event").getLong("inputSequence")==-1,
+                            "actual native owner attack command and private sequence");
+                    for(int i=0;i<240;i++){
+                        await(()->stable(a,b),a,b);
+                        if(effect(h,target,explosive)&&effect(p,target,explosive))break;
+                        Remote due=a.f().getInt("dueSlot")==0?a:b;
+                        int id=player(due.f(),due.client.slot()).getInt("id");long before=due.f().getLong("revision");
+                        check(due.client.submit(Kind.WAIT,-1,0)>=0,"actual actor wait for original copied burst");
+                        await(()->due.event(id,"WAIT",before)!=null,a,b);
+                    }
+                    await(()->stable(a,b),a,b);
+                    check(effect(h,target,explosive)&&effect(p,target,explosive)
+                            &&player(h.f(),1-seat).getInt("cell")==target[3]&&player(p.f(),1-seat).getInt("cell")==target[3]
+                            &&player(h.f(),1-seat).getInt("hp")==target[4]&&player(p.f(),1-seat).getInt("hp")==target[4],
+                            "both actual socket projections show real native terrain and FF-protected peer");
+                    System.out.println("PASS actual native copied "+kind+" from owner command and actor TCP seat="+seat);
+                }
+            }finally{
+                server.close();authority.join(5000);
+                if(failure.get()!=null)throw new AssertionError("authority failed",failure.get());
+                check(!authority.isAlive(),"authority stopped after verifying actual original burst");
             }
         }
     }

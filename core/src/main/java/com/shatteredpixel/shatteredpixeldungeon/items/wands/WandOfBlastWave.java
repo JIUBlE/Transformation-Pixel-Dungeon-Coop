@@ -258,19 +258,26 @@ public class WandOfBlastWave extends DamageWand {
     }
 
     public static void throwCharForGeyser(Char ch,Ballistica trajectory,int power,Object cause,Hero caster){
+        throwCharForGeyser(ch,trajectory,power,cause,caster,caster);
+    }
+    /** Physical clone causes actual collisions; FF and talent consent
+     * resolve independently through that actor's true owning hero. */
+    public static void throwCharForGeyser(Char ch,Ballistica trajectory,int power,Object cause,Char physicalCaster,Hero caster){
         CoopParty party=CoopParty.active();
         if(party==null)throw new IllegalStateException("Cooperative displacement only");
         if(!ch.isAlive())return;
         if(caster!=null){
-            if(!party.contains(caster)||!Actor.isCurrentActor(caster)||party.blocksFriendlyEffect(caster,ch))return;
+            if(!party.contains(caster)||physicalCaster==null||!Actor.isCurrentActor(physicalCaster)
+                    ||physicalCaster!=caster&&com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone.coopClone(caster)!=physicalCaster
+                    ||party.blocksFriendlyEffect(caster,ch))return;
             int strength=Char.hasProp(ch,Char.Property.BOSS)?(power+1)/2:power;
             for(int i=1;i<=Math.min(trajectory.dist,strength);i++)if(!auditedCell(trajectory.path.get(i),true,ch))return;
         }
-        throwChar(ch,trajectory,power,true,true,caster==null?cause:new GeyserImpact(caster,cause),null,null,false,true);
+        throwChar(ch,trajectory,power,true,true,caster==null?cause:new GeyserImpact(physicalCaster,cause),null,null,false,true);
     }
     private static final class GeyserImpact{
-        final Hero owner;final Object source;
-        GeyserImpact(Hero owner,Object source){this.owner=owner;this.source=source;}
+        final Char owner;final Object source;
+        GeyserImpact(Char owner,Object source){this.owner=owner;this.source=source;}
     }
 
     /** Owner-attributed native impact wave, with the same audited landing boundary as Blast Wave. */
@@ -427,7 +434,8 @@ public class WandOfBlastWave extends DamageWand {
 				ch.pos = newPos;
                 CoopParty party=CoopParty.active();
                 if(party!=null&&party.contains(ch)){
-                    Hero moved=(Hero)ch;party.onMove(moved,oldPos);moved.interrupt();party.noteFriendlyAction(coopCaster,moved);
+                    Hero moved=(Hero)ch;party.onMove(moved,oldPos);moved.interrupt();
+                    party.noteFriendlyAction(party.contains(coopCaster)?coopCaster:CoopParty.summonOwner(coopCaster),moved);
                 }
 			AgentMinGameplayDiagnostics trace = AgentMinGameplayDiagnostics.current();
 			if (trace != null) trace.knockback(ch.diagnosticId(), oldPos, newPos);

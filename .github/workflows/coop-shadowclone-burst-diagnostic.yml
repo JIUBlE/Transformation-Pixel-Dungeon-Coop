@@ -1,0 +1,41 @@
+name: Shadow Clone Explosive and Pressurized diagnostics (not release)
+on:
+  push:
+    branches: [coop/v85-shadow-burst-curses-ci]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  burst:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        seat: ['0','1']
+        kind: [explosive,geyser]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Privacy
+        run: python3 scripts/privacy_guard.py --revision HEAD
+      - name: Native copied curse actor, fresh JVM and two actual sockets
+        run: bash ./gradlew :core:verifyMessageEncoding :core:runCoopShadowCloneBurstCurseSmoke -PshadowBurstSeat=${{ matrix.seat }} -PshadowBurstKind=${{ matrix.kind }} --configure-on-demand --no-problems-report --console=plain --no-daemon
+  command-regression:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Native private command actor, fresh JVM and TCP
+        run: bash ./gradlew :core:runCoopShadowCloneCommandSmoke --configure-on-demand --no-problems-report --console=plain --no-daemon
