@@ -42,10 +42,12 @@ public class Stone extends Armor.Glyph {
 	@Override
 	public int proc(Armor armor, Char attacker, Char defender, int damage) {
 
-		testing = true;
-		float accuracy = attacker.attackSkill(defender);
-		float evasion = defender.defenseSkill(attacker);
-		testing = false;
+		float accuracy, evasion;
+        boolean wasTesting=testing;testing = true;
+        try{
+            accuracy=attacker.attackSkill(defender);
+            evasion=defender.defenseSkill(attacker);
+        }finally{testing=wasTesting;}
 
 		//FIXME this is duplicated here because these apply in hit(), not in attack/defenseskill
 		// the true solution is probably to refactor accuracy/evasion code a little bit
@@ -65,11 +67,18 @@ public class Stone extends Armor.Glyph {
 			evasion *= buff.evasionAndAccuracyFactor();
 		}
 		evasion *= AscensionChallenge.statModifier(defender);
-		if (Dungeon.hero.heroClass != HeroClass.CLERIC
-				&& Dungeon.hero.hasTalent(Talent.BLESS)
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty room=
+                com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        Char nativeOwner=room==null?Dungeon.hero:room.contains(defender)?defender:
+                com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.summonOwner(defender);
+        com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero hero=
+                nativeOwner instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero
+                ?(com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero)nativeOwner:null;
+		if (hero!=null && hero.heroClass != HeroClass.CLERIC
+				&& hero.hasTalent(Talent.BLESS)
 				&& defender.alignment == Char.Alignment.ALLY){
 			// + 3%/5%
-			evasion *= 1.01f + 0.02f*Dungeon.hero.pointsInTalent(Talent.BLESS);
+			evasion *= 1.01f + 0.02f*hero.pointsInTalent(Talent.BLESS);
 		}
 		evasion *= FerretTuft.evasionMultiplier();
 

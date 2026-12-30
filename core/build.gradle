@@ -3525,3 +3525,38 @@ tasks.register('runCoopShadowCloneAreaCurseSmoke') {
     }
 }
 tasks.named('runCoopRogueSmoke') { dependsOn tasks.named('runCoopShadowCloneAreaCurseSmoke') }
+
+
+/** Native copied displacement, Stone and audited remaining ordinary melee. */
+tasks.register('runCoopShadowCloneDisplacementSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        def seats = project.findProperty('shadowDisplacementSeat') != null ? [project.findProperty('shadowDisplacementSeat').toString()] : ['0','1']
+        def kinds = project.findProperty('shadowDisplacementKind') != null ? [project.findProperty('shadowDisplacementKind').toString()] : ['offensive','defensive','stone','gear-a','gear-b']
+        seats.each { seat ->
+            kinds.each { kind ->
+                def room = java.nio.file.Files.createTempDirectory('tpd-shadow-displacement-room-').toFile()
+                try {
+                    ['write','read'].each { phase ->
+                        javaexec {
+                            classpath = sourceSets.test.runtimeClasspath
+                            mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke$ShadowCloneDisplacementSmoke'
+                            workingDir = rootProject.projectDir
+                            args seat, phase, room.absolutePath, kind
+                            systemProperty 'file.encoding','UTF-8'
+                        }
+                    }
+                } finally { delete room }
+                if (kind == 'offensive') javaexec {
+                    classpath = sourceSets.test.runtimeClasspath
+                    mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRogueNetworkSmoke$ShadowCloneDisplacementNetworkSmoke'
+                    workingDir = rootProject.projectDir
+                    args seat
+                    systemProperty 'file.encoding','UTF-8'
+                }
+            }
+        }
+    }
+}
+tasks.named('runCoopRogueSmoke') { dependsOn tasks.named('runCoopShadowCloneDisplacementSmoke') }

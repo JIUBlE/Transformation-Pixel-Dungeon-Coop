@@ -1,0 +1,28 @@
+name: Shadow Clone displacement and remaining standard equipment diagnostics (not release)
+on:
+  push:
+    branches: [coop/v85-shadow-displacement-ci]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  shadowclone-displacement:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        seat: ['0','1']
+        kind: [offensive, defensive, stone, gear-a, gear-b]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Privacy
+        run: python3 scripts/privacy_guard.py --revision HEAD
+      - name: Original physical copied gear, fresh JVM and actual dual TCP
+        run: bash ./gradlew :core:verifyMessageEncoding :core:runCoopShadowCloneDisplacementSmoke -PshadowDisplacementSeat=${{ matrix.seat }} -PshadowDisplacementKind=${{ matrix.kind }} --configure-on-demand --no-problems-report --console=plain --no-daemon

@@ -264,8 +264,17 @@ public class ScrollOfTeleportation extends Scroll {
      * member can be displaced only with current friendly-fire consent and
      * never outside their path-connected landing region. */
     public static boolean teleportDisplacedForCoop(Hero owner,Char target){
+        return teleportDisplacedForCoop(owner,owner,target);
+    }
+    /** A copied Displacing curse is delivered by its scheduled physical
+     * clone, never by swapping the process hero. Owner is used only for
+     * attribution and bilateral friendly-fire. */
+    public static boolean teleportDisplacedForCoop(Char physicalCaster,Hero owner,Char target){
         CoopParty party=CoopParty.active();
-        if(party==null||!party.contains(owner)||party.incapacitated(owner)||!Actor.isCurrentActor(owner)
+        if(party==null||owner==null||!party.contains(owner)||physicalCaster==null||!physicalCaster.isAlive()
+                ||!Actor.isCurrentActor(physicalCaster)
+                ||(physicalCaster==owner?party.incapacitated(owner):
+                    com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone.coopClone(owner)!=physicalCaster)
                 ||target==null||!target.isAlive()||party.incapacitated(target)
                 ||!CoopParty.attackTarget(owner,target)||WarCommander.protects(target))return false;
         boolean moved=teleportForCoop(target,ScrollOfTeleportation.class,-1,false,party.contains(target));
