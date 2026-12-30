@@ -913,8 +913,14 @@ public final class CoopTalismanNetworkSmoke {
                         fixture.put("party",state);
                     }
                     try(CoopGeneratedRun run=hard?CoopGeneratedRun.restoreVisionDiagnostic(fixture):CoopGeneratedRun.restore(fixture)){
+                        // Restore intentionally starts disconnected. Prepare both
+                        // seats as in the established native restore fixture.
+                        run.party.inputs().setConnected(0,true);run.party.inputs().setConnected(1,true);
+                        run.party.refreshVision();
                         check(run.party.privateVision()==hard&&run.party.eligibleReturnBoss(0)==id[0]
-                                &&run.party.eligibleReturnBoss(1)==id[0],"native restored visible return merchant under selected policy");
+                                &&run.party.eligibleReturnBoss(1)==id[0],"native restored visible return merchant under selected policy: "
+                                +"hard="+run.party.privateVision()+" paused="+run.party.inputs().paused()
+                                +" eligible="+run.party.eligibleReturnBoss(0)+","+run.party.eligibleReturnBoss(1)+" expected="+id[0]);
                         com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.ShopBoss npc=
                                 (com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.ShopBoss)
                                         com.shatteredpixel.shatteredpixeldungeon.actors.Actor.findById(id[0]);
