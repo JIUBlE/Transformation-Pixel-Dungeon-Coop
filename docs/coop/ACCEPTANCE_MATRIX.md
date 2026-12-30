@@ -222,3 +222,12 @@ v63 强制坠坑与便携交接：真实 Hero.move/Level.occupyCell、漂浮自�
 - Ratking 初始套装、Royal Privilege 和 Royal Intuition 保留真实原始物品及组天赋机制；各席独立物品鉴定、未知等级与实际诅咒边界，不泄漏同伴未知属性；[独立 Starter+Intuition 22 项](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52685063914)及当前合并 22/22 实际 JVM/TCP 均绿。临时 class admission 只在测试编译目录，正式 gate 仍拒绝 RATKING/KING。
 - 返程隐藏商人 Boss 的三个实际原版阶段分步验证，非正式开放：MonkMaster 本人原版装备速度、实际物理/Ring/负面原天赋、owned Wraith、0.5 回合和攻击；GoldElemental 实际一回合原版 zap，原版共享 300 金扣款或低余额发 400，原版 20 分之一召唤分支两次真实原生动作、真实 Fire/Frost/Shock 及鲜活 Actor 恢复，修复 headless sprite 路径；GoldGolem 原版真实 9 格电、每 10 回合周期、奇偶 tick 伤害/瘫痪、双方真实承伤与持久化和 TCP。完整商人/返程可选入口仍关闭。前两阶段在初版 v98 组合 14/14 绿并实际生成独立 D24；第三阶段独立 8/8；加入 GoldGolem 后全量 Java8 主源及测试源重新编译、精确最终组合 89/89（44 War、22 Ratking、22 商人阶段、1 次原生 D24 生成）全部通过。测试中按需使用受控血量、位置、背包和种子，正式平衡不改。
 - 下一批：已独立验证 Prismatic / Myriad 原版可见对象与真实装备副本、首见和5回合分裂、真实攻防小数回合、独立 JVM/TCP 28/28；Kings Wisdom 原版一次/每持有人标记及其它真实 Buff，单独诊断待合并。仍需特殊装备/诅咒、完整职业与原版可选流程、最终 Android 双真机及正式交付；不访问 VPS，不将凭证写入公开仓库。
+
+### v99 隔离整合检查点（仍不是发行）
+
+- v98 精确提交 `387cb5a4b513a1c36af0c6fbb80d3517f34c78d1` 的[专项云端运行](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52687235308) 当前三组通过、一组尚在运行。v97 扩大全量回归职业/投掷分组出现原版 D15 倒地复活后 Fadeleaf 传送断言失败（run 52685920412 / job 163050875006）；正在独立复现，不能宣称全量通过。
+- 原版战塔 Prismatic / Myriad 镜像：真实可见源、原版装备副本、攻击及小数时间、5 回合分裂与存档。旧版读档时错误提前读取源玩家已更换的装备，导致敌人下一次自然行动前就改变速度；现保留真实原生旧装备镜像直到原版下一次刷新。两种敌人、两座位、实际受击/保护/源切换、独立 JVM 恢复、真实 TCP 共 36 项，未审计附魔仍不开放。
+- RATKING: 原版初始套装、Privilege、Intuition、Wisdom、Noble Cause 的物理物品、原生等级与天赋激活、角色个人来源和存档；34 项隔离原版双方/独立 JVM/TCP。Ratking/King 不提前开放；其它天赋未完成。
+- 回程原版 Thymor 阶段：实际 D24 起始存档、自然相位、真实攻击、倒地与持久状态、TCP，10 项通过；返程可选商人及其余阶段仍关闭。
+- RapidWaterfall 与 Slime 水系部分：真实角色持有、原版水动作与个人资源，双席零时间/混合成本/跨 JVM 的 8 项通过；原版 ReclaimTrap 全目录储存/释放未完成，NEW_TRAP 和 Slime 正式入口保持关闭。
+- v99 完整 Java8 主代码及测试重新编译通过。合并精确版本 91/91（上述 36+34+10+8，旧 War 保护两项，原版 D24 起始生成一项）通过。同一作用范围的独立候选与整合复跑不能累计为不重复覆盖率。未新增协议，未接触 VPS，不将受控夹具或未适配部分当成正式玩法。完整回归、所有职业/原版可选流程、最终 Android APK 与双客户端验收仍为发行门槛。

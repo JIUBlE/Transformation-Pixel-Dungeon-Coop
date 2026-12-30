@@ -4152,4 +4152,96 @@ public final class CoopEquipmentSmoke {
         }
     }
 
+    /** Scheduled original RapidWater conversion and limited physical reward;
+     * class/rank fixture only, no shipping permission for ReclaimTrap use. */
+    public static final class RapidWaterReclaimSmoke {
+        static final Class<com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.slime.RapidWaterfall.RapidWater> WATER=
+                com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.slime.RapidWaterfall.RapidWater.class;
+        static int count(CoopGeneratedRun r){
+            int number=0;
+            for(com.shatteredpixel.shatteredpixeldungeon.items.Heap heap:r.floor.heaps.values())
+                for(Item item:heap.items)if(item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.spells.ReclaimTrap.class)
+                    number+=item.quantity();
+            return number;
+        }
+        static int[] prepare(CoopGeneratedRun r,Hero caster,Hero peer,int center,boolean mixed){
+            java.util.ArrayList<Integer> cells=new java.util.ArrayList<>();
+            for(int off:com.watabou.utils.PathFinder.NEIGHBOURS8){
+                int cell=center+off;
+                if(!r.floor.insideMap(cell)||!r.floor.passable[cell]||r.floor.pit[cell]||Actor.findChar(cell)!=null
+                        ||r.floor.getTransition(cell)!=null||r.floor.heaps.get(cell)!=null)continue;
+                com.shatteredpixel.shatteredpixeldungeon.levels.Level.set(cell,com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.SECRET_TRAP);
+                r.floor.setTrap(new com.shatteredpixel.shatteredpixeldungeon.levels.traps.GrippingTrap().hide(),cell);
+                check(r.floor.traps.get(cell)!=null,"real physical trap installed");
+                com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene.add(
+                    com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.slime.RapidWaterfall.RapidWater.seedFromCast(cell,5,caster));
+                if(mixed)com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene.add(
+                    com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.slime.RapidWaterfall.RapidWater.seedFromCast(cell,5,peer));
+                cells.add(cell);
+            }
+            check(cells.size()>=5,"at least five actual native traps");
+            int[] out=new int[cells.size()];for(int i=0;i<out.length;i++)out[i]=cells.get(i);return out;
+        }
+        static void evolve(CoopGeneratedRun r,int[] cells,Hero caster,boolean mixed){
+            com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.slime.RapidWaterfall.RapidWater water=RapidWaterSmoke.water(r);
+            check(water!=null,"real native scheduled water");
+            for(int c:cells)check(water.provenOwnerAt(c)==(mixed?null:caster),"per-cell proven source");
+            boolean acted=false;
+            for(int i=0;i<500;i++){
+                Actor due=r.driver.due();
+                if(due==water){
+                    com.watabou.utils.Random.pushGenerator(12345L);
+                    try{CoopTransitionSmoke.advance(r);}finally{com.watabou.utils.Random.popGenerator();}
+                    acted=true;break;
+                }
+                if(due instanceof Hero&&r.driver.recovery(r.party.slotOf((Hero)due))==null)
+                    CoopTransitionSmoke.submit(r,r.party.slotOf((Hero)due),Kind.WAIT,-1);
+                CoopTransitionSmoke.advance(r);
+            }
+            check(acted,"actual native Blob turn executes");
+            for(int c:cells)check(r.floor.water[c]&&r.floor.traps.get(c)==null,"native shared actual trap conversion");
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String mode=args[1];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-water-reclaim-"),"0.3.2fix1",1006);
+            if(mode.equals("read")){
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]));CoopGeneratedRun r=CoopGeneratedRun.restore(store.read())){
+                    Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];r.party.inputs().setConnected(0,true);r.party.inputs().setConnected(1,true);
+                    CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                    check(RapidWaterSmoke.water(r).Reclaim==3&&count(r)==3,"native serialized shared reward cap and physical items");
+                    // Remove old fixture items only from test map to install a
+                    // second genuine trap wave. Keep persisted native cap.
+                    for(int cell=0;cell<r.floor.length();cell++){
+                        com.shatteredpixel.shatteredpixeldungeon.items.Heap heap=r.floor.heaps.get(cell);
+                        if(heap!=null&&heap.items.stream().anyMatch(x->x.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.spells.ReclaimTrap.class))
+                            r.floor.heaps.remove(cell);
+                    }
+                    int center=h.pos;
+                    int[] cells=prepare(r,h,peer,center,false);evolve(r,cells,h,false);
+                    check(RapidWaterSmoke.water(r).Reclaim==3&&count(r)==0,"no additional reward after native fresh JVM cap");
+                }
+            }else try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,seat==0?HeroClass.SLIMEGIRL:HeroClass.WARRIOR,seat==1?HeroClass.SLIMEGIRL:HeroClass.MAGE)){
+                SlimeBaseSpringSmoke.fixture(r,seat,true);RapidWaterSmoke.choose(r,seat,0);
+                CoopTransitionSmoke.clearThreats(r);
+                Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+                int center=CoopWandAreaSmoke.blastCenter(r);
+                CoopFirstShopSmoke.moveFixture(r,h,center);
+                for(int c=0;c<r.floor.length();c++)if(r.floor.insideMap(c)&&r.floor.passable[c]&&!r.floor.pit[c]
+                        &&r.floor.distance(c,center)>3&&Actor.findChar(c)==null&&r.floor.traps.get(c)==null){CoopFirstShopSmoke.moveFixture(r,peer,c);break;}
+                // Talent gate remains closed for ordinary production clients.
+                // Use controlled rank on the genuine crown to test real Blob.
+                h.talents.get(3).put(Talent.NEW_TRAP,mode.equals("zero")?0:4);
+                check(h.rawTalentPoints(Talent.NEW_TRAP)==(mode.equals("zero")?0:4),"controlled actual rank");
+                int before=count(r);check(before==0,"no initial reward fixture");
+                boolean mixed=mode.equals("mixed");
+                int[] cells=prepare(r,h,peer,center,mixed);evolve(r,cells,h,mixed);
+                int expect=mode.equals("zero")||mixed?0:3;
+                check(RapidWaterSmoke.water(r).Reclaim==expect&&count(r)==expect,
+                        "actual original probability, proven caster and native shared three cap actual="+count(r));
+                if(mode.equals("write"))try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){store.write(r.checkpoint());}
+            }
+            System.out.println("PASS actual native RapidWater reclaim seat="+seat+" mode="+mode);
+        }
+    }
+
 }

@@ -5705,6 +5705,18 @@ tasks.register('runCoopRatkingStarterSmoke') {
                     run(true,'actors.CoopGeneratedRunSmoke$RatkingIntuitionSmoke',[seat,mode,intuition.absolutePath])
                 }
                 run(true,'services.coop.CoopFreemanContractNetworkSmoke$RatkingIntuitionNetworkSmoke',[seat])
+                def wisdom = new File(scratch, "wisdom-${seat}")
+                wisdom.mkdirs()
+                ['write','read'].each { mode ->
+                    run(true,'actors.CoopGeneratedRunSmoke$RatkingWisdomSmoke',[seat,mode,wisdom.absolutePath])
+                }
+                run(true,'services.coop.CoopFreemanContractNetworkSmoke$RatkingWisdomNetworkSmoke',[seat])
+                def noble = new File(scratch, "noble-${seat}")
+                noble.mkdirs()
+                ['write','read'].each { mode ->
+                    run(true,'actors.CoopGeneratedRunSmoke$RatkingNobleSmoke',[seat,mode,noble.absolutePath])
+                }
+                run(true,'services.coop.CoopFreemanContractNetworkSmoke$RatkingNobleNetworkSmoke',[seat])
             }
         } finally { scratch.deleteDir() }
     }
@@ -5777,3 +5789,119 @@ tasks.register('runCoopGoldGolemSmoke') {
     }
 }
 tasks.named('runCoopLostPackSmoke') { dependsOn tasks.named('runCoopGoldGolemSmoke') }
+
+/** Native Tower hostile replica source identity, physical custody, exact
+ * original split intervals and attack clocks. Does not admit Tower travel. */
+tasks.register('runCoopTowerPrismaticSourceSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        def runActor = { String mode,String seat,String rare,File room ->
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke$TowerPrismaticSourceSmoke'
+                workingDir = rootProject.projectDir
+                args mode, seat, rare, room.absolutePath
+                systemProperty 'file.encoding','UTF-8'
+            }
+        }
+        ['0','1'].each { seat ->
+            ['false','true'].each { rare ->
+                def room=java.nio.file.Files.createTempDirectory('tpd-prismatic-room-').toFile()
+                try {
+                    ['write','read','switch','attack','downed','cache-write','cache-read'].each { mode -> runActor(mode,seat,rare,room) }
+                    if (rare == 'false') runActor('mirror',seat,rare,room)
+                    if (rare == 'false' && seat == '0') runActor('solo',seat,rare,room)
+                } finally { delete room }
+                javaexec {
+                    classpath = sourceSets.test.runtimeClasspath
+                    mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke$TowerPrismaticSourceNetworkSmoke'
+                    workingDir = rootProject.projectDir
+                    args seat,rare
+                    systemProperty 'file.encoding','UTF-8'
+                }
+            }
+        }
+        def room=java.nio.file.Files.createTempDirectory('tpd-prismatic-war-').toFile()
+        try {
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke$NativeWarEntrySmoke'
+                workingDir = rootProject.projectDir
+                args 'replica-protection',room.absolutePath
+                systemProperty 'file.encoding','UTF-8'
+            }
+        } finally { delete room }
+    }
+}
+tasks.named('runCoopNativeWarEntrySmoke') { dependsOn tasks.named('runCoopTowerPrismaticSourceSmoke') }
+
+// Native Thymor warning/curse, downed-party safety and half-turn bolt.
+tasks.register('runCoopGoldThymorSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        def actor = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopHuntressSmoke$GoldThymorSmoke'
+        def network = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke$GoldThymorNetworkSmoke'
+        def run = { String main, List argv ->
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = main
+                workingDir = rootProject.projectDir
+                args argv
+                systemProperty 'file.encoding','UTF-8'
+            }
+        }
+        def root = java.nio.file.Files.createTempDirectory('tpd-gold-thymor-').toFile()
+        try {
+            def d24=new File(root,'actual-d24')
+            d24.mkdirs()
+            run('com.shatteredpixel.shatteredpixeldungeon.actors.CoopDwarfKingRecoverySmoke',['write-d24',d24.absolutePath])
+            ['0','1'].each { seat ->
+                run(actor,[seat,'direct',d24.absolutePath])
+                run(actor,[seat,'downed',d24.absolutePath])
+                def room=new File(root,seat)
+                room.mkdirs()
+                run(actor,[seat,'write',d24.absolutePath,room.absolutePath])
+                run(actor,[seat,'read',room.absolutePath])
+                run(network,[seat,d24.absolutePath])
+            }
+        } finally { delete root }
+    }
+}
+tasks.named('runCoopLostPackSmoke') { dependsOn tasks.named('runCoopGoldThymorSmoke') }
+
+/** Scheduled native RapidWater trap conversion; the spell and class gate stay
+ * closed until the complete original storage/activation actions are ported. */
+tasks.register('runCoopRapidWaterReclaimSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        def scratch = java.nio.file.Files.createTempDirectory('tpd-rapid-reclaim-diagnostic-').toFile()
+        try {
+            def source = file('src/main/java/com/shatteredpixel/shatteredpixeldungeon/services/coop/CoopGeneratedRun.java')
+            String original = source.getText('UTF-8')
+            String needle = '|| type==HeroClass.DM400;'
+            if (original.count(needle) != 1) throw new GradleException('Expected exact closed Slimegirl gate')
+            def diagnostic = new File(scratch, 'CoopGeneratedRun.java')
+            diagnostic.setText(original.replace(needle, '|| type==HeroClass.DM400 || type==HeroClass.SLIMEGIRL;'), 'UTF-8')
+            def overlay = new File(scratch, 'classes'); overlay.mkdirs()
+            def compiler = javax.tools.ToolProvider.systemJavaCompiler
+            if (compiler == null || compiler.run(null,null,null,'-encoding','UTF-8','-source','8','-target','8',
+                    '-classpath',sourceSets.test.runtimeClasspath.asPath,'-d',overlay.absolutePath,diagnostic.absolutePath)!=0)
+                throw new GradleException('Test-only native Slimegirl compilation failed')
+            ['0','1'].each { seat ->
+                def room=new File(scratch,"room-"+seat);room.mkdirs()
+                ['zero','mixed','write','read'].each { mode ->
+                    javaexec {
+                        classpath = files(overlay)+sourceSets.test.runtimeClasspath
+                        mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopEquipmentSmoke$RapidWaterReclaimSmoke'
+                        workingDir = rootProject.projectDir
+                        args seat,mode,room.absolutePath
+                        systemProperty 'file.encoding','UTF-8'
+                    }
+                }
+            }
+        } finally { scratch.deleteDir() }
+    }
+}

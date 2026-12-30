@@ -1,6 +1,9 @@
 package com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.KindOfWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.Ring;
@@ -17,6 +20,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfTenacity;
 
 import java.util.HashMap;
 import java.util.Map;
+import com.watabou.utils.Bundle;
 
 /** A live, non-owning view of the hero equipment used by hostile replicas. */
 public final class HeroEquipmentReplica {
@@ -92,8 +96,81 @@ public final class HeroEquipmentReplica {
 		return result == null ? 0 : result;
 	}
 
+	/** Only virtual execution data, never an inventory item or accessible
+	 * equipment handle. Preserve the previously observed cache across a save
+	 * even when a hero changed gear before this mob's next actual turn. */
+	Bundle checkpoint() {
+		Bundle bundle = new Bundle();
+		if (weapon != null) {
+			bundle.put("weapon", weapon);
+			if (weapon instanceof Weapon)
+				bundle.put("weapon_effect", ((Weapon) weapon).snapshotEffectState());
+		}
+		if (armor != null) bundle.put("armor", armor);
+		bundle.put("strength", strength);
+		int[] plain = new int[COMBAT_RINGS.length], buffed = new int[COMBAT_RINGS.length];
+		for (int i=0;i<COMBAT_RINGS.length;i++) {
+			plain[i] = ringBonus(COMBAT_RINGS[i], false);
+			buffed[i] = ringBonus(COMBAT_RINGS[i], true);
+		}
+		bundle.put("rings", plain);
+		bundle.put("buffed_rings", buffed);
+		return bundle;
+	}
+
+	void restoreCheckpoint(Bundle bundle, Char replica, Scope scope) {
+		if (bundle == null || replica == null) throw new IllegalArgumentException("Missing replica snapshot");
+		refresh(null, scope);
+		if (bundle.contains("weapon")) {
+			KindOfWeapon stored = (KindOfWeapon) bundle.get("weapon");
+			if (!(stored instanceof Weapon)) throw new IllegalStateException("Invalid virtual replica weapon");
+			Weapon.EffectState effect = (Weapon.EffectState) bundle.get("weapon_effect");
+			weapon = ((Weapon) stored).nativeExecutionView(replica, effect);
+		}
+		if (bundle.contains("armor")) {
+			if (scope != Scope.GUARD) throw new IllegalStateException("Invalid mirror armor snapshot");
+			armor = ((Armor) bundle.get("armor")).nativeExecutionView(replica);
+		}
+		strength = bundle.getInt("strength");
+		int[] plain = bundle.getIntArray("rings"), buffed = bundle.getIntArray("buffed_rings");
+		if (plain == null || buffed == null || plain.length != COMBAT_RINGS.length
+				|| buffed.length != COMBAT_RINGS.length)
+			throw new IllegalStateException("Invalid replica ring snapshot");
+		for (int i=0;i<COMBAT_RINGS.length;i++) {
+			if (scope == Scope.MIRROR && (plain[i] != 0 || buffed[i] != 0))
+				throw new IllegalStateException("Invalid mirror ring snapshot");
+			ringBonuses.put(COMBAT_RINGS[i], plain[i]);
+			buffedRingBonuses.put(COMBAT_RINGS[i], buffed[i]);
+		}
+	}
+
 	public static EquipmentSource dungeonHeroSource() {
 		return DungeonHeroSource.INSTANCE;
+	}
+
+	/** Hostile authority uses an isolated native execution view, not the
+	 * source hero's physical weapon/armor or cached global identity. */
+	public static EquipmentSource observedHeroSource(Hero owner, Char replica) {
+		if (owner == null || replica == null) return null;
+		return new EquipmentSource() {
+			@Override public KindOfWeapon weapon() {
+				KindOfWeapon source = owner.belongings.attackingWeapon();
+				if (source == null) return null;
+				return source instanceof Weapon ? ((Weapon) source).nativeExecutionView(replica) : (KindOfWeapon) source.duplicate();
+			}
+			@Override public Armor armor() {
+				Armor source = owner.belongings.armor();
+				return source == null ? null : source.nativeExecutionView(replica);
+			}
+			@Override public int strength() {
+				return owner.STR + ringBonus(RingOfMight.Might.class, false);
+			}
+			@Override public int ringBonus(Class<? extends Ring.RingBuff> type, boolean buffed) {
+				int bonus = 0;
+				for (Ring.RingBuff ring : owner.buffs(type)) bonus += ring.copiedEquipmentBonus(buffed);
+				return bonus;
+			}
+		};
 	}
 
 	private enum DungeonHeroSource implements EquipmentSource {

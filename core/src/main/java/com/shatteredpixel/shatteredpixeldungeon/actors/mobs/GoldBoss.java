@@ -386,8 +386,40 @@ public abstract class GoldBoss extends Mob {
 
         private int curseUp = 0;
 
+        // Original red targeted AoE, shared with the known native gale warning
+        // palette. Existing clients treat this as a dangerous visible cell.
+        public static final int CURSE_WARNING_MASK=1<<14;
+        private int[] curseCells(){
+            PathFinder.buildDistanceMap(pos,BArray.not(Dungeon.level.solid,null),2);
+            int n=0;
+            for(int d:PathFinder.distance)if(d<Integer.MAX_VALUE)n++;
+            int[] cells=new int[n];
+            for(int i=0,j=0;i<PathFinder.distance.length;i++)
+                if(PathFinder.distance[i]<Integer.MAX_VALUE)cells[j++]=i;
+            return cells;
+        }
+        public int[] coopWarningCells(){
+            return curseUp>0&&curseUp<=2?curseCells():new int[0];
+        }
+        private boolean activeHero(Char ch){
+            CoopParty p=CoopParty.active();
+            return p==null?ch==hero&&ch.isAlive():p.contains(ch)&&ch.isAlive()&&!p.incapacitated(ch);
+        }
+        private void applyCurse(Char ch){
+            Buff.affect(ch, Hex.class,5);
+            Buff.affect(ch, Vulnerable.class,5);
+            Buff.affect(ch, Blindness.class,5);
+            Buff.affect(ch, Charm.class,5).object=this.id();
+            Buff.affect(ch, Burning.class).reignite(ch,5);
+            Buff.affect(ch, Degrade.class,5);
+            Buff.affect(ch, Amok.class,5);
+            Buff.affect(ch, Weakness.class,5);
+            Buff.affect(ch, Chill.class,5);
+            Buff.affect(ch, Slow.class,5);
+        }
+
         public boolean doRangedAttack(Char enemy) {
-            if (sprite != null && (sprite.visible || enemy.sprite.visible)) {
+            if (sprite != null && (sprite.visible || enemy.sprite != null && enemy.sprite.visible)) {
                 sprite.zap( enemy.pos );
                 return false;
             } else {
@@ -403,7 +435,7 @@ public abstract class GoldBoss extends Mob {
             Char enemy = this.enemy;
             if (rangedHit(enemy)) {
                 //TODO would be nice for this to work on ghost/statues too
-                if (enemy == hero){
+                if (activeHero(enemy)){
                     Buff.affect(enemy, MostDegrade.class,10 );
                     Sample.INSTANCE.play( Assets.Sounds.DEGRADE );
                 }
@@ -419,7 +451,7 @@ public abstract class GoldBoss extends Mob {
                 }
                 enemy.damage( dmg, new Warlock.DarkBolt(this) , DamageTag.MAGICAL);
 
-                if (enemy == hero && !enemy.isAlive()) {
+                if (CoopParty.active()==null && enemy == hero && !enemy.isAlive()) {
                     Badges.validateDeathFromEnemyMagic();
                     Dungeon.fail( this );
                     GLog.n( Messages.get(this, "bolt_kill") );
@@ -448,7 +480,7 @@ public abstract class GoldBoss extends Mob {
                 curseUp++;
                 PathFinder.buildDistanceMap(pos, BArray.not( Dungeon.level.solid, null ), 2 );
                 for (int i = 0; i < PathFinder.distance.length; i++) {
-                    if (PathFinder.distance[i] < Integer.MAX_VALUE) {
+                    if (PathFinder.distance[i] < Integer.MAX_VALUE && sprite!=null && sprite.parent!=null) {
                         sprite.parent.addToBack(new TargetedCell(i, 0xFF0000).ownedBy(this));
                     }
                 }
@@ -460,6 +492,24 @@ public abstract class GoldBoss extends Mob {
                 Buff.affect(this, SheepCurseCooldown.class,20);
                 curseUp=0;
                 yell(Messages.get(this, "cursedo"));
+                CoopParty party=CoopParty.active();
+                if(party!=null){
+                    // Snapshot the same warned cells before native deaths or
+                    // nested buffs can change the shared pathfinder workspace.
+                    for(int cell:curseCells()){
+                        Char ch=Actor.findChar(cell);
+                        if(ch==null)continue;
+                        if(party.contains(ch)){
+                            // A downed or absent party member must never fall
+                            // through to the original instant-death pet branch.
+                            if(activeHero(ch))applyCurse(ch);
+                        }else if(ch.alignment!=alignment&&!ch.properties().contains(Property.BOSS)){
+                            if(ch.sprite!=null)ch.sprite.showStatus(CharSprite.WARNING,"die");
+                            ch.dieFromCombat(this);
+                        }
+                    }
+                    return super.act();
+                }
                 PathFinder.buildDistanceMap(pos, BArray.not( Dungeon.level.solid, null ), 2 );
                 for (int i = 0; i < PathFinder.distance.length; i++) {
                     if (PathFinder.distance[i] < Integer.MAX_VALUE) {
@@ -467,16 +517,7 @@ public abstract class GoldBoss extends Mob {
                         if(ch==null){
 
                         }else if(ch==hero && ch.isAlive()){
-                            Buff.affect(ch, Hex.class,5);
-                            Buff.affect(ch, Vulnerable.class,5);
-                            Buff.affect(ch, Blindness.class,5);
-                            Buff.affect(ch, Charm.class,5).object=this.id();
-                            Buff.affect(ch, Burning.class).reignite(ch,5);
-                            Buff.affect(ch, Degrade.class,5);
-                            Buff.affect(ch, Amok.class,5);
-                            Buff.affect(ch, Weakness.class,5);
-                            Buff.affect(ch, Chill.class,5);
-                            Buff.affect(ch, Slow.class,5);
+                            applyCurse(ch);
                         }else if(ch.alignment != this.alignment && !ch.properties().contains(Property.BOSS)){
                             ch.sprite.showStatus( CharSprite.WARNING, "die" );
                             ch.dieFromCombat(this);

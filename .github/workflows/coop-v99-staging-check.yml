@@ -1,0 +1,38 @@
+name: Integrated v99 native mirror and return phases (not release)
+on:
+  push:
+    branches:
+      - coop/v99-integrated-staging
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  actual-native:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - scope: tower-native-mirror
+            tasks: ":core:runCoopTowerPrismaticSourceSmoke"
+          - scope: ratking-closed-diagnostic
+            tasks: ":core:runCoopRatkingStarterSmoke"
+          - scope: return-thymor
+            tasks: ":core:runCoopGoldThymorSmoke"
+          - scope: slime-water-closed-diagnostic
+            tasks: ":core:runCoopRapidWaterReclaimSmoke"
+          - scope: earlier-war-protection
+            tasks: ":core:runCoopNativeWarEntrySmoke"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Exact candidate privacy
+        run: python3 scripts/privacy_guard.py --revision HEAD
+      - name: Original engine fixtures, independent JVM and authenticated TCP
+        run: bash ./gradlew :core:verifyMessageEncoding ${{ matrix.tasks }} --configure-on-demand --no-problems-report --console=plain --no-daemon

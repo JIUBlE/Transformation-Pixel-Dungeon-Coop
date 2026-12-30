@@ -3479,9 +3479,9 @@ public enum Talent {
 
 		if (hero.hasTalent(Talent.SUCKER_PUNCH)
 				&& enemy instanceof Mob && ((Mob) enemy).surprisedBy(hero)
-				&& enemy.buff(SuckerPunchTracker.class) == null){
+				&& suckerPunchAvailable(hero,enemy)){
 			dmg += Random.IntRange(hero.pointsInTalent(Talent.SUCKER_PUNCH) , 2);
-			Buff.affect(enemy, SuckerPunchTracker.class);
+			recordSuckerPunch(hero,enemy);
 		}
 
 		if (hero.hasTalent(Talent.FOLLOWUP_STRIKE) && enemy.isAlive() && enemy.alignment == Char.Alignment.ENEMY) {
@@ -5089,7 +5089,48 @@ public enum Talent {
 		public void tintIcon(Image icon) { icon.hardlight(1.43f, 1.43f, 0f); }
 		public float iconFadePercent() { return Math.max(0, 1f - (visualcooldown() / 5)); }
 	}
-	public static class SuckerPunchTracker extends Buff{};
+    /** The native per-target once-only marker is shared between personal
+     * surprise damage and Shuriken Box paralysis. In a cooperative room it
+     * is consumed once per actual player, not by whichever player acts first.
+     * An older marker without owner identity is conservatively already spent. */
+    public static boolean suckerPunchAvailable(Hero owner,Char enemy){
+        SuckerPunchTracker tracker=enemy.buff(SuckerPunchTracker.class);
+        CoopParty party=CoopParty.active();
+        if(party==null)return tracker==null;
+        return owner!=null&&party.contains(owner)&&owner.isAlive()&&!party.incapacitated(owner)
+                &&(tracker==null||tracker.available(owner));
+    }
+    public static void recordSuckerPunch(Hero owner,Char enemy){
+        if(CoopParty.active()==null){
+            Buff.affect(enemy,SuckerPunchTracker.class);
+            return;
+        }
+        if(!suckerPunchAvailable(owner,enemy))throw new IllegalStateException("Invalid native personal surprise marker");
+        SuckerPunchTracker tracker=enemy.buff(SuckerPunchTracker.class);
+        if(tracker==null){
+            tracker=Buff.affect(enemy,SuckerPunchTracker.class);
+            tracker.owners=new int[]{owner.id()};
+        }else tracker.owners=new int[]{tracker.owners[0],owner.id()};
+    }
+    public static class SuckerPunchTracker extends Buff {
+        private int[] owners;
+        private boolean available(Hero owner){
+            if(owners==null||owners.length>=2)return false;
+            return owners[0]!=owner.id();
+        }
+        @Override public void storeInBundle(Bundle b){
+            super.storeInBundle(b);
+            if(owners!=null)b.put("coop_surprise_owners",owners);
+        }
+        @Override public void restoreFromBundle(Bundle b){
+            super.restoreFromBundle(b);
+            if(!b.contains("coop_surprise_owners")){owners=null;return;}
+            owners=b.getIntArray("coop_surprise_owners");
+            if(owners.length<1||owners.length>2||owners[0]<=0
+                    ||owners.length==2&&(owners[1]<=0||owners[0]==owners[1]))
+                throw new IllegalStateException("Invalid native personal surprise marker checkpoint");
+        }
+    }
 	public static class FollowupStrikeTracker extends FlavourBuff{
 		public int object;
 		{ type = Buff.buffType.POSITIVE; }

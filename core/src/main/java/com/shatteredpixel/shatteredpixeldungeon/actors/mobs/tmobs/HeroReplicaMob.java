@@ -1,6 +1,11 @@
 package com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs;
 
+import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander;
 import com.shatteredpixel.shatteredpixeldungeon.actors.DamageTag;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.DeceptiveHeroTarget;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
@@ -18,20 +23,93 @@ import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfTenacity;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.MirrorSprite;
 import com.watabou.utils.Random;
+import com.watabou.utils.Bundle;
 
 /** Shared combat implementation for hostile creatures which copy hero equipment. */
 public abstract class HeroReplicaMob extends Mob implements DeceptiveHeroTarget, RingBonusProvider {
 
 	protected final HeroEquipmentReplica replica = new HeroEquipmentReplica();
 
+	private static final String OBSERVED_HERO = "coop_observed_hero";
+	private int observedHeroId;
+	private transient boolean replicaPrepared;
+	private static final String REPLICA_SNAPSHOT = "coop_replica_snapshot";
+	private transient Bundle pendingReplicaSnapshot;
+
 	protected abstract HeroEquipmentReplica.Scope replicaScope();
 
+	/** Actual last observed active target, never a summon ownership claim. */
+	public Hero observedHero() {
+		CoopParty party = CoopParty.active();
+		if (party == null || observedHeroId <= 0) return null;
+		Actor actor = Actor.findById(observedHeroId);
+		if (!(actor instanceof Hero) || !party.contains((Hero) actor)
+				|| party.incapacitated((Hero) actor) || !((Hero) actor).isAlive()
+				|| WarCommander.protects((Hero) actor)) return null;
+		return (Hero) actor;
+	}
+
+	private boolean visibleHero(Hero hero) {
+		return hero != null && hero.isAlive() && canSeeTarget(hero) && Actor.isHostile(this, hero);
+	}
+
+	/** One original observed target, selected only from public geometry. */
+	protected Hero visibleReplicaHero() {
+		CoopParty party = CoopParty.active();
+		if (party == null || Dungeon.level == null) return null;
+		if (fieldOfView == null || fieldOfView.length != Dungeon.level.length())
+			fieldOfView = new boolean[Dungeon.level.length()];
+		Dungeon.level.updateFieldOfView(this, fieldOfView);
+		if (enemy() instanceof Hero && visibleHero((Hero) enemy())) return (Hero) enemy();
+		Hero best = null;
+		for (Hero candidate : party.heroes()) if (visibleHero(candidate)) {
+			if (best == null || Dungeon.level.distance(pos,candidate.pos) < Dungeon.level.distance(pos,best.pos)
+					|| Dungeon.level.distance(pos,candidate.pos) == Dungeon.level.distance(pos,best.pos)
+					&& candidate.id() < best.id()) best = candidate;
+		}
+		return best;
+	}
+
 	protected HeroEquipmentReplica.EquipmentSource equipmentSource() {
-		return HeroEquipmentReplica.dungeonHeroSource();
+		return CoopParty.active() == null ? HeroEquipmentReplica.dungeonHeroSource()
+				: HeroEquipmentReplica.observedHeroSource(observedHero(), this);
+	}
+
+	private void refreshNativeReplica() {
+		replicaPrepared = true;
+		pendingReplicaSnapshot = null;
+		if (CoopParty.active() == null) {
+			replica.refresh(equipmentSource(), replicaScope());
+		} else {
+			// Creating an isolated execution view is not a gameplay random
+			// action: preserve the original native RNG stream.
+			long rng = Random.coopBaseState();
+			try { replica.refresh(equipmentSource(), replicaScope()); }
+			finally { Random.restoreCoopBase(rng); }
+		}
+	}
+
+	private void ensureReplica() {
+		if (!replicaPrepared && CoopParty.active() != null) {
+			if (pendingReplicaSnapshot == null) refreshNativeReplica();
+			else {
+				long rng = Random.coopBaseState();
+				try {
+					replica.restoreCheckpoint(pendingReplicaSnapshot, this, replicaScope());
+					replicaPrepared = true;
+					pendingReplicaSnapshot = null;
+				} finally { Random.restoreCoopBase(rng); }
+			}
+		}
 	}
 
 	protected void refreshReplica() {
-		replica.refresh(equipmentSource(), replicaScope());
+		if (CoopParty.active() != null) {
+			Hero source = visibleReplicaHero();
+			if (source != null) observedHeroId = source.id();
+			else if (observedHero() == null) observedHeroId = 0;
+		}
+		refreshNativeReplica();
 		if (sprite instanceof MirrorSprite) {
 			((MirrorSprite) sprite).updateArmor();
 		}
@@ -48,7 +126,33 @@ public abstract class HeroReplicaMob extends Mob implements DeceptiveHeroTarget,
 	}
 
 	@Override
+	protected boolean doAttack(Char target) {
+		if (CoopParty.active() != null && target instanceof Hero && visibleHero((Hero) target)
+				&& target.id() != observedHeroId) {
+			observedHeroId = target.id();
+			refreshNativeReplica();
+		}
+		return super.doAttack(target);
+	}
+
+	@Override public void storeInBundle(Bundle bundle) {
+		super.storeInBundle(bundle);
+		if (observedHeroId > 0) bundle.put(OBSERVED_HERO, observedHeroId);
+		if (pendingReplicaSnapshot != null) bundle.put(REPLICA_SNAPSHOT, pendingReplicaSnapshot);
+		else if (replicaPrepared && CoopParty.active() != null)
+			bundle.put(REPLICA_SNAPSHOT, replica.checkpoint());
+	}
+
+	@Override public void restoreFromBundle(Bundle bundle) {
+		super.restoreFromBundle(bundle);
+		observedHeroId = Math.max(0, bundle.getInt(OBSERVED_HERO));
+		replicaPrepared = false;
+		pendingReplicaSnapshot = bundle.contains(REPLICA_SNAPSHOT) ? bundle.getBundle(REPLICA_SNAPSHOT) : null;
+	}
+
+	@Override
 	public int damageRoll() {
+		ensureReplica();
 		KindOfWeapon weapon = replica.weapon();
 		if (weapon != null) {
 			if (weapon instanceof MissileWeapon) {
@@ -67,6 +171,7 @@ public abstract class HeroReplicaMob extends Mob implements DeceptiveHeroTarget,
 	}
 
 	protected int unarmedDamageRoll() {
+		ensureReplica();
 		int level = replica.ringBonus(RingOfForce.Force.class, true);
 		if (replicaScope() != HeroEquipmentReplica.Scope.GUARD || level == 0) {
 			return super.damageRoll();
@@ -86,6 +191,7 @@ public abstract class HeroReplicaMob extends Mob implements DeceptiveHeroTarget,
 
 	@Override
 	public int attackSkill(Char target) {
+		ensureReplica();
 		float weaponAccuracy = replica.weapon() == null
 				? 1f : replica.weapon().accuracyFactor(this, target);
 		return Math.round(40f * weaponAccuracy * accuracyRingMultiplier());
@@ -97,6 +203,7 @@ public abstract class HeroReplicaMob extends Mob implements DeceptiveHeroTarget,
 
 	@Override
 	public int defenseSkill(Char enemy) {
+		ensureReplica();
 		float defense = 20f;
 		Armor armor = replica.armor();
 		if (armor != null) {
@@ -111,6 +218,7 @@ public abstract class HeroReplicaMob extends Mob implements DeceptiveHeroTarget,
 
 	@Override
 	public float attackDelay() {
+		ensureReplica();
 		float delay = super.attackDelay();
 		if (replica.weapon() != null) {
 			delay *= replica.weapon().delayFactor(this);
@@ -124,6 +232,7 @@ public abstract class HeroReplicaMob extends Mob implements DeceptiveHeroTarget,
 
 	@Override
 	public float speed() {
+		ensureReplica();
 		float speed = super.speed() * hasteRingMultiplier();
 		Armor armor = replica.armor();
 		return armor == null ? speed : armor.replicaSpeedFactor(this, speed);
@@ -135,12 +244,14 @@ public abstract class HeroReplicaMob extends Mob implements DeceptiveHeroTarget,
 
 	@Override
 	protected boolean canAttack(Char target) {
+		ensureReplica();
 		KindOfWeapon weapon = replica.weapon();
 		return weapon != null && weapon.canReach(this, target.pos, 0) || super.canAttack(target);
 	}
 
 	@Override
 	public int drRoll() {
+		ensureReplica();
 		int dr = baseDrRoll();
 		Armor armor = replica.armor();
 		if (armor != null) {
@@ -163,6 +274,7 @@ public abstract class HeroReplicaMob extends Mob implements DeceptiveHeroTarget,
 
 	@Override
 	public int attackProc(Char target, int damage, DamageTag... tags) {
+		ensureReplica();
 		damage = processBaseAttackProc(target, damage, tags);
 		KindOfWeapon weapon = replica.weapon();
 		return weapon == null ? damage : weapon.proc(this, target, damage);
@@ -174,6 +286,7 @@ public abstract class HeroReplicaMob extends Mob implements DeceptiveHeroTarget,
 
 	@Override
 	public int defenseProc(Char enemy, int damage, DamageTag... tags) {
+		ensureReplica();
 		damage = processBaseDefenseProc(enemy, damage, tags);
 		Armor armor = replica.armor();
 		if (armor != null) {
@@ -188,6 +301,7 @@ public abstract class HeroReplicaMob extends Mob implements DeceptiveHeroTarget,
 
 	@Override
 	public int glyphLevel(Class<? extends Armor.Glyph> glyph) {
+		ensureReplica();
 		Armor armor = replica.armor();
 		if (armor != null && armor.hasGlyph(glyph, this)) {
 			return Math.max(super.glyphLevel(glyph), armor.buffedLvl());
@@ -197,6 +311,7 @@ public abstract class HeroReplicaMob extends Mob implements DeceptiveHeroTarget,
 
 	@Override
 	public void damage(int damage, Object source, DamageTag... tags) {
+		ensureReplica();
 		damage = applyTenacity(damage, tags);
 		super.damage(damage, source, tags);
 	}
@@ -216,6 +331,7 @@ public abstract class HeroReplicaMob extends Mob implements DeceptiveHeroTarget,
 
 	@Override
 	public int copiedRingBonus(Class<? extends Ring.RingBuff> type, boolean buffed) {
+		ensureReplica();
 		return replica.ringBonus(type, buffed);
 	}
 }

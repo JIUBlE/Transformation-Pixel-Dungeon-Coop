@@ -3,6 +3,7 @@ package com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs;
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.CorrosiveGas;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ToxicGas;
@@ -98,6 +99,7 @@ public class AlienatedPrismaticGuard extends HeroReplicaMob implements Hero.Doom
 	}
 
 	protected boolean canSeeHeroForSplit() {
+		if (CoopParty.active() != null) return visibleReplicaHero() != null;
 		if (Dungeon.hero == null || Dungeon.level == null) {
 			return false;
 		}

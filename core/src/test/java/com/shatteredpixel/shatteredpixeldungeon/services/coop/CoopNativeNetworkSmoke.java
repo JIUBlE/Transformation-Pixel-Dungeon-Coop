@@ -3790,6 +3790,71 @@ public final class CoopNativeNetworkSmoke {
         }
     }
 
+    /** Native Thymor telegraph is two actual timed warnings, then area curse. */
+    public static final class GoldThymorNetworkSmoke {
+        static boolean warning(JsonValue f,int at){
+            JsonValue pairs=f.get("hazards");
+            for(int i=0;i<pairs.size;i+=2)if(pairs.getInt(i)==at&&(pairs.getInt(i+1)&(1<<14))!=0)return true;
+            return false;
+        }
+        static boolean hex(JsonValue f,int seat){
+            for(JsonValue b:player(f,seat).get("buffs"))if("Hex".equals(b.asString()))return true;
+            return false;
+        }
+        static TreeMap<Long,JsonValue> warnings(Remote r,int subject){
+            TreeMap<Long,JsonValue> result=new TreeMap<>();
+            for(JsonValue f:r.packets)if("frame".equals(f.getString("type"))
+                    &&"WORLD".equals(f.get("event").getString("type"))&&f.get("event").getInt("actorId")==subject
+                    &&warning(f,player(f,r.client.slot()).getInt("cell"))&&!hex(f,r.client.slot()))
+                result.put(f.getLong("revision"),f);
+            return result;
+        }
+        static JsonValue cursed(Remote r){
+            for(JsonValue f:r.packets)if("frame".equals(f.getString("type"))&&hex(f,r.client.slot())
+                    &&!warning(f,player(f,r.client.slot()).getInt("cell")))return f;
+            return null;
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);AtomicReference<Throwable> failure=new AtomicReference<>();
+            java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);int[][] subject={null};
+            Thread auth=new Thread(()->{try{
+                CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-gold-thymor-wire-"),"0.3.2fix1",1006);
+                try(CoopGeneratedRun run=com.shatteredpixel.shatteredpixeldungeon.actors.CoopYogBossSmoke.restore(Paths.get(args[1]))){
+                    subject[0]=com.shatteredpixel.shatteredpixeldungeon.actors.CoopHuntressSmoke.GoldThymorSmoke.networkFixture(run,seat);
+                    ready.countDown();server.serve(run);
+                }
+            }catch(Throwable t){failure.set(t);ready.countDown();server.close();}},"native-gold-thymor-authority");auth.start();
+            try{
+                check(ready.await(45,java.util.concurrent.TimeUnit.SECONDS)&&failure.get()==null,"actual native Thymor room: "+failure.get());
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                    await(()->stable(a,b)||cursed(a)!=null,a,b);
+                    for(int n=0;cursed(a)==null;n++){
+                        check(n<60,"actual TCP waits reach native two warnings then affect phase");
+                        await(()->stable(a,b)||cursed(a)!=null,a,b);
+                        if(cursed(a)!=null)break;
+                        int slot=a.f().getInt("dueSlot");Remote r=slot==0?a:b;
+                        int id=player(r.f(),slot).getInt("id");long rev=r.f().getLong("revision");
+                        long seq=r.client.submit(Kind.WAIT,-1,0);check(seq>=0,"actual personal wait");
+                        await(()->r.event(id,"WAIT",rev)!=null||r.rejected(seq)||r.ack(seq,false)||cursed(a)!=null,a,b);
+                    }
+                    JsonValue first=cursed(a);long rev=first.getLong("revision");
+                    await(()->GoldElementalNetworkSmoke.revision(b,rev)!=null,a,b);
+                    TreeMap<Long,JsonValue> wa=warnings(a,subject[0][0]),wb=warnings(b,subject[0][0]);
+                    check(wa.size()==2&&wb.size()==2&&wa.keySet().equals(wb.keySet())
+                            &&Math.abs(wa.lastEntry().getValue().getFloat("time")-wa.firstEntry().getValue().getFloat("time")-1f)<.001f,
+                            "two same-revision native warning turns separated by original one unit");
+                    JsonValue second=GoldElementalNetworkSmoke.revision(b,rev);
+                    check(hex(first,0)&&hex(second,1)&&!warning(first,player(first,0).getInt("cell"))
+                            &&!warning(second,player(second,1).getInt("cell")),
+                            "same actual native cast revision clears warning and delivers personal curse to both clients");
+                }
+            }finally{server.close();auth.join(15000);}
+            if(failure.get()!=null)throw new AssertionError("native authority",failure.get());
+            check(!auth.isAlive(),"actual authority exited");System.out.println("PASS actual GoldThymor TCP seat="+seat);
+        }
+    }
+
     public static final class UnblessedNetworkSmoke {
         private static boolean settled(Remote a,Remote b){
             return a.f()!=null&&b.f()!=null&&a.client.ready()&&b.client.ready()
@@ -4393,4 +4458,104 @@ public final class CoopNativeNetworkSmoke {
         }
     }
 
+
+    public static final class TowerPrismaticSourceNetworkSmoke {
+        private static JsonValue gear(JsonValue f){
+            for(JsonValue i:f.get("inventory"))if(i.getInt("quickSlot")==0)return i;
+            return null;
+        }
+        private static JsonValue child(JsonValue f,int guard,boolean rare){
+            for(JsonValue e:f.get("entities"))if(e.getInt("slot")==-1&&e.getInt("id")!=guard
+                    &&e.getInt("hp")==1&&e.getInt("maxHp")==1&&e.getBoolean("hostile")
+                    &&e.getInt("summonOwnerSlot")==-1&&(rare||"TwistedMirror".equals(e.getString("type"))))return e;
+            return null;
+        }
+        private static JsonValue split(Remote r,int guard,boolean rare,long after){
+            for(JsonValue f:r.packets)if("frame".equals(f.getString("type"))&&f.getLong("revision")>after
+                    &&"WORLD".equals(f.get("event").getString("type"))&&f.get("event").getInt("actorId")==guard
+                    &&child(f,guard,rare)!=null)return f;
+            return null;
+        }
+        private static JsonValue hit(Remote r,int guard,int seat,long after){
+            int hp=-1;
+            for(JsonValue f:r.packets)if("frame".equals(f.getString("type"))){
+                int next=player(f,seat).getInt("hp");
+                if(f.getLong("revision")>after&&hp>=0&&next<hp
+                        &&"WORLD".equals(f.get("event").getString("type"))&&f.get("event").getInt("actorId")==guard)return f;
+                hp=next;
+            }
+            return null;
+        }
+        private static JsonValue entity(JsonValue f,int id){
+            for(JsonValue e:f.get("entities"))if(e.getInt("id")==id)return e;return null;
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);boolean rare=Boolean.parseBoolean(args[1]);
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);AtomicReference<Throwable> failure=new AtomicReference<>();
+            java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);
+            int[] proof=new int[2];
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-prismatic-wire-"),"0.3.2fix1",1006);
+                    com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke.TowerPrismaticSourceSmoke.prepare(seat,rare);
+                    proof[0]=com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke.TowerPrismaticSourceSmoke.networkActor();
+                    proof[1]=com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke.TowerPrismaticSourceSmoke.networkOrigin();
+                    java.lang.reflect.Constructor<CoopGeneratedRun> ctor=CoopGeneratedRun.class.getDeclaredConstructor(Level.class,CoopParty.class);ctor.setAccessible(true);
+                    try(CoopGeneratedRun run=ctor.newInstance(Dungeon.level,
+                            com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke.TowerPrismaticSourceSmoke.networkParty())){
+                        ready.countDown();server.serve(run);
+                    }
+                }catch(Throwable e){failure.set(e);ready.countDown();server.close();}
+            },"native-prismatic-auth");authority.start();
+            try{
+                check(ready.await(60,java.util.concurrent.TimeUnit.SECONDS)&&failure.get()==null,"actual native replica authority fixture ready");
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                    await(()->stable(a,b)&&a.client.ready()&&b.client.ready(),a,b);
+                    Remote own=seat==0?a:b,peer=seat==0?b:a;
+                    JsonValue w=gear(own.f()),p=gear(peer.f());
+                    check(w!=null&&p!=null&&w.getInt("handle")!=p.getInt("handle")
+                            &&w.getInt("displayedLevel")==2+seat*4&&p.getInt("displayedLevel")==2+(1-seat)*4,
+                            "distinct actual private physical native quickslot gear");
+                    int wh=w.getInt("handle"),ph=p.getInt("handle");
+                    check(!TowerFuryBurnFreezeNetworkSmoke.hasHandle(peer.f(),wh)&&!TowerFuryBurnFreezeNetworkSmoke.hasHandle(own.f(),ph)
+                            &&own.f().getString("renderFov").charAt(proof[1])=='1'
+                            &&peer.f().getString("renderFov").charAt(proof[1])=='0',
+                            "actual different personal sight and private capability; world discovery shared");
+                    check(child(own.f(),proof[0],rare)==null&&child(peer.f(),proof[0],rare)==null,"no original offspring before native observation");
+                    long revision=own.f().getLong("revision");
+                    for(int n=0;n<24;n++){
+                        if(split(a,proof[0],rare,revision)!=null&&split(b,proof[0],rare,revision)!=null
+                                &&hit(a,proof[0],seat,revision)!=null&&hit(b,proof[0],seat,revision)!=null)break;
+                        await(()->stable(a,b)&&a.client.ready()&&b.client.ready(),a,b);
+                        Remote due=a.f().getInt("dueSlot")==0?a:b;
+                        int actor=player(due.f(),due.client.slot()).getInt("id");long prior=due.f().getLong("revision");
+                        long seq=due.client.submit(Kind.WAIT,-1,0);check(seq>=0,"actual authenticated wait");
+                        await(()->due.ack(seq,true)&&due.event(actor,"WAIT",prior)!=null,a,b);
+                    }
+                    await(()->split(a,proof[0],rare,revision)!=null&&split(b,proof[0],rare,revision)!=null
+                            &&hit(a,proof[0],seat,revision)!=null&&hit(b,proof[0],seat,revision)!=null,a,b);
+                    JsonValue sf=split(own,proof[0],rare,revision),pf=split(peer,proof[0],rare,revision);
+                    JsonValue hc=hit(own,proof[0],seat,revision),pc=hit(peer,proof[0],seat,revision);
+                    check(sf.getLong("revision")==pf.getLong("revision")&&sf.getFloat("time")==pf.getFloat("time")
+                            &&child(sf,proof[0],rare).getInt("id")==child(pf,proof[0],rare).getInt("id"),
+                            "both real sockets same original split world frame/actor, not a player-owned summon");
+                    check(hc.getLong("revision")==pc.getLong("revision")&&hc.getFloat("time")==pc.getFloat("time")
+                            &&player(hc,seat).getInt("hp")==player(pc,seat).getInt("hp"),
+                            "both real sockets see same actual original copied-weapon hit");
+                    JsonValue actor=entity(hc,proof[0]),mirror=entity(pc,proof[0]);
+                    float delay=actor.getFloat("nextTime")-hc.getFloat("time");
+                    check(actor.getFloat("nextTime")==mirror.getFloat("nextTime")&&Math.abs(delay-(seat==0?.5f:.42043948f))<.001f,
+                            "both views agree exact fractional native copied weapon/ring nextTime: "+delay);
+                    check(gear(hc).getInt("handle")==wh&&gear(pc).getInt("handle")==ph
+                            &&!TowerFuryBurnFreezeNetworkSmoke.hasHandle(hc,ph)&&!TowerFuryBurnFreezeNetworkSmoke.hasHandle(pc,wh),
+                            "native copy never transfers private real equipment");
+                    System.out.println("PASS real dual TCP native replica split, actual hit, exact fractional delay="+delay+" and private equipment seat="+seat+" rare="+rare);
+                }
+            }finally{
+                server.close();authority.join(10000);check(!authority.isAlive(),"actual replica authority stopped");
+                if(failure.get()!=null)throw new AssertionError("native replica authority failure",failure.get());
+            }
+        }
+    }
 }

@@ -1363,6 +1363,9 @@ public final class CoopConsumableSmoke {
                         &&companion.pos==battle.companionSeat()&&battle.companionId()==companion.id()
                         &&battle.spectatorCells().length==2,"real separately saved companion spectator, original seat pair retained");
                 protectedBoth(party,battle);
+                if(mode.equals("replica-protection")){
+                    TowerPrismaticSourceSmoke.warProtect(party,battle);return;
+                }
                 if(mode.equals("fist-protection")){
                     TowerMechanicalFistSmoke.warProtect(party,battle);return;
                 }
@@ -5296,6 +5299,333 @@ public final class CoopConsumableSmoke {
                 prepare(first,rare,ranged);
                 if(ranged)laser(mode.equals("downed"));else if(mode.equals("friendly"))friendly();
                 else if(mode.equals("solo"))solo();else knock(mode.equals("rooted"));
+            }finally{if(party!=null)party.close();Actor.clear();Dungeon.hero=null;Dungeon.level=null;}
+        }
+    }
+
+
+    /** Native initial sight and actual hostile equipment source. Diagnostic
+     * scope is plain weapons/armor/rings; full copied enchantment admission
+     * and the Tower branch stay explicitly closed. */
+    public static final class TowerPrismaticSourceSmoke {
+        public static CoopParty party;
+        public static CoopFloorDriver driver;
+        public static com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.AlienatedPrismaticGuard guard;
+        public static int actor, seat, origin, enemyCell;
+        private static boolean rare;
+        private static boolean free(int c){
+            return TowerChaosSmoke.free(c)&&Dungeon.level.heaps.get(c)==null&&!Dungeon.level.solid[c];
+        }
+        private static com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.HeroEquipmentReplica copied(
+                com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.HeroReplicaMob mob)throws Exception{
+            java.lang.reflect.Field field=com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.HeroReplicaMob.class.getDeclaredField("replica");
+            field.setAccessible(true);return (com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.HeroEquipmentReplica)field.get(mob);
+        }
+        private static void gear(Hero h,int s){
+            h.belongings.weapon=s==0?new com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Gloves():
+                    new com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Greatsword();
+            h.belongings.weapon.level(2+s*4);h.belongings.weapon.identify(false);
+            h.belongings.armor=s==0?new LeatherArmor():new com.shatteredpixel.shatteredpixeldungeon.items.armor.PlateArmor();
+            h.belongings.armor.level(1+s*3);h.belongings.armor.identify(false);
+            com.shatteredpixel.shatteredpixeldungeon.items.rings.Ring ring=s==0?
+                    new com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfHaste():
+                    new com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfFuror();
+            ring.level(3+s);ring.identify(false);ring.cursed=false;h.belongings.ring=ring;ring.activate(h);
+            h.STR=15+s*5;h.quickSlots().reset();h.quickSlots().setSlot(0,h.belongings.weapon);
+        }
+        public static CoopParty networkParty(){return party;}
+        public static int networkActor(){return actor;}
+        public static int networkOrigin(){return origin;}
+        public static void prepare(int first,boolean black)throws Exception{
+            seat=first;rare=black;
+            TowerChaosSmoke.generation(com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerChaosController.Event.FORESIGHT);
+            party=TowerChaosSmoke.party;driver=TowerChaosSmoke.driver;
+            for(int s=0;s<2;s++)gear(party.heroes()[s],s);
+            for(int n=0;n<4096;n++){
+                com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob mob=com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerMobRules.createNaturalSpawn();
+                if(mob.getClass()==(black?com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.MyriadBlackShadow.class:
+                        com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.AlienatedPrismaticGuard.class)){
+                    guard=(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.AlienatedPrismaticGuard)mob;break;
+                }
+            }
+            check(guard!=null,"actual native natural guard variant");
+            int c0=-1,c1=-1,far=-1;
+            outer:for(int c=0;c<Dungeon.level.length();c++)if(free(c)){
+                int count=0;for(int off:com.watabou.utils.PathFinder.NEIGHBOURS8)if(free(c+off))count++;
+                if(count<3)continue;
+                for(int off:com.watabou.utils.PathFinder.NEIGHBOURS8)
+                    if(free(c+off)&&free(c+2*off)&&Dungeon.level.distance(c,c+2*off)==2){
+                        c0=c;c1=c+2*off;break outer;
+                    }
+            }
+            check(c0>=0,"actual original clear sight/spawn geometry");
+            for(int c=0;c<Dungeon.level.length();c++)if(free(c)&&Dungeon.level.distance(c,c0)>12){far=c;break;}
+            check(far>=0,"actual distant unseen other Hero");
+            origin=c0;enemyCell=c1;guard.pos=c0;party.heroes()[seat].pos=c1;party.heroes()[1-seat].pos=far;
+            Dungeon.level.mobs.add(guard);Actor.add(guard);guard.postpone(1f);actor=guard.id();
+            guard.aggro(party.heroes()[seat]);party.refreshVision();driver.journal().snapshot(0);driver.journal().snapshot(1);
+            check(guard.observedHero()==null,"native monster has not observed any hero yet");
+        }
+        private static void due(){
+            for(int n=0;n<2000&&driver.due()!=guard;n++)TowerChaosSmoke.step();
+            check(driver.due()==guard,"real original guard due");
+        }
+        private static com.watabou.utils.Bundle state(){
+            com.watabou.utils.Bundle b=new com.watabou.utils.Bundle();guard.storeInBundle(b);return b;
+        }
+        private static void validate(int selected)throws Exception{
+            Hero h=party.heroes()[selected],p=party.heroes()[1-selected];guard.attackDelay();
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.HeroEquipmentReplica r=copied(guard);
+            check(guard.observedHero()==h&&r.weapon()!=null&&r.weapon()!=h.belongings.weapon&&r.weapon()!=p.belongings.weapon
+                    &&r.armor()!=null&&r.armor()!=h.belongings.armor&&r.armor()!=p.belongings.armor
+                    &&r.weapon().getClass()==h.belongings.weapon.getClass()&&r.armor().getClass()==h.belongings.armor.getClass()
+                    &&party.ownerOf(r.weapon())==null&&party.ownerOf(r.armor())==null
+                    &&party.ownerOf(h.belongings.weapon)==h&&party.ownerOf(h.belongings.armor)==h,
+                    "real observed owner's native gear type copied into nonphysical execution view");
+            check(r.weapon().level()==h.belongings.weapon.level()&&r.armor().level()==h.belongings.armor.level()
+                    &&r.strength()==h.STR+com.shatteredpixel.shatteredpixeldungeon.items.rings.Ring.getBonus(h,com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfMight.Might.class)&&h.quickSlots().getItem(0)==h.belongings.weapon
+                    &&p.quickSlots().getItem(0)==p.belongings.weapon,"actual own levels/strength and both physical slots unchanged");
+            check(r.ringBonus(com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfHaste.Haste.class,true)
+                    ==com.shatteredpixel.shatteredpixeldungeon.items.rings.Ring.getBuffedBonus(h,com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfHaste.Haste.class)
+                    &&r.ringBonus(com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfFuror.Furor.class,true)
+                    ==com.shatteredpixel.shatteredpixeldungeon.items.rings.Ring.getBuffedBonus(h,com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfFuror.Furor.class),
+                    "actual personal native copied ring bonuses independent of host seat");
+        }
+        private static void first(boolean isolateChild)throws Exception{
+            due();int before=Dungeon.level.mobs.size();float t=Actor.absoluteTime()+guard.cooldown();
+            check(driver.advanceOne()==CoopFloorDriver.Result.ADVANCED&&Actor.absoluteTime()==t,"actual native first sight actor");
+            validate(seat);
+            com.watabou.utils.Bundle s=state();
+            check(s.getBoolean("hero_seen")&&!s.getBoolean("first_split_pending")&&s.getInt("split_charge")==0
+                    &&Dungeon.level.mobs.size()==before+1,"actual original immediate first split occurs on observed hero, not host only");
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob child=null;
+            for(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob m:Dungeon.level.mobs)if(m!=guard){check(child==null,"one actual split child");child=m;}
+            check(child!=null&&child.HP==1&&child.HT==1&&child.EXP==0&&Actor.findById(child.id())==child,
+                    "actual one-HP original offspring, registered actor");
+            if(rare)check(child.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MyriadEcho.class)!=null,
+                    "actual unfiltered native Myriad echo selection");
+            else check(child instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.TwistedMirror,
+                    "actual native twisted mirror");
+            if(isolateChild)child.postpone(100f); // isolate only unrelated offspring AI for parent's timer check.
+            party.refreshVision();
+            for(int i=0;i<2;i++)driver.journal().snapshot(i);
+            System.out.println("PASS original first sight, native isolated gear source seat="+seat+" variant="+rare+" offspring="+child.getClass().getSimpleName());
+        }
+        private static void timer()throws Exception{
+            // Keep the parent in a legal existing cell and suppress unrelated
+            // movement, not its original split state or actor timers.
+            guard.state=guard.PASSIVE;
+            int before=Dungeon.level.mobs.size();
+            for(int n=1;n<=5;n++){
+                due();check(driver.advanceOne()==CoopFloorDriver.Result.ADVANCED,"actual native split charge turn");
+                com.watabou.utils.Bundle b=state();
+                if(n<5)check(b.getInt("split_charge")==n&&Dungeon.level.mobs.size()==before,"original exact five-turn interval");
+                else check(b.getInt("split_charge")==0&&Dungeon.level.mobs.size()==before+1,"native next actual five-turn split");
+            }
+            validate(seat);System.out.println("PASS actual five original scheduled guard turns, source retained, original second split");
+        }
+        private static void attackCopy(boolean child)throws Exception{
+            Hero h=party.heroes()[seat],p=party.heroes()[1-seat];
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.HeroReplicaMob source=guard;
+            if(child){
+                check(!rare,"normal twisted mirror mode");
+                for(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob m:Dungeon.level.mobs)
+                    if(m instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.TwistedMirror){
+                        source=(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.TwistedMirror)m;break;
+                    }
+                check(source!=guard,"actual naturally split native mirror");
+                guard.postpone(120f);
+            }
+            int near=-1;
+            for(int off:com.watabou.utils.PathFinder.NEIGHBOURS8)if(free(source.pos+off)){near=source.pos+off;break;}
+            check(near>=0,"actual native melee geometry");
+            h.pos=near;source.aggro(h);party.refreshVision();
+            long qsBefore=h.actionSpendCount();int max=0;
+            for(int n=0;n<8;n++){
+                for(int j=0;j<2000&&driver.due()!=source;j++)TowerChaosSmoke.step();
+                check(driver.due()==source,"actual native copied attacker due");
+                qsBefore=h.actionSpendCount();
+                int hp=h.HP,php=p.HP;
+                float time=Actor.absoluteTime()+source.cooldown();
+                check(driver.advanceOne()==CoopFloorDriver.Result.ADVANCED&&Actor.absoluteTime()==time,
+                        "actual native copied attack actor commit");
+                com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.HeroEquipmentReplica r=copied(source);
+                check(source.observedHero()==h&&r.weapon()!=null&&r.weapon()!=h.belongings.weapon
+                        &&r.weapon().getClass()==h.belongings.weapon.getClass()
+                        &&party.ownerOf(r.weapon())==null&&h.quickSlots().getItem(0)==h.belongings.weapon
+                        &&source.cooldown()>0&&Math.abs(source.cooldown()-source.attackDelay())<.001f
+                        &&p.HP==php&&h.actionSpendCount()==qsBefore,"actual source-aware native physical damage interval and no physical slot mutation");
+                if(child)check(r.armor()==null&&r.ringBonus(com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfHaste.Haste.class,true)==0
+                        &&r.ringBonus(com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfFuror.Furor.class,true)==0,
+                        "original native mirror copies weapon ONLY");
+                if(h.HP<hp){max=hp-h.HP;break;}
+                // Intervening actual waits consume legitimate time; update
+                // spend baseline after reaching the next due actor below.
+                qsBefore=h.actionSpendCount();
+            }
+            check(max>0,"actual native copied weapon attack dealt damage");
+            System.out.println("PASS actual native copied "+(child?"mirror":"guard")+" melee damage="+max+" original delay="+source.cooldown()+" selected="+seat);
+        }
+        private static void downed()throws Exception{
+            Hero h=party.heroes()[seat],p=party.heroes()[1-seat];party.defeat(h);party.refreshVision();due();
+            int n=Dungeon.level.mobs.size();check(driver.advanceOne()==CoopFloorDriver.Result.ADVANCED
+                    &&guard.observedHero()==null&&!state().getBoolean("hero_seen")&&Dungeon.level.mobs.size()==n,"actual downed/remote heroes fail native first-sight gate");
+            int near=-1;for(int off:com.watabou.utils.PathFinder.NEIGHBOURS8)if(free(guard.pos+off)){near=guard.pos+off;break;}
+            check(near>=0,"actual other living hero can now be seen");p.pos=near;guard.aggro(p);party.refreshVision();
+            due();check(driver.advanceOne()==CoopFloorDriver.Result.ADVANCED&&guard.observedHero()==p&&state().getBoolean("hero_seen")
+                    &&Dungeon.level.mobs.size()==n+1,"actual active other hero triggers first original split");
+            validate(1-seat);System.out.println("PASS native first sight refuses downed source, admits other active hero, seat="+seat);
+        }
+        static void warProtect(CoopParty p,WarBattleController battle)throws Exception{
+            party=TowerChaosSmoke.party=p;driver=TowerChaosSmoke.driver=new CoopFloorDriver(p);
+            TowerChaosSmoke.tower=(com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerLevel)Dungeon.level;
+            for(int s=0;s<2;s++)for(boolean black:new boolean[]{false,true}){
+                Hero h=p.heroes()[s];int c=-1;
+                for(int off:com.watabou.utils.PathFinder.NEIGHBOURS8)if(free(h.pos+off)){c=h.pos+off;break;}check(c>=0,"actual legal protected commander sight");
+                guard=black?new com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.MyriadBlackShadow():
+                        new com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.AlienatedPrismaticGuard();
+                guard.pos=c;Dungeon.level.mobs.add(guard);Actor.add(guard);guard.state=guard.WANDERING;
+                guard.aggro(h);party.refreshVision();due();int n=Dungeon.level.mobs.size();
+                check(driver.advanceOne()==CoopFloorDriver.Result.ADVANCED&&guard.observedHero()==null
+                        &&!state().getBoolean("hero_seen")&&Dungeon.level.mobs.size()==n
+                        &&com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.source(h)==battle,
+                        "actual native War protected seat not observed or split by replica");
+                guard.destroyWithoutRewards();
+            }
+            System.out.println("PASS actual original both War commander leases prevent native guard/Myriad observation");
+        }
+        private static void switchOwner()throws Exception{
+            Hero h=party.heroes()[seat],p=party.heroes()[1-seat];
+            int old=h.pos;h.pos=p.pos;p.pos=old;guard.state=guard.PASSIVE;party.refreshVision();
+            due();check(driver.advanceOne()==CoopFloorDriver.Result.ADVANCED,"actual visible target change on next native actor");
+            validate(1-seat);System.out.println("PASS actual native visible source switches to other seat, no physical gear transfer");
+        }
+        /** Native equipment codec, controlled fixture because general Tower
+         * equipment input is not publicly admitted. Never opens that gate. */
+        private static void exchangeBeforeSave()throws Exception{
+            Hero h=party.heroes()[seat],p=party.heroes()[1-seat];
+            com.shatteredpixel.shatteredpixeldungeon.items.KindOfWeapon old=h.belongings.weapon;
+            com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor oldArmor=h.belongings.armor;
+            com.shatteredpixel.shatteredpixeldungeon.items.rings.Ring oldRing=h.belongings.ring;
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.HeroEquipmentReplica r=copied(guard);
+            float delay=guard.attackDelay();
+            // Give the enemy a long legal deadline to isolate an intervening
+            // owner equipment transition, without altering native equip time.
+            guard.postpone(20f);
+            com.shatteredpixel.shatteredpixeldungeon.items.KindOfWeapon next=
+                    new com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Shortsword();
+            next.level(7+seat);next.identify(false);next.cursed=false;
+            com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor nextArmor=new com.shatteredpixel.shatteredpixeldungeon.items.armor.MailArmor();
+            nextArmor.level(6+seat);nextArmor.identify(false);nextArmor.cursed=false;
+            com.shatteredpixel.shatteredpixeldungeon.items.rings.Ring nextRing=
+                    new com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfMight();
+            nextRing.level(5+seat);nextRing.identify(false);nextRing.cursed=false;
+            Item[] choices={next,nextArmor,nextRing};int[] slots={CoopEquipment.PRIMARY,CoopEquipment.ARMOR,CoopEquipment.RING};
+            for(int i=0;i<choices.length;i++){
+                check(choices[i].collect(h.belongings.backpack),"actual alternative physical equipment");
+                TowerChaosSmoke.due(seat);
+                party.refreshVision();driver.journal().snapshot(seat);
+                int handle=party.itemAccess().inventoryHandle(choices[i],h,seat);
+                check(!party.canUtility(h,Kind.EQUIP_ITEM,handle,slots[i]),"production Tower equip gate remains closed");
+                Actor.enterCoopBoundary(h);h.cancelNext();
+                try {
+                    check(CoopEquipment.execute(party,h,Kind.EQUIP_ITEM,handle,slots[i]),
+                            "controlled original exact-owner native gear transition slot="+slots[i]);
+                } finally {h.next();}
+
+                check(CoopEquipment.slot(h,choices[i])==slots[i]&&party.ownerOf(choices[i])==h,"actual native physical custody");
+            }
+            h.quickSlots().setSlot(0,next);
+            check(party.ownerOf(old)==h&&party.ownerOf(oldArmor)==h&&party.ownerOf(oldRing)==h
+                    &&party.ownerOf(p.belongings.weapon)==p&&p.quickSlots().getItem(0)==p.belongings.weapon,
+                    "all original physical gear kept by correct original owner");
+            check(r.weapon().getClass()==old.getClass()&&r.armor().getClass()==oldArmor.getClass()
+                    &&Math.abs(guard.attackDelay()-delay)<.001f&&guard.observedHero()==h,
+                    "cached prior actual native source is unchanged until next enemy actor");
+            System.out.println("PASS actual native gear exchange before enemy turn preserves cached previous weapon/armor/ring");
+        }
+        private static void save(java.nio.file.Path path)throws Exception{
+            java.util.Map<Integer,com.shatteredpixel.shatteredpixeldungeon.levels.Level> visited=new java.util.HashMap<>();visited.put(Dungeon.depth,Dungeon.level);
+            com.watabou.utils.Bundle b=new com.watabou.utils.Bundle();
+            b.put("game",Dungeon.coopGameBundle());b.put("peer",party.heroes()[1]);b.put("floor",Dungeon.level);
+            b.put("party",party.checkpoint(visited));b.put("schedule",Actor.coopSchedule());b.put("driver",driver.checkpoint());
+            b.put("guard",guard.id());b.put("rng",com.watabou.utils.Random.coopBaseState());b.put("due",guard.cooldown());b.put("now",Actor.absoluteTime());b.put("delay",guard.attackDelay());
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.HeroEquipmentReplica view=copied(guard);
+            b.put("cachedWeapon",view.weapon().getClass().getName());b.put("cachedWeaponLevel",view.weapon().level());
+            b.put("cachedArmor",view.armor().getClass().getName());b.put("cachedArmorLevel",view.armor().level());
+            b.put("cachedStrength",view.strength());
+            b.put("cachedHaste",view.ringBonus(com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfHaste.Haste.class,true));
+            b.put("cachedFuror",view.ringBonus(com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfFuror.Furor.class,true));
+            java.lang.reflect.Method slots=CoopGeneratedRun.class.getDeclaredMethod("slots",Hero.class);slots.setAccessible(true);
+            for(int s=0;s<2;s++)b.put("qs"+s,(com.watabou.utils.Bundle)slots.invoke(null,party.heroes()[s]));
+            try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore store=new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(path)){store.write(b);}
+        }
+        private static void restore(java.nio.file.Path path,boolean exchanged)throws Exception{
+            try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore store=new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(path)){
+                com.watabou.utils.Bundle b=store.read();Dungeon.restoreCoopGameBundle(b.getBundle("game"));Hero peer=(Hero)b.get("peer");peer.enableIndependentQuickSlots();
+                TowerChaosSmoke.tower=(com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerLevel)b.get("floor");
+                java.util.Map<Integer,com.shatteredpixel.shatteredpixeldungeon.levels.Level> visited=new java.util.HashMap<>();visited.put(Dungeon.depth,TowerChaosSmoke.tower);
+                Dungeon.installCoopRestoredLevel(TowerChaosSmoke.tower,peer);
+                party=TowerChaosSmoke.party=CoopParty.restoreCheckpoint(TowerChaosSmoke.tower,Dungeon.hero,peer,b.getBundle("party"),b.getBundle("schedule"),visited);
+                com.watabou.utils.Random.restoreCoopBase(b.getLong("rng"));driver=TowerChaosSmoke.driver=new CoopFloorDriver(party,null,b.getBundle("driver"));
+                party.inputs().setConnected(0,true);party.inputs().setConnected(1,true);
+                java.lang.reflect.Method slots=CoopGeneratedRun.class.getDeclaredMethod("restoreSlots",Hero.class,com.watabou.utils.Bundle.class);slots.setAccessible(true);
+                for(int s=0;s<2;s++)slots.invoke(null,party.heroes()[s],b.getBundle("qs"+s));
+                guard=(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.AlienatedPrismaticGuard)Actor.findById(b.getInt("guard"));
+                check(guard!=null&&guard.cooldown()==b.getFloat("due")&&Actor.absoluteTime()==b.getFloat("now")
+                        &&guard.observedHero()==party.heroes()[seat],"fresh JVM exact native actor deadline and observed identity");
+                long rng=com.watabou.utils.Random.coopBaseState();
+                check(Math.abs(guard.attackDelay()-b.getFloat("delay"))<.001f&&rng==com.watabou.utils.Random.coopBaseState(),"actual saved virtual gear snapshot and exact clock reconstructed without consuming native RNG");
+                if(exchanged){
+                    Hero h=party.heroes()[seat];
+                    com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.HeroEquipmentReplica view=copied(guard);
+                    check(view.weapon().getClass().getName().equals(b.getString("cachedWeapon"))&&view.weapon().level()==b.getInt("cachedWeaponLevel")
+                            &&view.armor().getClass().getName().equals(b.getString("cachedArmor"))&&view.armor().level()==b.getInt("cachedArmorLevel")
+                            &&view.strength()==b.getInt("cachedStrength")
+                            &&view.ringBonus(com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfHaste.Haste.class,true)==b.getInt("cachedHaste")
+                            &&view.ringBonus(com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfFuror.Furor.class,true)==b.getInt("cachedFuror")
+                            &&view.weapon().getClass()!=h.belongings.weapon.getClass()&&view.armor().getClass()!=h.belongings.armor.getClass()
+                            &&party.ownerOf(view.weapon())==null&&party.ownerOf(view.armor())==null
+                            &&h.quickSlots().getItem(0)==h.belongings.weapon,
+                            "fresh JVM exact prior virtual cache restored; new physical gear untouched");
+                    // Only actual next native enemy actor now observes changed gear.
+                    guard.state=guard.PASSIVE;due();check(driver.advanceOne()==CoopFloorDriver.Result.ADVANCED,"actual next enemy native turn");
+                    validate(seat);
+                    check(guard.attackDelay()!=b.getFloat("delay"),"next actual enemy turn naturally observes new weapon and ring");
+                    System.out.println("PASS fresh JVM actual intervening equipment swap retains prior snapshot until native enemy acts");
+                }else{
+                    validate(seat);System.out.println("PASS fresh JVM actual plain gear source, split actor and native clock seat="+seat);
+                }
+            }
+        }
+        private static void solo()throws Exception{
+            Hero h=party.heroes()[0];
+            party.close();party=null;
+            check(CoopParty.active()==null&&Dungeon.hero==h,"original solo authority scope");
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.HeroEquipmentReplica r=
+                    new com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.HeroEquipmentReplica();
+            r.refresh(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.HeroEquipmentReplica.dungeonHeroSource(),
+                    com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.HeroEquipmentReplica.Scope.GUARD);
+            check(r.weapon()==h.belongings.weapon&&r.armor()==h.belongings.armor
+                    &&r.ringBonus(com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfHaste.Haste.class,true)
+                    ==com.shatteredpixel.shatteredpixeldungeon.items.rings.Ring.getBuffedBonus(h,com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfHaste.Haste.class),
+                    "original solo live physical source unchanged");
+            r.refresh(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.HeroEquipmentReplica.dungeonHeroSource(),
+                    com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.HeroEquipmentReplica.Scope.MIRROR);
+            check(r.weapon()==h.belongings.weapon&&r.armor()==null&&r.ringBonus(com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfHaste.Haste.class,true)==0,
+                    "original solo mirror remains weapon only");
+            System.out.println("PASS original solo native source and mirror scope regression");
+        }
+        public static void main(String[] args)throws Exception{
+            String mode=args[0];seat=Integer.parseInt(args[1]);rare=Boolean.parseBoolean(args[2]);java.nio.file.Path path=Paths.get(args[3]);
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-replica-smoke-"),"0.3.2fix1",1006);
+            try{
+                if(mode.equals("read")){restore(path,false);timer();}
+                else if(mode.equals("cache-read"))restore(path,true);
+                else{prepare(seat,rare);if(mode.equals("solo"))solo();else if(mode.equals("downed"))downed();else{
+                    first(!mode.equals("mirror"));if(mode.equals("cache-write")){exchangeBeforeSave();save(path);}else if(mode.equals("write"))save(path);else if(mode.equals("switch"))switchOwner();
+                    else if(mode.equals("attack")||mode.equals("mirror"))attackCopy(mode.equals("mirror"));else timer();
+                }}
             }finally{if(party!=null)party.close();Actor.clear();Dungeon.hero=null;Dungeon.level=null;}
         }
     }

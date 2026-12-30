@@ -98,8 +98,12 @@ jobs:
             tasks: ":core:runCoopRatkingStarterSmoke"
           - scope: tower-shared-native
             tasks: ":core:runCoopTowerChainShadowThiefSmoke :core:runCoopTowerMechanicalFistSmoke"
+          - scope: tower-native-mirror
+            tasks: ":core:runCoopTowerPrismaticSourceSmoke"
+          - scope: slime-water-closed-diagnostic
+            tasks: ":core:runCoopRapidWaterReclaimSmoke"
           - scope: merchant-actual-phases
-            tasks: ":core:runCoopGoldMonkSmoke :core:runCoopGoldElementalSmoke :core:runCoopGoldGolemSmoke"
+            tasks: ":core:runCoopGoldMonkSmoke :core:runCoopGoldElementalSmoke :core:runCoopGoldGolemSmoke :core:runCoopGoldThymorSmoke"
           - scope: halls-return-gold
             tasks: ":core:runCoopUnblessedHallsSmoke :core:runCoopReturnBlacksmithGuardSmoke :core:runCoopGoldCurseSmoke"
           - scope: water-and-war

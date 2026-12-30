@@ -3913,6 +3913,151 @@ public final class CoopHuntressSmoke {
         }
     }
 
+    /** True native two warning turns, area curse, and half-turn dark bolt. */
+    public static final class GoldThymorSmoke {
+        static com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GoldBoss.Thymor subject(CoopGeneratedRun r){
+            for(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob m:r.floor.mobs)
+                if(m instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GoldBoss.Thymor)
+                    return (com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GoldBoss.Thymor)m;
+            throw new AssertionError("actual native Thymor");
+        }
+        @SuppressWarnings("unchecked")
+        static Class<? extends Buff>[] curseTypes(){
+            return new Class[]{com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Hex.class,
+                    com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Vulnerable.class,
+                    Blindness.class,com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Charm.class,
+                    Burning.class,com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Degrade.class,
+                    com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Amok.class,
+                    com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Weakness.class,
+                    com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Chill.class,
+                    com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Slow.class};
+        }
+        static void clearCurse(Hero h){
+            for(Class<? extends Buff> type:curseTypes())Buff.detach(h,type);
+            Buff.detach(h,com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MostDegrade.class);
+        }
+        static int curses(Hero h){
+            int n=0;for(Class<? extends Buff> t:curseTypes())if(h.buff(t)!=null)n++;
+            return n;
+        }
+        static int setup(CoopGeneratedRun r,int seat){
+            GoldCurseSmoke.reachCity(r,seat);GoldMonkSmoke.reducePressure(r);CoopTransitionSmoke.clearThreats(r);
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];h.HP=h.HT=p.HP=p.HT=2000;
+            clearCurse(h);clearCurse(p);
+            int c=GoldMonkSmoke.center(r);
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GoldBoss.Thymor m=
+                    new com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GoldBoss.Thymor();
+            ((com.shatteredpixel.shatteredpixeldungeon.levels.CityBossLevel)r.floor).coopRegisterSubject(m,c,1000);
+            CoopFirstShopSmoke.moveFixture(r,h,c-2);CoopFirstShopSmoke.moveFixture(r,p,c+2);
+            m.aggro(h);r.party.refreshVision();
+            check(Actor.findById(m.id())==m&&!CoopParty.isRewardBoss(m),"native Thymor phase subject");
+            return m.id();
+        }
+        public static int[] networkFixture(CoopGeneratedRun r,int seat){
+            setup(r,seat);
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GoldBoss.Thymor m=subject(r);
+            Actor.rebaseCoopActor(m,Math.max(h.cooldown(),p.cooldown())+1.5f);
+            return new int[]{m.id(),m.pos};
+        }
+        static void geometry(CoopGeneratedRun r){
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GoldBoss.Thymor m=subject(r);
+            int[] warning=m.coopWarningCells();java.util.HashSet<Integer> cells=new java.util.HashSet<>();
+            for(int cell:warning)check(cells.add(cell)&&r.floor.insideMap(cell)&&!r.floor.solid[cell]
+                    &&r.floor.distance(m.pos,cell)<=2,"original unique nonsolid radius-two warning");
+            check(cells.contains(r.party.heroes()[0].pos)&&cells.contains(r.party.heroes()[1].pos),
+                    "both actual heroes occupy native warning footprint");
+            for(int slot=0;slot<2;slot++){
+                CoopWorldJournal.Frame f=r.driver.journal().snapshot(slot);
+                java.util.HashSet<Integer> visible=new java.util.HashSet<>();int[] data=f.hazards();boolean[] fov=f.renderFov();
+                for(int i=0;i<data.length;i+=2)if((data[i+1]&m.CURSE_WARNING_MASK)!=0)visible.add(data[i]);
+                for(int at:cells)check(visible.contains(at)==fov[at],"actual recipient-filtered native warning geometry");
+                for(int at:visible)check(cells.contains(at)&&fov[at],"no warning leak outside the native area or FOV");
+            }
+        }
+        static void warning(CoopGeneratedRun r,int seat,boolean first){
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GoldBoss.Thymor m=subject(r);
+            if(first){check(m.coopWarningCells().length==0,"no premature warning");Actor.rebaseCoopActor(m,0);}
+            else geometry(r);
+            GoldCurseSmoke.waitDue(r,m);float when=Actor.absoluteTime()+m.cooldown();
+            check(r.driver.advanceOne()==CoopFloorDriver.Result.ADVANCED&&Math.abs(Actor.absoluteTime()-when)<.001f
+                    &&Math.abs(m.cooldown()-1f)<.001f&&m.buff(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GoldBoss.SheepCurseCooldown.class)==null,
+                    "actual one-tick original warning only");
+            geometry(r);
+            check(curses(r.party.heroes()[0])==0&&curses(r.party.heroes()[1])==0,"both seats have legal response opportunity before curse");
+        }
+        static void unleash(CoopGeneratedRun r,int seat,boolean downed){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GoldBoss.Thymor m=subject(r);
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Wraith ally=
+                    com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Wraith.spawnAt(
+                            CoopTransitionSmoke.adjacent(r.floor,m.pos),
+                            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Wraith.class,Char.Alignment.ALLY);
+            check(ally!=null,"actual summoned actor in curse warning");ally.bindCoopSummonOwner(p);Actor.rebaseCoopActor(ally,1000);
+            int allyId=ally.id();
+            if(downed){
+                Ankh a=AnkhSmoke.get(p,true);if(a!=null)a.detach(p.belongings.backpack);
+                UnblessedSmoke.die(p);
+                check(r.party.life(1-seat)==CoopParty.Life.DOWNED,"actual second seat downed before hostile area curse");
+            }
+            GoldCurseSmoke.waitDue(r,m);
+            check(r.driver.advanceOne()==CoopFloorDriver.Result.ADVANCED&&m.coopWarningCells().length==0
+                    &&m.buff(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GoldBoss.SheepCurseCooldown.class)!=null
+                    &&Math.abs(m.buff(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GoldBoss.SheepCurseCooldown.class).cooldown()-20f)<.001f,
+                    "actual native cast clears warnings and establishes twenty-tick cooldown");
+            // Original Chill.attachTo extinguishes the preceding Burning.
+            // The original super.act after the curse can hit one hero with a
+            // DarkBolt, and native damage then removes that hero's Charm.
+            for(Class<? extends Buff> t:curseTypes())if(t!=Burning.class&&t!=com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Charm.class)
+                check(h.buff(t)!=null,"native selected survivor curse "+t.getSimpleName());
+            com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Charm charm=h.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Charm.class);
+            check(h.buff(Burning.class)==null&&(charm!=null?charm.object==m.id():
+                    h.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MostDegrade.class)!=null),
+                    "original native chill extinguishes burning; same-action DarkBolt may remove actual Charm");
+            if(downed)check(r.party.life(1-seat)==CoopParty.Life.DOWNED&&curses(p)==0&&!r.party.failed(),
+                    "downed partner cannot fall into native pet instant-death branch");
+            else check(curses(p)==9&&p.buff(Burning.class)==null
+                    &&p.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Charm.class).object==m.id(),
+                    "native independent area effects and actual companion Charm source");
+            check(Actor.findById(allyId)==null&&!r.floor.mobs.contains(ally),"native non-boss hostile summon instant death preserved");
+            clearCurse(h);if(!downed)clearCurse(p);
+            Actor.rebaseCoopActor(m,1000);
+        }
+        static void bolt(CoopGeneratedRun r,int seat){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GoldBoss.Thymor m=subject(r);
+            int c=m.pos;CoopFirstShopSmoke.moveFixture(r,h,c-2);CoopFirstShopSmoke.moveFixture(r,p,c+2);
+            m.aggro(h);Actor.rebaseCoopActor(m,0);Buff.affect(h,Paralysis.class,10f);
+            for(int i=0;h.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MostDegrade.class)==null;i++){
+                check(i<12,"actual native half-turn bolt hit");
+                GoldCurseSmoke.waitDue(r,m);int hp=h.HP+h.shielding(),pp=p.HP+p.shielding();
+                float when=Actor.absoluteTime()+m.cooldown();
+                check(r.driver.advanceOne()==CoopFloorDriver.Result.ADVANCED&&Math.abs(Actor.absoluteTime()-when)<.001f
+                        &&m.enemy()==h&&Math.abs(m.cooldown()-.5f)<.001f&&p.HP+p.shielding()==pp,
+                        "actual original half-tick bolt and independent peer");
+                if(h.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MostDegrade.class)!=null)
+                    check(h.HP+h.shielding()<hp,"actual native bolt damage with MostDegrade");
+            }
+            check(p.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MostDegrade.class)==null
+                    &&r.party.bothActive(),"only actual native victim is degraded");
+            r.checkpoint();
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String mode=args[1];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-gold-thymor-"),"0.3.2fix1",1006);
+            try(CoopGeneratedRun r=CoopYogBossSmoke.restore(Paths.get(args[2]))){
+                if("read".equals(mode)){geometry(r);warning(r,seat,false);unleash(r,seat,false);bolt(r,seat);}
+                else{
+                    setup(r,seat);warning(r,seat,true);
+                    if("write".equals(mode)){
+                        try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[3]))){store.write(r.checkpoint());}
+                    }else{warning(r,seat,false);unleash(r,seat,"downed".equals(mode));if(!"downed".equals(mode))bolt(r,seat);}
+                }
+            }
+            System.out.println("PASS actual native cooperative GoldThymor seat="+seat+" "+mode);
+        }
+    }
+
     /** Endgame deliberately cannot acquire the one physical Amulet while an
      * ACTIVE owner still needs to return to a retained floor. A LOST owner can
      * spectate a genuine finish/ascent without forfeiting or moving their pack. */

@@ -122,11 +122,11 @@ public class RapidWaterfall extends ArmorAbility {
                     if (cur[cell] > 0) {
                         CoopParty party=CoopParty.active();
                         Hero caster=party==null?hero:coopEffectOwnerAt(cell);
-                        // Keep the native one-time conversion and trap removal,
-                        // but respect shared protected traps/custom terrain and
-                        // do not generate unaudited ReclaimTrap activation rewards.
+                        // The terrain conversion is shared and atomic. Only a
+                        // proven original caster may earn a native reclaim roll;
+                        // the original Blob-wide cap of three is not doubled.
                         if(party==null)setCellToWater(true, cell);
-                        else Dungeon.level.setCellToWater(true,cell);
+                        else convertForCoop(cell,caster);
                         if (fire != null){
                             fire.clear(cell);
                         }
@@ -154,6 +154,20 @@ public class RapidWaterfall extends ArmorAbility {
                 }
             }
 
+        }
+
+        private void convertForCoop(int cell,Hero caster){
+            int terrain=Dungeon.level.map[cell];
+            boolean trapTerrain=terrain==Terrain.SECRET_TRAP
+                    ||terrain==Terrain.TRAP||terrain==Terrain.INACTIVE_TRAP;
+            // Honour the actual shared Level path (including protected custom
+            // tiles and Plague Braziers). Do not mint an item if the conversion
+            // is refused, or if the native water has already removed the trap.
+            if(Dungeon.level.setCellToWater(true,cell)&&trapTerrain&&caster!=null
+                    &&caster.pointsInTalent(Talent.NEW_TRAP)>Random.Int(5)&&Reclaim<3){
+                Reclaim++;
+                Dungeon.level.drop(new ReclaimTrap(),cell);
+            }
         }
 
         private void clobberForCoop(Char enemy,Hero caster){
