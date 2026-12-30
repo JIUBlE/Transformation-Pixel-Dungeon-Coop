@@ -63,9 +63,16 @@ public class Crystal extends Weapon.Enchantment {
 		if (bonus <= 0) return false;
 		if (CoopParty.active()!=null && attacker instanceof Hero && CoopParty.active().contains(attacker)) {
 			defender.damageFromHeroCast((Hero)attacker, bonus, this, DamageTag.MAGICAL);
-		} else {
-			defender.damage(bonus, this, DamageTag.MAGICAL);
-		}
+		} else if(CoopParty.active()!=null&&attacker instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone.ShadowAlly
+                &&CoopParty.active().contains(CoopParty.summonOwner(attacker))){
+            // Copied crystallization is a real physical clone strike, not a
+            // new weapon attack by its owner. Only bind the magic sub-hit
+            // provenance; original native wear remains on real weapon attacks.
+            CoopParty.active().combatStats().withActorEffect(attacker,defender,this,
+                    ()->defender.damage(bonus,this,DamageTag.MAGICAL));
+        } else {
+            defender.damage(bonus, this, DamageTag.MAGICAL);
+        }
 		return true;
 	}
 
