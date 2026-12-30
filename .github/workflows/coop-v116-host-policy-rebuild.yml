@@ -1,0 +1,26 @@
+name: v116 native host policy diagnostic (not a release)
+on:
+  push:
+    branches:
+      - coop/v116-host-policy-rebuild
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  actual:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: python3 scripts/privacy_guard.py --revision HEAD
+      - run: bash ./gradlew :core:verifyMessageEncoding :desktop:writeCoopGraphicsClasspath --no-problems-report --console=plain --no-daemon
+      - name: Seven local isolated host subprocesses
+        run: |
+          cp=$(cat desktop/build/coop-graphics/classpath.txt)
+          java -Xmx512m -cp "$cp" 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopTalismanNetworkSmoke$HostVisionPolicySmoke'

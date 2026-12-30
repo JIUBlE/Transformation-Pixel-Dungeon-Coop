@@ -9,6 +9,12 @@ import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TalismanOfForesi
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.PrecognitiveEye;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import java.nio.file.Files;
+import java.util.regex.Pattern;
+import java.util.regex.Matcher;
+import java.util.concurrent.TimeUnit;
+import java.util.Arrays;
+import java.util.ArrayList;
+import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.concurrent.atomic.AtomicReference;
 import static com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke.*;
@@ -1011,4 +1017,82 @@ public final class CoopTalismanNetworkSmoke {
                 if(failure.get()!=null)throw new AssertionError("capacity native authority failed",failure.get());check(!authority.isAlive(),"authority stopped");}
         }
     }
+    /** Actual local subprocess CLI and policy diagnostics. */
+    public static final class HostVisionPolicySmoke {
+        static final long SEED=123456789L;
+        static final Pattern READY=Pattern.compile("native authority listening on [^:]+:(\\d+) ");
+        static Process launch(Path room,Path log,String t0,String t1,long seed,String mode)throws Exception{
+            ArrayList<String> cmd=new ArrayList<>(Arrays.asList(
+                    Paths.get(System.getProperty("java.home"),"bin","java").toString(),"-Xmx512m","-cp",System.getProperty("java.class.path"),
+                    CoopNativeServer.class.getName(),"core/src/main/assets",room.toString(),"0",Long.toString(seed),"WARRIOR","MAGE"));
+            if(mode!=null)cmd.add(mode);
+            ProcessBuilder p=new ProcessBuilder(cmd).redirectErrorStream(true).redirectOutput(log.toFile());
+            p.environment().put("TPD_NATIVE_SLOT0_TOKEN",t0);p.environment().put("TPD_NATIVE_SLOT1_TOKEN",t1);
+            p.environment().put("TPD_NATIVE_BIND","127.0.0.1");
+            p.environment().remove("TPD_NATIVE_TLS_KEYSTORE");p.environment().remove("TPD_NATIVE_TLS_PASSWORD");
+            return p.start();
+        }
+        static int port(Process p,Path log)throws Exception{
+            long deadline=System.nanoTime()+30_000_000_000L;
+            while(System.nanoTime()<deadline){
+                String s=Files.exists(log)?new String(Files.readAllBytes(log),java.nio.charset.StandardCharsets.UTF_8):"";
+                Matcher m=READY.matcher(s);if(m.find())return Integer.parseInt(m.group(1));
+                check(p.isAlive(),"authority unexpectedly stopped: "+s);
+                Thread.sleep(20);
+            }
+            throw new AssertionError("authority not listening");
+        }
+        static float accepted(Path room,Path log,String t0,String t1,String mode,boolean resumed)throws Exception{
+            Process p=launch(room,log,t0,t1,SEED,mode);
+            try{
+                int port=port(p,log);
+                check(new String(Files.readAllBytes(log),java.nio.charset.StandardCharsets.UTF_8).contains(resumed?"Resumed native authority":"Created native authority"),"actual expected resume/create");
+                try(Remote a=new Remote(port,0,t0);Remote b=new Remote(port,1,t1)){
+                    await(()->stable(a,b),a,b);
+                    float time=a.f().getFloat("time");
+                    int slot=a.f().getInt("dueSlot");Remote act=slot==0?a:b;
+                    int id=player(act.f(),slot).getInt("id");long rev=act.f().getLong("revision");
+                    long seq=act.client.submit(Kind.WAIT,-1,0);check(seq>=0,"actual authenticated wait");
+                    await(()->act.event(id,"WAIT",rev)!=null,a,b);
+                    await(()->stable(a,b),a,b);
+                    return time;
+                }
+            }finally{
+                p.destroy();if(!p.waitFor(15,TimeUnit.SECONDS)){p.destroyForcibly();check(p.waitFor(10,TimeUnit.SECONDS),"subprocess terminated");}
+            }
+        }
+        static void denied(Path room,Path log,String t0,String t1,long seed,String policy,String expected)throws Exception{
+            Process p=launch(room,log,t0,t1,seed,policy);
+            try{
+                check(p.waitFor(30,TimeUnit.SECONDS),"rejected authority exits");
+                String output=new String(Files.readAllBytes(log),java.nio.charset.StandardCharsets.UTF_8);
+                check(p.exitValue()!=0&&output.contains(expected)&&!READY.matcher(output).find(),"rejected before listener: "+output);
+            }finally{if(p.isAlive()){p.destroyForcibly();p.waitFor(10,TimeUnit.SECONDS);}}
+        }
+        public static void main(String[] args)throws Exception{
+            Path base=Files.createTempDirectory("tpd-host-policy-test-");
+            Path normal=base.resolve("normal"),hard=base.resolve("private"),invalid=base.resolve("invalid"),deniedHard=base.resolve("hard-new");
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            float first=accepted(normal,base.resolve("default.log"),t0,t1,null,false);
+            float second=accepted(normal,base.resolve("normal.log"),t0,t1,"normal",true);
+            check(second>=first,"restored native clock does not rewind");
+            Path save=normal.resolve("coop-room-v1.dat");byte[] exact=Files.readAllBytes(save);
+            denied(normal,base.resolve("seed.log"),t0,t1,SEED+1,"normal","Room seed/class/vision arguments");
+            check(Arrays.equals(exact,Files.readAllBytes(save)),"wrong seed does not rewrite checkpoint");
+            denied(invalid,base.resolve("invalid.log"),t0,t1,SEED,"other","Unknown room vision policy");
+            denied(deniedHard,base.resolve("hard-new.log"),t0,t1,SEED,"hard","not admitted yet");
+            check(!Files.exists(invalid)&&!Files.exists(deniedHard),"invalid or unreleased mode creates no room");
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),base.resolve("fixture"),"0.3.2fix1",1006);
+            try(CoopGeneratedRun run=CoopGeneratedRun.startVisionDiagnostic(SEED,HeroClass.WARRIOR,HeroClass.MAGE);
+                CoopRoomStore store=new CoopRoomStore(hard)){
+                store.write(run.checkpoint());
+            }
+            Path privateSave=hard.resolve("coop-room-v1.dat");byte[] privateExact=Files.readAllBytes(privateSave);
+            denied(hard,base.resolve("private-default.log"),t0,t1,SEED,null,"Private vision not admitted");
+            denied(hard,base.resolve("private-normal.log"),t0,t1,SEED,"normal","Private vision not admitted");
+            check(Arrays.equals(privateExact,Files.readAllBytes(privateSave)),"both normal CLI variants preserve unreleased hard checkpoint");
+            System.out.println("PASS seven actual separate host JVM policy, listener, authentication, action and persistence scenarios");
+        }
+    }
+    
 }
