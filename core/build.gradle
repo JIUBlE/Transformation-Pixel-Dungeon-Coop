@@ -4438,7 +4438,13 @@ tasks.register('runCoopConnectionCodeSmoke', JavaExec) {
     'WondrousArea':['Miss','Bubbles','SpawnRegrowth','GasConfusion','GasToxic','GasParalytic','TeleportTarget','TeleportOwner','SelfOoze','PositiveSelfOoze','HealthTarget','HealthOwner','Levitate','PositiveLevitate','MassInvuln','Alarm','PositiveAlarm','PositiveHex','PositivePeerHex','Unsupported','PositiveUnsupported'],
     'WondrousImpact':['Explosion','PositiveExplosion','ExplosionPeer','ExplosionUnsafe','LightningBolt','PositiveLightningBolt','LightningPeer','SummonSheep','PositiveSummonSheep','SummonSheepUnsafe'],
     'WondrousTemperature':['Geyser','PositiveGeyser','GeyserPeer','PositiveGeyserPeer','GeyserUnsafe','FireBall','PositiveFireBall','FireBallPeer','PositiveFireBallPeer','FireBallUnsafe','BurnAndFreezeBurnTarget','BurnAndFreezeFreezeTarget','PositiveBurnAndFreezeBurnTarget','PositiveBurnAndFreezeFreezeTarget','BurnAndFreezeUnsafe'],
-    'WondrousIdentity':['SheepPolymorph','PositiveSheepPolymorph','SheepPolymorphUnsafe','ConeOfColorsFire','ConeOfColorsFrost','ConeOfColorsPoison','ConeOfColorsOoze','ConeOfColorsElectric','PositiveConeOfColorsFire','PositiveConeOfColorsFrost','PositiveConeOfColorsPoison','PositiveConeOfColorsOoze','PositiveConeOfColorsElectric','ConeOfColorsFrostPeer','PositiveConeOfColorsFrostPeer','ConeOfColorsFrostUnsafePeer','ConeOfColorsFireUnsafe','HeroShapeShift','PositiveHeroShapeShift','AbortRetryFail','PositiveAbortRetryFail']
+    'WondrousIdentity':['SheepPolymorph','PositiveSheepPolymorph','SheepPolymorphUnsafe','ConeOfColorsFire','ConeOfColorsFrost','ConeOfColorsPoison','ConeOfColorsOoze','ConeOfColorsElectric','PositiveConeOfColorsFire','PositiveConeOfColorsFrost','PositiveConeOfColorsPoison','PositiveConeOfColorsOoze','PositiveConeOfColorsElectric','ConeOfColorsFrostPeer','PositiveConeOfColorsFrostPeer','ConeOfColorsFrostUnsafePeer','ConeOfColorsFireUnsafe','HeroShapeShift','PositiveHeroShapeShift','AbortRetryFail','PositiveAbortRetryFail'],
+    'WondrousSpawn':['RandomAreaFire','RandomAreaCold','RandomAreaShock','PositiveRandomAreaFire','PositiveRandomAreaCold','PositiveRandomAreaShock','RandomAreaFirePeer','RandomAreaColdPeer','RandomAreaShockPeer','RandomAreaFireUnsafe','RandomAreaColdUnsafe','RandomAreaShockUnsafe','RandomAreaColdBottleUnsafe','PositiveSummonMonsters','SummonMonstersOne','SummonMonstersTwo','SummonMonstersThree','PositiveSummonMonstersUnsafe','SummonMonstersOneUnsafe','RandomPlantSungrassUnsafe','RandomPlantSungrass','PositiveRandomPlantSungrass','RandomPlantFadeleaf','PositiveRandomPlantFadeleaf','RandomPlantIcecap','PositiveRandomPlantIcecap','RandomPlantFirebloom','PositiveRandomPlantFirebloom','RandomPlantSorrowmoss','PositiveRandomPlantSorrowmoss','RandomPlantSwiftthistle','PositiveRandomPlantSwiftthistle','RandomPlantBlindweed','PositiveRandomPlantBlindweed','RandomPlantStormvine','PositiveRandomPlantStormvine','RandomPlantEarthroot','PositiveRandomPlantEarthroot','RandomPlantMageroyal','PositiveRandomPlantMageroyal','RandomPlantStarflower','PositiveRandomPlantStarflower'],
+    'WondrousEquipment':['AntiEntropy','Corrosion','Displacement','Metabolism','Stench','Overgrowth','Bulk','Leaden','MultiplicityUnsafe','ExistingWeapon','ExistingArmor','RandomModeSupport','RandomModeUnsafe'],
+    'WondrousSelf':['Petrify','PositivePetrify','InterFloorTeleport','PositiveInterFloorTeleport','PositiveInterFloorTeleportDepth2','InterFloorTeleportDepth2Locked','InterFloorTeleportDepth2Unsafe'],
+    'WondrousForest':['PositiveForestFire','PositiveForestFirePeer','PositiveForestFireUnsafe','ForestFireOne','ForestFireMany','ForestFireOnePeer','ForestFireManyPeer','ForestFireOneUnsafe'],
+    'WondrousSink':['SinkHole','SinkHolePeer','PositiveSinkHole','PositiveSinkHolePeer','SinkHoleFeather'],
+    'WondrousGolden':['PositiveGoldenMimicLedger','PositiveGoldenMimic','PositiveGoldenMimicStealthy','PositiveGoldenMimicPeer','GoldenMimicWeapon','GoldenMimicArmor','GoldenMimicRing','GoldenMimicWand','PositiveGoldenMimicUnsafe','GoldenMimicUnsafe']
 ].each { family, kinds ->
     tasks.register("runCoopElemental${family}Smoke") {
         group = 'verification'
@@ -5080,7 +5086,7 @@ tasks.register('runCoopUnblessedHallsSmoke') {
 // debt, fresh JVM and two native TCP clients. Diagnostic admission remains local.
 tasks.register('runCoopUnblessedAscentSmoke') {
     group = 'verification'
-    dependsOn testClasses
+    dependsOn testClasses, configurations.testRuntimeClasspath
     doLast {
         def actor='actors.CoopUnblessedAscentSmoke'
         def network='services.coop.CoopUnblessedAscentNetworkSmoke'
@@ -5123,5 +5129,94 @@ tasks.register('runCoopUnblessedAscentSmoke') {
                 }
             }
         } finally {delete rooms}
+    }
+}
+// Fixed normal mainline production admission. Real CLI (not diagnostic test
+// factory), original merchant Ankh, native recovery and settlement.
+// Existing independent LostPack CLI gate task must remain registered.
+tasks.register('runCoopUnblessedProductionSmoke') {
+    group='verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        def actor='actors.CoopUnblessedProductionSmoke'
+        def wire='services.coop.CoopUnblessedProductionNetworkSmoke'
+        def route='actors.CoopUnblessedAscentSmoke'
+        def run={String clazz,List arguments ->
+            javaexec {
+                classpath=sourceSets.test.runtimeClasspath
+                mainClass='com.shatteredpixel.shatteredpixeldungeon.'+clazz
+                workingDir=rootProject.projectDir
+                systemProperty 'file.encoding','UTF-8'
+                args arguments
+            }
+        }
+        def rooms=java.nio.file.Files.createTempDirectory('tpd-production-lostpack-').toFile()
+        def dir={String name -> def f=new File(rooms,name);f.mkdirs();f.absolutePath}
+        def cloneRoom={String src,String name->
+            def dst=dir(name)
+            java.nio.file.Files.copy(java.nio.file.Paths.get(src,'coop-room-v1.dat'),
+                    java.nio.file.Paths.get(dst,'coop-room-v1.dat'))
+            dst
+        }
+        try {
+            def d24=dir('d24')
+            run('actors.CoopDwarfKingRecoverySmoke',['write-d24',d24])
+            [0,1].each { seat ->
+                def s=seat.toString()
+                def cli=dir('cli-new-'+s),shop=dir('shop-'+s),marker=dir('marker-'+s)
+                run(wire,['new',cli,s])
+                run(actor,['write-shop',s,cli,shop])
+                run(actor,['rescue',s,shop]) // read-only distinct JVM
+                run(wire,['pending',shop,s]) // authentic CLI persists first owner full revival
+                run(actor,['marker-ready',s,shop,marker])
+                run(wire,['pickup',marker,s]) // real restart and actual owner-only pack pickup
+                run(actor,['verify-recovered',s,marker])
+                run(wire,['refuse-stripped',cloneRoom(shop,'stripped-'+s),s]) // actual physical pack remains
+                if(seat==0){
+                    run(wire,['refuse-unknown',cloneRoom(cli,'unknown'),s])
+                    run(wire,['refuse-conflict',cloneRoom(cli,'conflict'),s])
+                }
+                def amulet=dir('amulet-'+s),high=dir('high-'+s),surface=dir('surface-'+s)
+                run(route,['make',s,s,'false',d24,amulet])
+                run(route,['ascend-base',s,s,'false',amulet,high])
+                run(route,['surface-base',s,s,'false',high,surface])
+                [0,1].each { death ->
+                    def d=death.toString()
+                    ['true','false'].each { keep ->
+                        run(actor,['terminal',d,amulet,s,keep])
+                        run(actor,['surface',d,surface,s,keep])
+                    }
+                }
+            }
+        } finally {delete rooms}
+    }
+}
+
+
+// Native null-origin Wondrous talent chooser, private tokens and dual TCP.
+tasks.register('runCoopWondrousMetamorphSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        def run = { String klass, List arguments ->
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = "com.shatteredpixel.shatteredpixeldungeon.${klass}"
+                workingDir = rootProject.projectDir
+                args arguments
+                systemProperty 'file.encoding','UTF-8'
+            }
+        }
+        ['0','1'].each { seat ->
+            def room = java.nio.file.Files.createTempDirectory('tpd-wondrous-metamorph-').toFile()
+            try {
+                ['write','read','after','cancel-source','cancel-choice'].each { mode ->
+                    run('actors.CoopWondrousMetamorphSmoke',[seat,mode,room.absolutePath])
+                }
+                ['resolve','cancel-source','cancel-choice'].each { mode ->
+                    run('services.coop.CoopWondrousMetamorphNetworkSmoke',[seat,mode])
+                }
+            } finally { room.deleteDir() }
+        }
     }
 }

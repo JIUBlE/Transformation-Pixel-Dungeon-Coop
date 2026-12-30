@@ -25,6 +25,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Fire;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
@@ -43,12 +44,23 @@ public class BurningTrap extends Trap {
 	}
 
 	@Override
-	public void activate() {
+	public void activate() { activate(null); }
+
+    /** Same native trap volume, pressure and assist tracker; only a real
+     * cursed cast carries its authority owner into the deferred blob. */
+    public void activateFromCursedCast(Hero caster){
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        if(party==null||!party.contains(caster)||party.incapacitated(caster)||!Actor.isCurrentActor(caster))
+            throw new IllegalStateException("Invalid native area cast");
+        activate(caster);
+    }
+
+    private void activate(Hero caster) {
 		
 		for( int i : PathFinder.NEIGHBOURS9) {
 			int p = pos + i;
 			if (!Dungeon.level.solid[p]) {
-				GameScene.add( Blob.seed( pos+i, 2, Fire.class ) );
+				GameScene.add( caster==null ? Blob.seed( pos+i, 2, Fire.class ) : Fire.seedFromCast(p,2,caster) );
 				if (CoopParty.active()==null) CellEmitter.get( pos+i ).burst( FlameParticle.FACTORY, 5 );
 				if (Actor.findChar(p) instanceof Mob){
 					Buff.prolong(Actor.findChar(pos+i), Trap.HazardAssistTracker.class, HazardAssistTracker.DURATION);

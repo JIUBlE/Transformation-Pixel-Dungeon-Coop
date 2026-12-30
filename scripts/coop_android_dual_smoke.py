@@ -94,6 +94,20 @@ def verify_emulator_identity(serial):
         raise RuntimeError("Physical device or missing emulator system property")
 
 
+def verify_fresh_probe_device(serial):
+    # Owner-local acceptance may run on independently created emulators. Never
+    # clear, upgrade or uninstall a pre-existing co-op app or reverse mapping.
+    packages=adb(serial,"shell","pm","list","packages").stdout.decode("ascii").splitlines()
+    if not packages or not any(row.startswith("package:") for row in packages):
+        raise RuntimeError("Could not verify a fresh disposable Android instance")
+    names={row.strip().removeprefix("package:") for row in packages}
+    if PACKAGE in names or TEST_PACKAGE in names:
+        raise RuntimeError("Pre-existing app/test package; use a new disposable AVD")
+    mappings=adb(serial,"reverse","--list").stdout.decode("ascii").splitlines()
+    if any("tcp:"+str(DEVICE_PORT) in row.split() for row in mappings):
+        raise RuntimeError("Pre-existing probe port forwarding; use a fresh disposable AVD")
+
+
 def verify_instrumentation_manifest(tree):
     # aapt dump badging doesn't reliably report instrumentation. Validate the
     # compiled AndroidManifest.xml tree from the same SDK aapt instead. Only
@@ -321,15 +335,19 @@ def main():
     args.add_argument("--devices", nargs=2, required=True)
     args.add_argument("--receipt", type=Path, required=True)
     args.add_argument("--variant", choices=("debug","coop-release"), default="debug")
-    args.add_argument("--disposable-signer-sha256")
+    signing = args.add_mutually_exclusive_group()
+    signing.add_argument("--disposable-signer-sha256")
+    signing.add_argument("--owner-signer-sha256",
+                         help="Pinned persistent owner fingerprint; raw measurement only, not acceptance")
     a = args.parse_args()
+    signer = a.disposable_signer_sha256 or a.owner_signer_sha256
     RELEASE_PROBE=a.variant=="coop-release"
     PACKAGE=RELEASE_PACKAGE if RELEASE_PROBE else DEBUG_PACKAGE
     TEST_PACKAGE=PACKAGE+".test"
     if RELEASE_PROBE:
-        if not re.fullmatch(r"[0-9a-f]{64}",a.disposable_signer_sha256 or ""):
-            raise ValueError("Exact disposable signing identity required")
-    elif a.disposable_signer_sha256 is not None:
+        if not re.fullmatch(r"[0-9a-f]{64}",signer or ""):
+            raise ValueError("Exact signing identity required")
+    elif signer is not None:
         raise ValueError("Debug probe does not use release test signing")
     phase("fixed-source-identity")
     if not re.fullmatch(r"[0-9a-f]{40}",a.commit) or checked(["git","rev-parse","HEAD"],cwd=ROOT).stdout.decode().strip()!=a.commit:
@@ -380,8 +398,8 @@ def main():
         for path in (apk,test):
             report=checked([apksigner,"verify","--verbose","--print-certs",path]).stdout.decode()
             fingerprints=re.findall(r"Signer #[0-9]+ certificate SHA-256 digest: ([0-9a-f]{64})",report)
-            if fingerprints != [a.disposable_signer_sha256]:
-                raise RuntimeError("App and test APK must have one exact disposable signer")
+            if fingerprints != [signer]:
+                raise RuntimeError("App and test APK must have one exact signer")
     phase("native-protocol-source")
     protocol=native_protocol_version()
     processes=[]; authority=None; serials=list(a.devices); installed=[]
@@ -426,6 +444,8 @@ def main():
                 phase(f"seat{slot}-api33")
                 if adb(serial,"shell","getprop","ro.build.version.sdk").stdout.strip()!=b"33":
                     raise RuntimeError("Expected Android API 33 emulator")
+                phase(f"seat{slot}-fresh-device-check")
+                verify_fresh_probe_device(serial)
                 phase(f"seat{slot}-app-install")
                 if b"Success" not in adb(serial,"install",apk,timeout=120).stdout:
                     raise RuntimeError("App APK did not install")
@@ -507,6 +527,15 @@ def main():
                      "onboardingViaRealMenu":True,"tlsPinned":True,"bothNativeWaitCommitted":True,
                      "pairedReleaseAcknowledged":True,
                      "seats":committed}
+            if a.owner_signer_sha256 is not None:
+                # Explicit measurements only. The private owner wrapper must
+                # independently bind full CI, exact source, and unsigned APK.
+                receipt.pop("disposableSignerSha256")
+                receipt["ownerSignerSha256"]=a.owner_signer_sha256
+                receipt["readySeats"]=ready
+                receipt["independentAndroidInstances"]=2
+                receipt["devicesDistinct"]=True
+                receipt["androidDeviceKind"]="emulator"
             with a.receipt.open("x",encoding="utf-8") as f:json.dump(receipt,f,indent=2);f.write("\n")
             print("PASS actual two Android emulators with same native authority (not physical acceptance)",flush=True)
         finally:

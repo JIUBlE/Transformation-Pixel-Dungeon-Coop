@@ -153,6 +153,11 @@ final class CoopConsumables {
     static boolean canUse(CoopParty p,Hero h,Kind kind,int source,int target) {
         Scroll pending=p.pendingRead(h);
         if(kind.pendingScrollAction()){
+            if(p.pendingWondrousMetamorph(h)){
+                if(target!=p.pendingReadToken(h)||p.incapacitated(h))return false;
+                if(kind==Kind.CANCEL_PENDING_SCROLL)return source==-1;
+                return !WarCommander.protects(h)&&(p.pendingMetamorph(h)==null?CoopMetamorph.canWondrousSource(p,h,source):CoopMetamorph.canChoose(p,h,source));
+            }
             com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfEnchantment.Selection stone=p.pendingStone(h);
             if(stone!=null)return target==p.pendingReadToken(h)&&!p.incapacitated(h)
                     &&(kind==Kind.CANCEL_PENDING_SCROLL?source==-1&&stone.currentTarget(p,h)==null:stone.canChoose(p,h,source));
@@ -185,6 +190,12 @@ final class CoopConsumables {
     static boolean execute(CoopParty p,Hero h,Kind kind,int source,int target) {
         if(!Actor.isCurrentActor(h)||!canUse(p,h,kind,source,target))return false;
         if(kind.pendingScrollAction()){
+            if(p.pendingWondrousMetamorph(h)){
+                if(kind==Kind.CANCEL_PENDING_SCROLL){
+                    p.clearPendingRead(p.slotOf(h));h.spendFixedActionTime(0f);return true;
+                }
+                return p.pendingMetamorph(h)==null?CoopMetamorph.selectWondrousSource(p,h,source):CoopMetamorph.choose(p,h,null,source);
+            }
             com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfEnchantment.Selection stone=p.pendingStone(h);
             if(stone!=null){
                 Item changed=kind==Kind.RESOLVE_PENDING_SCROLL?stone.choose(p,h,source):null;

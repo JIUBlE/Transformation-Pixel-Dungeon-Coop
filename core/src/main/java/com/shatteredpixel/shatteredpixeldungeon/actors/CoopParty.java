@@ -154,6 +154,8 @@ public final class CoopParty implements AutoCloseable {
             new com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfEnchantment.Selection[2];
     private final int[] pendingReadTokens=new int[2];
     private final CoopMetamorph.Selection[] pendingMetamorphs=new CoopMetamorph.Selection[2];
+    // Real null-origin Wondrous talent chooser. There is no detached Item.
+    private final boolean[] pendingWondrousMetamorphs=new boolean[2];
     private int nextPendingReadToken=1;
     /** Detached real War equipment that could not be returned to a full original backpack.
      * It has no heap, combat carrier, or client-visible peer inventory. The party owns it across floors. */
@@ -263,7 +265,18 @@ public final class CoopParty implements AutoCloseable {
                 ?(com.shatteredpixel.shatteredpixeldungeon.items.scrolls.Scroll)item:null;
     }
     Item pendingReadSource(Hero h){int slot=slotOf(h);return slot<0?null:pendingReads[slot];}
-    boolean hasPendingRead(Hero h){return pendingReadSource(h)!=null;}
+    boolean hasPendingRead(Hero h){return pendingReadToken(h)>0;}
+    boolean pendingWondrousMetamorph(Hero h){int slot=slotOf(h);return slot>=0&&pendingWondrousMetamorphs[slot];}
+    boolean wondrousMetamorphTokenAvailable(){return nextPendingReadToken>0&&nextPendingReadToken<Integer.MAX_VALUE;}
+    boolean wondrousMetamorphCanOpen(){return nextPendingReadToken>0&&nextPendingReadToken<Integer.MAX_VALUE-1;}
+    void beginPendingWondrousMetamorph(Hero h){
+        int slot=slotOf(h);
+        if(slot<0||active()!=this||!Actor.isCurrentActor(h)||incapacitated(h)||hasPendingRead(h)
+                ||!wondrousMetamorphCanOpen()||!CoopMetamorph.hasWondrousSources(h))
+            throw new IllegalStateException("Invalid Wondrous selection");
+        pendingWondrousMetamorphs[slot]=true;pendingReadTokens[slot]=nextPendingReadToken++;
+        inputs.setPendingRead(slot,true);
+    }
     com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfEnchantment.Selection pendingStone(Hero h){
         int slot=slotOf(h);return slot<0?null:pendingStones[slot];
     }
@@ -289,12 +302,21 @@ public final class CoopParty implements AutoCloseable {
     CoopMetamorph.Selection pendingMetamorph(Hero h){int slot=slotOf(h);return slot<0?null:pendingMetamorphs[slot];}
     void setPendingMetamorph(Hero h,CoopMetamorph.Selection selection){
         int slot=slotOf(h);
-        if(slot<0||pendingMetamorphs[slot]!=null||!(pendingReads[slot] instanceof com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfMetamorphosis)||!selection.valid(h))throw new IllegalStateException("Invalid metamorph selection");
+        if(slot<0||selection==null||pendingMetamorphs[slot]!=null||!selection.valid(h))
+            throw new IllegalStateException("Invalid metamorph selection");
+        if(pendingWondrousMetamorphs[slot]){
+            if(pendingReads[slot]!=null||selection.preserve||pendingReadTokens[slot]<=0||!wondrousMetamorphTokenAvailable())
+                throw new IllegalStateException("Invalid Wondrous replacement selection");
+            // Separate source/choice epochs: old source clicks never become a
+            // valid choice after reconnect or a successful source selection.
+            pendingReadTokens[slot]=nextPendingReadToken++;
+        }else if(!(pendingReads[slot] instanceof com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfMetamorphosis))
+            throw new IllegalStateException("Invalid metamorph scroll selection");
         pendingMetamorphs[slot]=selection;
     }
     void beginPendingRead(Hero h,com.shatteredpixel.shatteredpixeldungeon.items.scrolls.Scroll unit){
         int slot=slotOf(h);
-        if(slot<0||active()!=this||!Actor.isCurrentActor(h)||incapacitated(h)||pendingReads[slot]!=null
+        if(slot<0||active()!=this||!Actor.isCurrentActor(h)||incapacitated(h)||hasPendingRead(h)
                 ||unit==null||unit.quantity()!=1||(!unit.knownTargetScrollForCoop()&&unit.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfMetamorphosis.class)||h.belongings.contains(unit)
                 ||nextPendingReadToken<=0||nextPendingReadToken==Integer.MAX_VALUE)
             throw new IllegalStateException("Invalid committed scroll selection");
@@ -308,7 +330,7 @@ public final class CoopParty implements AutoCloseable {
             Hero h=heroes()[slot];Item unit=pendingReads[slot];
             if(!unit.collect(h.belongings.backpack))floor.drop(unit,h.pos);
         }
-        pendingMetamorphs[slot]=null;
+        pendingMetamorphs[slot]=null;pendingWondrousMetamorphs[slot]=false;
         if(pendingStones[slot]!=null)pendingStones[slot].clear();
         pendingStones[slot]=null;
         pendingReads[slot]=null;pendingReadTokens[slot]=0;inputs.setPendingRead(slot,false);
@@ -757,8 +779,41 @@ public final class CoopParty implements AutoCloseable {
     public static final float RESCUE_GUARD_TIME = 1f;
     private final Life[] life = {Life.ACTIVE, Life.ACTIVE};
     private final Bleedout[] expiries = new Bleedout[2];
-    // Authority-only diagnostic capability; no network input or normal room creation enables this.
-    private boolean diagnosticUnblessed;
+    /**
+     * Explicit room origin, never inferred from the presence of an item,
+     * LostInventory, a marker, a private offer or a network action.
+     * MAINLINE_V1 admits only the exact original floors supported below.
+     */
+    private enum UnblessedOrigin { DISABLED, DIAGNOSTIC, MAINLINE_V1 }
+    private UnblessedOrigin unblessedOrigin=UnblessedOrigin.DISABLED;
+    private static final String UNBLESSED_POLICY="unblessed_policy";
+    private static final String MAINLINE_POLICY_V1="mainline-v1";
+    private boolean unblessedEnabled(){return unblessedOrigin!=UnblessedOrigin.DISABLED;}
+    private static UnblessedOrigin savedUnblessedOrigin(Bundle b){
+        boolean diagnostic=b.contains("diagnostic_unblessed"),production=b.contains(UNBLESSED_POLICY);
+        if(diagnostic&&production||diagnostic&&!b.getBoolean("diagnostic_unblessed")
+                ||production&&!MAINLINE_POLICY_V1.equals(b.getString(UNBLESSED_POLICY)))
+            throw new IllegalArgumentException("Unadmitted cooperative unblessed recovery state");
+        return diagnostic?UnblessedOrigin.DIAGNOSTIC:production?UnblessedOrigin.MAINLINE_V1:UnblessedOrigin.DISABLED;
+    }
+    /** Production entry points reject diagnostics before an authority listener is created. */
+    public static void requireProductionUnblessedOrigin(Bundle state){
+        if(state==null)throw new IllegalArgumentException("Missing saved party");
+        if(state.getBoolean("diagnostic_unblessed"))
+            throw new IllegalArgumentException("Diagnostic unblessed room is not admitted by production CLI");
+        savedUnblessedOrigin(state);
+    }
+    /** Only a stable, validated mainline room may acquire the production policy.
+     * A legacy normal checkpoint is upgraded after full restoration; old
+     * disabled rooms containing an unadmitted marker are not eligible. */
+    public void admitProductionUnblessed(){
+        if(Actor.processing()||active()!=this||Dungeon.branch!=0
+                ||unblessedOrigin==UnblessedOrigin.DIAGNOSTIC
+                ||unblessedOrigin==UnblessedOrigin.DISABLED&&(primary.belongings.lostInventory()||companion.belongings.lostInventory()
+                        ||nextAnkhToken!=1||ankhOffers[0]!=null||ankhOffers[1]!=null))
+            throw new IllegalStateException("Unadmitted cooperative unblessed recovery state");
+        unblessedOrigin=UnblessedOrigin.MAINLINE_V1;
+    }
     private int nextAnkhToken=1;
     private static final class AnkhOffer {
         final int token;
@@ -770,8 +825,9 @@ public final class CoopParty implements AutoCloseable {
     }
     private final AnkhOffer[] ankhOffers=new AnkhOffer[2];
     void enableDiagnosticUnblessed(){
-        if(Actor.processing()||active()!=this||!bothActive())throw new IllegalStateException("Not a stable diagnostic boundary");
-        diagnosticUnblessed=true;
+        if(Actor.processing()||active()!=this||!bothActive()||unblessedOrigin==UnblessedOrigin.MAINLINE_V1)
+            throw new IllegalStateException("Not a stable diagnostic boundary");
+        unblessedOrigin=UnblessedOrigin.DIAGNOSTIC;
     }
     public int ankhOfferToken(int slot){return ankhOffers[slot]==null?0:ankhOffers[slot].token;}
     public boolean ankhConfirmed(int slot){return ankhOffers[slot]!=null&&ankhOffers[slot].confirmed;}
@@ -780,10 +836,10 @@ public final class CoopParty implements AutoCloseable {
         return life[0]!=Life.ACTIVE&&life[1]!=Life.ACTIVE&&(ankhOffers[0]!=null||ankhOffers[1]!=null);
     }
     private boolean activeAnkhRecoveryOutstanding(){
-        return diagnosticUnblessed&&(life[0]==Life.ACTIVE&&primary.belongings.lostInventory()
+        return unblessedEnabled()&&(life[0]==Life.ACTIVE&&primary.belongings.lostInventory()
                 ||life[1]==Life.ACTIVE&&companion.belongings.lostInventory()
-                // A pre-Amulet native reserved decision is also a pending
-                // recovery obligation; claiming the Amulet would invalidate it.
+                // Reserved decisions also count as pending recovery debt
+                // for Amulet claim, finish, explicit ascent or surface settlement.
                 ||life[0]==Life.DOWNED&&ankhOffers[0]!=null||life[1]==Life.DOWNED&&ankhOffers[1]!=null);
     }
     /** A native mutation may invalidate a reserved physical capability.
@@ -880,7 +936,7 @@ public final class CoopParty implements AutoCloseable {
         // Only unlocked original floors are admitted after that receipt: return
         // encounters, tower branches and unverified sealed variants stay closed.
         if((amuletHolder>=0||ascending())&&floor.locked)return false;
-        return diagnosticUnblessed&&Dungeon.branch==0
+        return unblessedEnabled()&&Dungeon.branch==0
                 &&(!Dungeon.bossLevel()&&!floor.locked
                     &&floor instanceof com.shatteredpixel.shatteredpixeldungeon.levels.RegularLevel
                     ||(firstSewerArena()||firstPrisonArena()||firstCavesArena()||firstCityArena()||firstHallsArena())&&(!floor.locked
@@ -892,7 +948,7 @@ public final class CoopParty implements AutoCloseable {
      * downed bodies. The exact reserved Ankh/choice belongs to that same body,
      * not the coordinate from an old, now walled-off arena. */
     public void rebasePrisonAnkhOffer(Level level,Hero member,int oldCell){
-        if(!diagnosticUnblessed||floor!=level||!prisonArena())return;
+        if(!unblessedEnabled()||floor!=level||!prisonArena())return;
         int slot=slotOf(member);
         if(slot<0||life[slot]!=Life.DOWNED)return;
         AnkhOffer offer=ankhOffers[slot];
@@ -933,7 +989,7 @@ public final class CoopParty implements AutoCloseable {
      * Ordinary native stored loot still follows the original delayed drop.
      * Rehome only unique physical packs, never create a new pack. */
     public void rehomePrisonAnkhMarkers(Level level,java.util.List<Item> nativeStored){
-        if(!diagnosticUnblessed||floor!=level||!prisonArena())return;
+        if(!unblessedEnabled()||floor!=level||!prisonArena())return;
         LostBackpack[] packs=new LostBackpack[2];int[] previous={-1,-1};
         for(Heap heap:floor.heaps.valueList())for(Item item:heap.items.toArray(new Item[0]))
             if(LostBackpack.isCoopMarker(item)){
@@ -1188,7 +1244,7 @@ public final class CoopParty implements AutoCloseable {
     private void clearAnkhOffer(int slot){ankhOffers[slot]=null;inputs.setAnkhDecisionAllowed(slot,false);}
     private boolean validAnkhOffer(int slot,AnkhOffer o){
         Hero h=heroes()[slot];
-        return diagnosticUnblessed&&o!=null&&o.token>0&&o.token<nextAnkhToken
+        return unblessedEnabled()&&o!=null&&o.token>0&&o.token<nextAnkhToken
                 &&life[slot]==Life.DOWNED&&h.pos==o.death&&ownedAnkh(h,o.ankh)&&!h.belongings.lostInventory()
                 &&(o.first==null||keeper(h,o.first))&&(o.second==null||keeper(h,o.second))
                 &&(o.first==null||o.first!=o.second)&&(o.confirmed||o.first==null&&o.second==null);
@@ -1318,10 +1374,10 @@ public final class CoopParty implements AutoCloseable {
     public Bundle checkpoint(Map<Integer,Level> visited){
         if(active()!=this||Actor.processing())throw new IllegalStateException("Busy cooperative room");
         TowerPotionRules.validateCoopCustody(this);
-        // A room without the explicit diagnostic capability must never
+        // A room without an explicit recovery origin must never
         // persist cooperative unblessed state. A matching physical marker
         // does not itself confer permission to use that mechanism.
-        if(!diagnosticUnblessed&&(primary.belongings.lostInventory()||companion.belongings.lostInventory()
+        if(!unblessedEnabled()&&(primary.belongings.lostInventory()||companion.belongings.lostInventory()
                 ||nextAnkhToken!=1||ankhOffers[0]!=null||ankhOffers[1]!=null))
             throw new IllegalStateException("Unadmitted cooperative unblessed recovery state");
         LostBackpack.validateCoopMarkers(visited.values(),primary,companion);
@@ -1358,8 +1414,10 @@ public final class CoopParty implements AutoCloseable {
             Bundle timer=new Bundle();expiries[i].storeInBundle(timer);timer.put("deadline",expiries[i].deadline);
             b.put("bleedout_"+i,timer);
         }
-        if(diagnosticUnblessed){
-            b.put("diagnostic_unblessed",true);b.put("next_ankh_token",nextAnkhToken);
+        if(unblessedEnabled()){
+            if(unblessedOrigin==UnblessedOrigin.DIAGNOSTIC)b.put("diagnostic_unblessed",true);
+            else b.put(UNBLESSED_POLICY,MAINLINE_POLICY_V1);
+            b.put("next_ankh_token",nextAnkhToken);
             for(int i=0;i<2;i++)if(ankhOffers[i]!=null){
                 AnkhOffer o=ankhOffers[i];Hero h=heroes()[i];
                 if(!validAnkhOffer(i,o)||o.expired!=(expiries[i]==null))
@@ -1381,8 +1439,23 @@ public final class CoopParty implements AutoCloseable {
         validateWarReturns();
         b.put("next_war_return",nextWarReturnId);b.put("war_returns",warReturns.values());
         b.put("next_pending_read",nextPendingReadToken);
-        for(int i=0;i<2;i++)if(pendingReads[i]!=null){
-            if(life[i]!=Life.ACTIVE||pendingReadTokens[i]<=0||heroes()[i].belongings.contains(pendingReads[i]))
+        for(int i=0;i<2;i++){
+            if(pendingReadTokens[i]<=0){
+                if(pendingReads[i]!=null||pendingStones[i]!=null||pendingMetamorphs[i]!=null||pendingWondrousMetamorphs[i])
+                    throw new IllegalStateException("Unowned pending selection checkpoint");
+                continue;
+            }
+            if(pendingWondrousMetamorphs[i]){
+                if(life[i]!=Life.ACTIVE||Dungeon.branch!=0||pendingReads[i]!=null||pendingStones[i]!=null
+                        ||pendingMetamorphs[i]!=null&&(pendingMetamorphs[i].preserve||!pendingMetamorphs[i].valid(heroes()[i]))
+                        ||pendingMetamorphs[i]==null&&!CoopMetamorph.hasWondrousSources(heroes()[i]))
+                    throw new IllegalStateException("Invalid pending Wondrous checkpoint");
+                b.put("pending_wondrous_metamorph_"+i,true);
+                b.put("pending_read_token_"+i,pendingReadTokens[i]);
+                if(pendingMetamorphs[i]!=null)b.put("pending_metamorph_"+i,pendingMetamorphs[i].bundle());
+                continue;
+            }
+            if(pendingReads[i]==null||life[i]!=Life.ACTIVE||pendingReadTokens[i]<=0||heroes()[i].belongings.contains(pendingReads[i]))
                 throw new IllegalStateException("Invalid pending scroll checkpoint");
             b.put("pending_read_"+i,pendingReads[i]);b.put("pending_read_token_"+i,pendingReadTokens[i]);
             if(pendingStones[i]!=null)b.put("pending_stone_"+i,pendingStones[i].bundle());
@@ -1406,9 +1479,10 @@ public final class CoopParty implements AutoCloseable {
         // Do not infer admission from a LostInventory buff, a physical pack,
         // or a stray saved capability. This also rejects a diagnostic save
         // whose caller stripped its private capability and token fields.
-        if(!b.getBoolean("diagnostic_unblessed")&&(primary.belongings.lostInventory()||companion.belongings.lostInventory()
-                ||b.contains("diagnostic_unblessed")||b.contains("next_ankh_token")
-                ||b.contains("ankh_offer_0")||b.contains("ankh_offer_1")))
+        UnblessedOrigin origin=savedUnblessedOrigin(b);
+        if(origin==UnblessedOrigin.MAINLINE_V1&&Dungeon.branch!=0
+                ||origin==UnblessedOrigin.DISABLED&&(primary.belongings.lostInventory()||companion.belongings.lostInventory()
+                ||b.contains("next_ankh_token")||b.contains("ankh_offer_0")||b.contains("ankh_offer_1")))
             throw new IllegalArgumentException("Unadmitted cooperative unblessed recovery state");
         LostBackpack.validateCoopMarkers(visited.values(),primary,companion);
         if(installed!=null||floor!=Dungeon.level||primary!=Dungeon.hero||primary==companion
@@ -1459,7 +1533,20 @@ public final class CoopParty implements AutoCloseable {
             if(p.nextPendingReadToken<=0)throw new IllegalArgumentException("Invalid read sequence");
             for(int i=0;i<2;i++){
                 boolean stone=b.contains("pending_stone_"+i),metamorph=b.contains("pending_metamorph_"+i);
-                if((stone||metamorph)&&!b.contains("pending_read_"+i)||stone&&metamorph)
+                if(b.contains("pending_wondrous_metamorph_"+i)){
+                    int token=b.getInt("pending_read_token_"+i);
+                    if(!b.getBoolean("pending_wondrous_metamorph_"+i)||stone||b.contains("pending_read_"+i)
+                            ||Dungeon.branch!=0||p.life[i]!=Life.ACTIVE||token<=0||token>=p.nextPendingReadToken||token==p.pendingReadTokens[1-i])
+                        throw new IllegalArgumentException("Unowned saved Wondrous selection");
+                    if(metamorph){
+                        p.pendingMetamorphs[i]=CoopMetamorph.Selection.load(b.getBundle("pending_metamorph_"+i),p.heroes()[i]);
+                        if(p.pendingMetamorphs[i].preserve)throw new IllegalArgumentException("Invented Wondrous scroll refund");
+                    }else if(!CoopMetamorph.hasWondrousSources(p.heroes()[i]))throw new IllegalArgumentException("No saved Wondrous talent source");
+                    p.pendingWondrousMetamorphs[i]=true;p.pendingReadTokens[i]=token;p.inputs.setPendingRead(i,true);
+                    continue;
+                }
+                if((stone||metamorph)&&!b.contains("pending_read_"+i)||stone&&metamorph
+                        ||b.contains("pending_read_token_"+i)&&!b.contains("pending_read_"+i))
                     throw new IllegalArgumentException("Unowned saved selection");
                 if(!b.contains("pending_read_"+i))continue;
                 com.watabou.utils.Bundlable item=b.get("pending_read_"+i);
@@ -1507,8 +1594,8 @@ public final class CoopParty implements AutoCloseable {
                     throw new IllegalArgumentException("Invalid suspended buff");
                 p.pausedBuffs.put((Buff)a,value);
             }
-            p.diagnosticUnblessed=b.getBoolean("diagnostic_unblessed");
-            p.nextAnkhToken=p.diagnosticUnblessed?b.getInt("next_ankh_token"):1;
+            p.unblessedOrigin=origin;
+            p.nextAnkhToken=p.unblessedEnabled()?b.getInt("next_ankh_token"):1;
             if(p.nextAnkhToken<=0)throw new IllegalArgumentException("Invalid unblessed token sequence");
             for(int i=0;i<2;i++)if(b.contains("ankh_offer_"+i)){
                 Bundle row=b.getBundle("ankh_offer_"+i);Hero h=p.heroes()[i];
@@ -1950,7 +2037,7 @@ public final class CoopParty implements AutoCloseable {
         hero.interrupt();
         life[slot] = Life.DOWNED;
         Challenge.finishForCoop(hero,false);
-        if(pendingReads[slot]!=null)clearPendingRead(slot); // already consumed, never recreated
+        if(pendingReadTokens[slot]>0)clearPendingRead(slot); // already consumed or source-only, never recreated
         guardUntil[slot] = -1;
         inputs.setDowned(slot, true);
         cancelRescue(slot);

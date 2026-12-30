@@ -24,6 +24,11 @@ package com.shatteredpixel.shatteredpixeldungeon.actors.mobs;
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfSirensSong;
+import com.watabou.utils.Bundle;
 import com.shatteredpixel.shatteredpixeldungeon.effects.CellEmitter;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Speck;
 import com.shatteredpixel.shatteredpixeldungeon.items.GenerationPlan;
@@ -36,7 +41,35 @@ import com.shatteredpixel.shatteredpixeldungeon.sprites.MimicSprite;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 import com.watabou.noosa.audio.Sample;
 
-public class GoldenMimic extends Mimic {
+public class GoldenMimic extends Mimic implements CoopParty.OwnedSummon {
+    private int curseOwnerId;
+
+    /** Only actual positive native curse-created allies have a cooperative owner. */
+    public void bindCoopCurseOwner(Hero owner){
+        CoopParty party=CoopParty.active();
+        if(curseOwnerId!=0||party==null||!party.contains(owner)||!Actor.isCurrentActor(owner)
+                ||!Actor.chars().contains(this)||!Dungeon.level.mobs.contains(this)
+                ||alignment!=Alignment.ALLY||buff(ScrollOfSirensSong.Enthralled.class)==null)
+            throw new IllegalStateException("Unsettled enthralled Golden Mimic ownership");
+        curseOwnerId=owner.id();
+    }
+
+    @Override public Char summonOwner(){
+        CoopParty party=CoopParty.active();
+        Char owner=curseOwnerId==0?null:Actor.findCharById(curseOwnerId);
+        return party!=null&&owner instanceof Hero&&party.contains((Hero)owner)
+                &&alignment==Alignment.ALLY&&buff(ScrollOfSirensSong.Enthralled.class)!=null?owner:null;
+    }
+
+    @Override public void storeInBundle(Bundle bundle){
+        super.storeInBundle(bundle);
+        if(curseOwnerId!=0)bundle.put("coop_curse_owner",curseOwnerId);
+    }
+
+    @Override public void restoreFromBundle(Bundle bundle){
+        super.restoreFromBundle(bundle);
+        curseOwnerId=bundle.getInt("coop_curse_owner");
+    }
 
 	{
 		spriteClass = MimicSprite.Golden.class;

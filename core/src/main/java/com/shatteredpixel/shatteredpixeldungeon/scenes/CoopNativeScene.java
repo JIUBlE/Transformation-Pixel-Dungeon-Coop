@@ -855,7 +855,12 @@ public final class CoopNativeScene extends PixelScene {
         while(budget-->0&&(p=client.poll())!=null){
             switch(p.getString("type")){
                 case "frame":case "snapshot":
-                    if(frame!=null&&(!frame.getString("stream").equals(p.getString("stream"))||frame.getLong("inputEpoch")!=p.getLong("inputEpoch"))){clearPath();pending=-1;if(!frame.getString("stream").equals(p.getString("stream"))){lastReadToken=0;lastAnkhToken=0;}zapHandle=-1;zapFlashes.clear();}
+                    if(frame!=null&&(!frame.getString("stream").equals(p.getString("stream"))||frame.getLong("inputEpoch")!=p.getLong("inputEpoch"))){
+                        clearPath();pending=-1;if(!frame.getString("stream").equals(p.getString("stream")))lastReadToken=0;
+                        // A reconnect or invalidated authority epoch makes all old menu
+                        // selections stale, even when the physical offer token survives.
+                        closeAnkhWindow();lastAnkhToken=0;zapHandle=-1;zapFlashes.clear();
+                    }
                     if("snapshot".equals(p.getString("type"))){motions.clear();zapFlashes.clear();}
                     else {
                         JsonValue move=p.get("event");
@@ -949,12 +954,19 @@ public final class CoopNativeScene extends PixelScene {
         if(frame!=shown){if(shown==null||frame==null||shown.getLong("floorGeneration")!=frame.getLong("floorGeneration")||frame.getBoolean("spectator")){zapHandle=-1;clearPath();}shown=frame;rebuildMap();}
         if(shown!=null){
             int offer=shown.getInt("ankhOfferToken");
-            if(offer!=lastAnkhToken){
+            // Do not mark an offer displayed while its real menu is suppressed
+            // by a disconnected/paused room. Reopening a fresh private modal on
+            // the first valid snapshot must not require the player to guess a button.
+            if(shown.getBoolean("paused")||disconnected){
+                closeAnkhWindow();lastAnkhToken=0;
+            }else if(offer!=lastAnkhToken){
                 lastAnkhToken=offer;closeAnkhWindow();
                 if(offer>0&&!shown.getBoolean("ankhConfirmed")){clearPath();ankhMenu();}
             }
             int readToken=shown.getInt("pendingScrollToken",0);
-            if(readToken!=lastReadToken){
+            if(shown.getBoolean("paused")||disconnected){
+                closePendingReadWindow();lastReadToken=0;
+            }else if(readToken!=lastReadToken){
                 lastReadToken=readToken;closePendingReadWindow();
                 if(readToken>0){clearPath();zapHandle=-1;pendingReadMenu();}
             }
@@ -1076,7 +1088,7 @@ public final class CoopNativeScene extends PixelScene {
         else if(shown.getInt("amuletHolder",-1)>=0&&!shown.getBoolean("partyWon",false))mode+=" · 护符已取得 "+(shown.getBoolean("firstFinishVote",false)?"1已":"1未")+"/"+(shown.getBoolean("secondFinishVote",false)?"2已":"2未");
         if(shown.getBoolean("friendlyFire",false))mode+=" · 友伤开";
         else if(shown.getBoolean("firstFriendlyVote",false)||shown.getBoolean("secondFriendlyVote",false))mode+=" · 友伤待确认";
-        if(shown.getInt("pendingScrollToken",0)>0)mode+=" · 选择卷轴目标";
+        if(shown.getInt("pendingScrollToken",0)>0)mode+=shown.getString("pendingScrollType","").startsWith("WondrousMetamorph")?" · 奇异诅咒蜕变":" · 选择卷轴目标";
         if(shown.getInt("ankhOfferToken",0)>0)mode+=shown.getBoolean("ankhConfirmed")?" · 优先等待队友救援":" · 选择复活十字架";
         if(pending>=0)mode+=" · 等待行动";
         JsonValue own=self();
@@ -2574,20 +2586,67 @@ public final class CoopNativeScene extends PixelScene {
     }
     private boolean currentPendingRead(String stream,long generation,int token){
         return shown!=null&&stream.equals(shown.getString("stream"))&&generation==shown.getLong("floorGeneration")
-                &&shown.getInt("pendingScrollToken",0)==token&&!disconnected;
+                &&shown.getInt("pendingScrollToken",0)==token&&!shown.getBoolean("paused")&&!disconnected;
     }
     private void closePendingReadWindow(){
         if(readSelectionWindow!=null&&readSelectionWindow.parent!=null)readSelectionWindow.hide();
         readSelectionWindow=null;
     }
+    private void wondrousMetamorphType(String stream,long gen,int token,JsonValue row,int page){
+        if(!currentPendingRead(stream,gen,token))return;
+        final ArrayList<Integer> types=new ArrayList<>();ArrayList<String> labels=new ArrayList<>();
+        for(Talent.TalentType type:Talent.COMMON_TYPES)
+            if((row.getInt("metamorphTypeMask")&(1<<type.ordinal()))!=0){
+                types.add(type.ordinal());labels.add(Messages.get(com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfMetamorphosis.class,type.messageKey()));
+            }
+        labels.add("返回");
+        readSelectionWindow=new WndOptions("奇异诅咒：偏好类型","按原版权重抽取天赋候选；不消耗卷轴。",labels){
+            @Override protected boolean optionCurrent(int index){return currentPendingRead(stream,gen,token);}
+            @Override public void update(){super.update();if(!currentPendingRead(stream,gen,token))hide();}
+            @Override public void onBackPressed(){hide();if(currentPendingRead(stream,gen,token))pendingReadMenu(page);}
+            @Override protected void onSelect(int index){
+                if(!currentPendingRead(stream,gen,token))return;
+                if(index<types.size()){
+                    int code=com.shatteredpixel.shatteredpixeldungeon.actors.CoopMetamorph.encode(row.getInt("tier"),row.getInt("id"),types.get(index));
+                    if(!send(Kind.RESOLVE_PENDING_SCROLL,code,token))pendingReadMenu(page);
+                }else pendingReadMenu(page);
+            }
+        };addToFront(readSelectionWindow);
+    }
     private void pendingReadMenu(){pendingReadMenu(0);}
     private void pendingReadMenu(int requestedPage){
-        if(shown==null||disconnected)return;
+        if(shown==null||disconnected||shown.getBoolean("paused"))return;
         final int token=shown.getInt("pendingScrollToken",0);
         final String stream=shown.getString("stream");final long gen=shown.getLong("floorGeneration");
         if(token<=0)return;
         closePendingReadWindow();
         String kind=shown.getString("pendingScrollType","");
+        if("WondrousMetamorphSource".equals(kind)){
+            final ArrayList<JsonValue> sources=new ArrayList<>();
+            for(JsonValue row:shown.get("talents"))if(row.getInt("metamorphTypeMask",0)>0)sources.add(row);
+            final int size=4,pages=Math.max(1,(sources.size()+size-1)/size),page=Math.max(0,Math.min(requestedPage,pages-1));
+            final ArrayList<JsonValue> rows=new ArrayList<>();ArrayList<String> names=new ArrayList<>();
+            for(int i=page*size;i<Math.min(sources.size(),(page+1)*size);i++){
+                JsonValue row=sources.get(i);rows.add(row);
+                names.add(Talent.values()[row.getInt("id")-1].title()+" · "+row.getInt("rank")+"级");
+            }
+            final int prev=page>0?names.size():-1;if(prev>=0)names.add("上一页");
+            final int next=page+1<pages?names.size():-1;if(next>=0)names.add("下一页");
+            final int cancel=names.size();names.add("放弃蜕变");names.add("稍后选择");
+            readSelectionWindow=new WndOptions("奇异诅咒：原天赋","选择原天赋和偏好类型，不消耗卷轴或额外回合。",names){
+                @Override protected boolean optionCurrent(int index){return currentPendingRead(stream,gen,token);}
+                @Override public void update(){super.update();if(!currentPendingRead(stream,gen,token))hide();}
+                @Override public void onBackPressed(){hide();onSelect(cancel);}
+                @Override protected void onSelect(int index){
+                    if(!currentPendingRead(stream,gen,token))return;
+                    if(index<rows.size())wondrousMetamorphType(stream,gen,token,rows.get(index),page);
+                    else if(index==prev)pendingReadMenu(page-1);
+                    else if(index==next)pendingReadMenu(page+1);
+                    else if(index==cancel&&!send(Kind.CANCEL_PENDING_SCROLL,-1,token))pendingReadMenu(page);
+                }
+            };
+            addToFront(readSelectionWindow);return;
+        }
         if("StoneOfEnchantment".equals(kind)||"RuneString".equals(kind)){
             final String title=shown.getBoolean("stoneChoiceRoyal")?"王储之戒符文选择":"附魔选择";
             final String spent="RuneString".equals(kind)?"符石串":"符石";
@@ -2627,26 +2686,28 @@ public final class CoopNativeScene extends PixelScene {
             };
             addToFront(readSelectionWindow);return;
         }
-        if("ScrollOfMetamorphosis".equals(kind)){
+        if("ScrollOfMetamorphosis".equals(kind)||"WondrousMetamorphChoice".equals(kind)){
+            final boolean wondrous="WondrousMetamorphChoice".equals(kind);
             ArrayList<Integer> ids=new ArrayList<>();ArrayList<String> names=new ArrayList<>();
             for(JsonValue value:shown.get("metamorphChoices")){int id=value.asInt();ids.add(id);names.add(Talent.values()[id-1].title());}
-            final int cancel=names.size();names.add("放弃阅读");names.add("稍后选择");
+            final int cancel=names.size();names.add(wondrous?"放弃蜕变":"放弃阅读");names.add("稍后选择");
             final Talent old=Talent.values()[shown.getInt("metamorphOld")-1];
             final int rank=shown.getInt("metamorphRank");
-            readSelectionWindow=new WndOptions("蜕变：新天赋","替换 "+old.title()+"，保留 "+rank+" 点。候选项已锁定，重连后不变。",names){
+            readSelectionWindow=new WndOptions(wondrous?"奇异诅咒：新天赋":"蜕变：新天赋","替换 "+old.title()+"，保留 "+rank+" 点。候选项已锁定，重连后不变。",names){
                 @Override protected boolean optionCurrent(int index){return currentPendingRead(stream,gen,token);}
                 @Override public void update(){super.update();if(!currentPendingRead(stream,gen,token))hide();}
+                @Override public void onBackPressed(){if(wondrous){hide();onSelect(cancel);}else super.onBackPressed();}
                 @Override protected void onSelect(int index){
                     if(!currentPendingRead(stream,gen,token))return;
                     if(index<ids.size()){
                         final int id=ids.get(index);Talent talent=Talent.values()[id-1];
-                        readSelectionWindow=new WndOptions(talent.title(),talent.desc(true)+"\n\n确认替换原天赋并消耗一次阅读时间。","确认","返回"){
+                        readSelectionWindow=new WndOptions(talent.title(),talent.desc(true)+(wondrous?"\n\n确认替换，不额外消耗回合或卷轴。":"\n\n确认替换原天赋并消耗一次阅读时间。"),"确认","返回"){
                             @Override protected boolean optionCurrent(int choice){return currentPendingRead(stream,gen,token);}
                             @Override public void update(){super.update();if(!currentPendingRead(stream,gen,token))hide();}
                             @Override protected void onSelect(int choice){if(!currentPendingRead(stream,gen,token))return;if(choice==0){if(!send(Kind.RESOLVE_PENDING_SCROLL,id,token))pendingReadMenu();}else pendingReadMenu();}
                         };CoopNativeScene.this.addToFront(readSelectionWindow);
                     }else if(index==cancel){
-                        readSelectionWindow=new WndOptions("放弃阅读","放弃仍消耗原版阅读时间，不替换天赋。","确认放弃","返回"){
+                        readSelectionWindow=new WndOptions(wondrous?"放弃蜕变":"放弃阅读",wondrous?"结束本次奇异诅咒蜕变，不替换天赋，不消耗卷轴或额外回合。":"放弃仍消耗原版阅读时间，不替换天赋。","确认放弃","返回"){
                             @Override protected boolean optionCurrent(int choice){return currentPendingRead(stream,gen,token);}
                             @Override public void update(){super.update();if(!currentPendingRead(stream,gen,token))hide();}
                             @Override protected void onSelect(int choice){if(!currentPendingRead(stream,gen,token))return;if(choice==0){if(!send(Kind.CANCEL_PENDING_SCROLL,-1,token))pendingReadMenu();}else pendingReadMenu();}
@@ -2710,16 +2771,17 @@ public final class CoopNativeScene extends PixelScene {
         if(ankhSelectionWindow!=null&&ankhSelectionWindow.parent!=null)ankhSelectionWindow.hide();
         ankhSelectionWindow=null;
     }
-    private boolean currentAnkh(String stream,long generation,int token){
+    private boolean currentAnkh(String stream,long generation,long epoch,int token){
         return shown!=null&&!disconnected&&!shown.getBoolean("paused")&&stream.equals(shown.getString("stream"))
-                &&generation==shown.getLong("floorGeneration")&&token>0&&shown.getInt("ankhOfferToken")==token;
+                &&generation==shown.getLong("floorGeneration")&&epoch==shown.getLong("inputEpoch")
+                &&token>0&&shown.getInt("ankhOfferToken")==token;
     }
     private abstract class AnkhWindow extends WndOptions{
-        final String stream;final long generation;final int token;
+        final String stream;final long generation,epoch;final int token;
         AnkhWindow(String title,String message,String... choices){
-            super(title,message,choices);stream=shown.getString("stream");generation=shown.getLong("floorGeneration");token=shown.getInt("ankhOfferToken");
+            super(title,message,choices);stream=shown.getString("stream");generation=shown.getLong("floorGeneration");epoch=shown.getLong("inputEpoch");token=shown.getInt("ankhOfferToken");
         }
-        boolean current(){return currentAnkh(stream,generation,token);}
+        boolean current(){return currentAnkh(stream,generation,epoch,token);}
         @Override protected boolean optionCurrent(int index){return current();}
         @Override public void update(){super.update();if(!current())hide();}
     }

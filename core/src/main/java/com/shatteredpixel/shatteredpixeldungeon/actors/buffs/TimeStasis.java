@@ -23,6 +23,9 @@ package com.shatteredpixel.shatteredpixeldungeon.actors.buffs;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
+import com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.CharSprite;
 
 //this is largely a copy-paste from timekeeper's hourglass with the artifact-specific code removed
@@ -72,6 +75,22 @@ public class TimeStasis extends FlavourBuff {
 		target.onActionBlockStateChanged();
 		Dungeon.observe();
 	}
+
+    // The solo Petrify relied on the sprite's petrified state. A native
+    // cooperative client also needs an owner-only countdown and the same
+    // already-localized meaning (your time stops; the world continues).
+    public float remainingTurns(){return Math.max(0f,cooldown());}
+    @Override public int icon(){return CoopParty.active()!=null?BuffIndicator.TIME:super.icon();}
+    @Override public String name(){
+        return CoopParty.active()!=null?Messages.get((Class<?>)null,"actors.buffs.timekeepershourglass$timestasis.name"):super.name();
+    }
+    @Override public String desc(){
+        return CoopParty.active()!=null?Messages.get((Class<?>)null,"actors.buffs.timekeepershourglass$timestasis.desc",
+                Messages.decimalFormat("#.##",remainingTurns())):super.desc();
+    }
+    @Override public String iconTextDisplay(){
+        return CoopParty.active()!=null?Integer.toString((int)Math.ceil(remainingTurns())):super.iconTextDisplay();
+    }
 
 	@Override
 	public void fx(boolean on) {
