@@ -40,6 +40,8 @@ public final class CoopNativeServer implements AutoCloseable {
     private final ServerSocket listener;
     private final byte[][] tokens=new byte[2][];
     private final Set<Peer> peers=Collections.newSetFromMap(new ConcurrentHashMap<Peer,Boolean>());
+    // Registration and shutdown must agree about ownership of each accepted socket.
+    private final Object peerLifecycle=new Object();
     private final ArrayBlockingQueue<Message> inbox=new ArrayBlockingQueue<>(MAX_MESSAGES);
     private final Peer[] slots=new Peer[2], pendingReconnect=new Peer[2]; // authority only
     private static final long RECONNECT_GRACE_NANOS=750_000_000L;
@@ -251,14 +253,22 @@ public final class CoopNativeServer implements AutoCloseable {
     }
     private void accept(){
         while(!closing.get()){
+            Socket socket=null;
             try{
-                Socket socket=listener.accept();
-                if(peers.size()>=MAX_PEERS){socket.close();continue;}
-                socket.setTcpNoDelay(true);
-                socket.setSoTimeout(1000);
-                Peer peer=new Peer(socket);
-                peers.add(peer);peer.start();
+                socket=listener.accept();
+                synchronized(peerLifecycle){
+                    if(closing.get()||peers.size()>=MAX_PEERS)continue;
+                    socket.setTcpNoDelay(true);
+                    socket.setSoTimeout(1000);
+                    Peer peer=new Peer(socket);
+                    peers.add(peer);
+                    if(closing.get()){peer.close();continue;}
+                    try{peer.start();}
+                    catch(RuntimeException|Error failure){peer.close();throw failure;}
+                    socket=null; // ownership has moved to the registered peer
+                }
             }catch(IOException error){if(!closing.get())System.err.println("Native accept failed");}
+            finally{if(socket!=null)try{socket.close();}catch(IOException ignored){}}
         }
     }
     private void prune(){
@@ -442,7 +452,12 @@ public final class CoopNativeServer implements AutoCloseable {
     @Override public void close(){
         if(!closing.compareAndSet(false,true))return;
         try{listener.close();}catch(IOException ignored){}
-        for(Peer p:peers)p.close();
+        synchronized(peerLifecycle){for(Peer p:peers)p.close();}
+        // A socket accepted just before shutdown may not yet have reached
+        // peerLifecycle. Wait for that final acceptor cleanup, without joining
+        // ourselves or holding the registration lock.
+        if(Thread.currentThread()!=acceptor)try{acceptor.join();}
+        catch(InterruptedException interrupted){Thread.currentThread().interrupt();}
     }
 
     /** Explicit TLS is allowed for dedicated deployment. No secrets on the command line. */

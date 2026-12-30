@@ -26,9 +26,15 @@ public final class CoopFloorDriver {
     private final CoopParty party;
     private final Level floor;
     private final long generation;
+    private final int sourceBranch,sourceDepth;
     private final java.util.function.Consumer<com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition> transitionHandler;
     private final java.util.function.IntConsumer fallHandler;
-    private boolean currentFloor() { return party == CoopParty.active() && floor == Dungeon.level && generation == party.floorGeneration(); }
+    private boolean currentFloor() {
+        return party == CoopParty.active() && floor == Dungeon.level && generation == party.floorGeneration()
+                && sourceBranch==Dungeon.branch
+                && (sourceBranch!=com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerLevel.BRANCH
+                    ||sourceDepth==Dungeon.depth);
+    }
     private Hero firstOfPair;
     private long pairEpoch;
     private Hero lastOrdinary;
@@ -78,6 +84,8 @@ public final class CoopFloorDriver {
         this.party = party;
         this.floor = Dungeon.level;
         this.generation = party.floorGeneration();
+        this.sourceBranch=Dungeon.branch;
+        this.sourceDepth=Dungeon.depth;
         this.transitionHandler = transitionHandler;
         this.fallHandler = fallHandler;
         this.precedingMode = party.inputs().mode();

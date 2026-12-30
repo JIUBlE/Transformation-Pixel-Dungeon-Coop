@@ -4329,3 +4329,89 @@ tasks.register('runCoopTattekiEnchantSmoke') {
         }
     }
 }
+
+/** Native Fatal enchantments with direct/primary/miss ownership and original damage costs. */
+tasks.register('runCoopElementalFatalSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        ['0','1'].each { seat ->
+            ['Grim','GrimPrimary','GrimMiss','Sacrificial','SacrificialPrimary','SacrificialMiss','Friendly','FriendlyPrimary','FriendlyMiss'].each { kind ->
+                def room = java.nio.file.Files.createTempDirectory('tpd-elemental-fatal-').toFile()
+                try {
+                    ['write','read','after'].each { mode ->
+                        javaexec {
+                            classpath = sourceSets.test.runtimeClasspath
+                            mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopDuelistSmoke$ElementalFatalSmoke'
+                            workingDir = rootProject.projectDir
+                            args seat, kind, mode, room.absolutePath
+                            systemProperty 'file.encoding','UTF-8'
+                        }
+                    }
+                    javaexec {
+                        classpath = sourceSets.test.runtimeClasspath
+                        mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopDuelistNetworkSmoke$ElementalFatalNetworkSmoke'
+                        workingDir = rootProject.projectDir
+                        args seat, kind
+                        systemProperty 'file.encoding','UTF-8'
+                    }
+                } finally { room.deleteDir() }
+            }
+        }
+    }
+}
+
+/** Native Shadow Clone burst curse physical timers and target isolation. */
+tasks.register('runCoopShadowCloneBurstCurseSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        ['0','1'].each { seat ->
+            ['explosive','geyser'].each { kind ->
+                def room = java.nio.file.Files.createTempDirectory('tpd-shadow-burst-').toFile()
+                try {
+                    ['write','read'].each { mode ->
+                        javaexec {
+                            classpath = sourceSets.test.runtimeClasspath
+                            mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke$ShadowCloneBurstCurseSmoke'
+                            workingDir = rootProject.projectDir
+                            args seat, mode, room.absolutePath, kind
+                            systemProperty 'file.encoding','UTF-8'
+                        }
+                    }
+                    javaexec {
+                        classpath = sourceSets.test.runtimeClasspath
+                        mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRogueNetworkSmoke$ShadowCloneBurstCurseNetworkSmoke'
+                        workingDir = rootProject.projectDir
+                        args seat, kind
+                        systemProperty 'file.encoding','UTF-8'
+                    }
+                } finally { room.deleteDir() }
+            }
+        }
+    }
+}
+
+/** Package-local diagnostic: native ordinary Tower floors, reciprocal votes and v1 compatibility. */
+tasks.register('runCoopOrdinaryTowerMigrationSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        ['0','1'].each { seat ->
+            def room = java.nio.file.Files.createTempDirectory('tpd-ordinary-tower-').toFile()
+            def legacy = java.nio.file.Files.createTempDirectory('tpd-legacy-floor-').toFile()
+            def tcpRoom = java.nio.file.Files.createTempDirectory('tpd-ordinary-tower-tcp-').toFile()
+            try {
+                ['live','write','read','tcp','legacy-write','legacy-read'].each { mode ->
+                    javaexec {
+                        classpath = sourceSets.test.runtimeClasspath
+                        mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopOrdinaryTowerMigrationSmoke'
+                        workingDir = rootProject.projectDir
+                        args seat, mode, (mode.startsWith('legacy') ? legacy : mode == 'tcp' ? tcpRoom : room).absolutePath
+                        systemProperty 'file.encoding','UTF-8'
+                    }
+                }
+            } finally { room.deleteDir();legacy.deleteDir();tcpRoom.deleteDir() }
+        }
+    }
+}

@@ -38,6 +38,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.food.Food;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.MeatPie;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfLevitation;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.SupplyRation;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.RegularLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition;
 import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
@@ -170,6 +171,23 @@ public class TowerLevel extends RegularLevel {
 
 	// Stored as a positive branch depth; UI presents these floors as T1, T2, and so on.
 	public static final int BRANCH = 3;
+    /**
+     * Only the first ordinary non-boss tower segment is eligible for the
+     * explicit headless migration diagnostic. This is not a production entry
+     * gate: special feelings, boss floors and the surface path stay closed.
+     */
+    public static boolean ordinaryCoopDiagnosticDepth(int depth) {
+        return depth > 0 && depth < TowerBossLevel.FLOORS_PER_BOSS;
+    }
+
+    public static boolean ordinaryCoopDiagnosticFloor(Level candidate, int depth) {
+        return ordinaryCoopDiagnosticDepth(depth)
+                && candidate instanceof TowerLevel && !(candidate instanceof TowerBossLevel)
+                && candidate.feeling == Feeling.NONE
+                && ((TowerLevel)candidate).constructionController == null
+                && ((TowerLevel)candidate).chaosController == null;
+    }
+
 	private int generationTowerFloor = -1;
 
 	private TowerMusicPolicy.State musicState;

@@ -20,6 +20,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroRandomizer;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition;
+import com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerLevel;
 import java.util.HashMap;
 import java.util.Map;
 import com.watabou.utils.PathFinder;
@@ -30,18 +31,51 @@ public final class CoopGeneratedRun implements AutoCloseable {
     public Level floor;
     public final CoopParty party;
     public CoopFloorDriver driver;
+    // Branch 0 preserves the exact v1 numeric keys. Tower addresses use
+    // negative keys; the same positive depth in each branch is distinct.
+    // All other native branches remain unsupported.
     private final Map<Integer, Level> visitedFloors = new HashMap<>();
+    private final boolean ordinaryTowerDiagnostic;
     private boolean failed;
 
+    static int floorKey(int depth, int branch) {
+        if (branch==0 && depth>=1 && depth<=26) return depth;
+        if (branch==TowerLevel.BRANCH && TowerLevel.ordinaryCoopDiagnosticDepth(depth)) return -depth;
+        throw new IllegalArgumentException("Unsupported cooperative floor address");
+    }
+
+    private static void requireAddress(Level level, int key, boolean diagnostic) {
+        if (level==null || key==0 || key==Integer.MIN_VALUE) throw new IllegalArgumentException("Missing cooperative floor");
+        if (key<0) {
+            if (!diagnostic || !TowerLevel.ordinaryCoopDiagnosticFloor(level,-key)
+                    || !Dungeon.levelHasBeenGenerated(-key,TowerLevel.BRANCH)
+                    || level.getClass()!=Dungeon.towerStyleLevelClassForLocation(-key,TowerLevel.BRANCH))
+                throw new IllegalArgumentException("Unadmitted tower diagnostic floor");
+        } else if (key>26 || level instanceof TowerLevel)
+            throw new IllegalArgumentException("Invalid mainline cooperative floor");
+    }
+
+    // Compatibility for the existing isolated native actor/socket fixtures:
+    // they may wrap a controlled tower boss but never get migration or room
+    // checkpoint authority. Normal creation uses the address-aware constructor.
     private CoopGeneratedRun(Level floor, CoopParty party) {
+        this.floor=floor;this.party=party;this.ordinaryTowerDiagnostic=false;
+        visitedFloors.put(Dungeon.depth,floor);
+        this.driver=new CoopFloorDriver(party,this::transitionTo,this::fallTo,null);
+    }
+
+    private CoopGeneratedRun(Level floor, CoopParty party, boolean diagnostic) {
         this.floor = floor;
         this.party = party;
-        visitedFloors.put(Dungeon.depth, floor);
+        this.ordinaryTowerDiagnostic=diagnostic;
+        int key=floorKey(Dungeon.depth,Dungeon.branch);
+        requireAddress(floor,key,diagnostic);
+        visitedFloors.put(key, floor);
         this.driver = new CoopFloorDriver(party, this::transitionTo,this::fallTo,null);
     }
 
-    private CoopGeneratedRun(Level floor, CoopParty party,Map<Integer,Level> visited,Bundle saved){
-        this.floor=floor;this.party=party;visitedFloors.putAll(visited);
+    private CoopGeneratedRun(Level floor, CoopParty party,Map<Integer,Level> visited,Bundle saved,boolean diagnostic){
+        this.floor=floor;this.party=party;ordinaryTowerDiagnostic=diagnostic;visitedFloors.putAll(visited);
         this.driver=new CoopFloorDriver(party,this::transitionTo,this::fallTo,saved);
     }
 
@@ -69,8 +103,14 @@ public final class CoopGeneratedRun implements AutoCloseable {
         }
     }
     public Bundle checkpoint(){
-        if(failed||party!=CoopParty.active()||floor!=Dungeon.level||Dungeon.branch!=0||Actor.processing())
+        if(failed||party!=CoopParty.active()||floor!=Dungeon.level||Actor.processing()
+                || Dungeon.branch != (ordinaryTowerDiagnostic?TowerLevel.BRANCH:0))
             throw new IllegalStateException("Unsafe checkpoint boundary");
+        int current=floorKey(Dungeon.depth,Dungeon.branch);
+        requireAddress(floor,current,ordinaryTowerDiagnostic);
+        if(visitedFloors.get(current)!=floor)throw new IllegalStateException("Current floor address changed");
+        for(Map.Entry<Integer,Level> entry:visitedFloors.entrySet())
+            requireAddress(entry.getValue(),entry.getKey(),ordinaryTowerDiagnostic);
         // Never replace the last valid room with a checkpoint containing
         // unscheduled runtime mobs (a native scene/actor boundary violation).
         for(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob mob:floor.mobs)
@@ -78,7 +118,7 @@ public final class CoopGeneratedRun implements AutoCloseable {
                 throw new IllegalStateException("Unregistered floor mob at checkpoint: "+mob.getClass().getSimpleName()+"#"+mob.id());
         long random=Random.coopBaseState();
         try {
-        Bundle root=new Bundle();root.put("format",1);root.put("rng",random);root.put("game",Dungeon.coopGameBundle());
+        Bundle root=new Bundle();root.put("format",ordinaryTowerDiagnostic?2:1);root.put("rng",random);root.put("game",Dungeon.coopGameBundle());
         Hero[] heroes=party.heroes();root.put("companion",heroes[1]);root.put("hp",new int[]{heroes[0].HP,heroes[1].HP});
         root.put("quick0",slots(heroes[0]));root.put("quick1",slots(heroes[1]));
         Bundle levels=new Bundle();
@@ -92,12 +132,23 @@ public final class CoopGeneratedRun implements AutoCloseable {
         }
     }
     public static CoopGeneratedRun restore(Bundle root)throws IOException{
-        if(Gdx.app!=null||Gdx.files==null||Dungeon.hero!=null||Dungeon.level!=null||root.getInt("format")!=1)
+        return restoreInternal(root,false);
+    }
+
+    // Package-private: no production room loader or wire action enables this.
+    static CoopGeneratedRun restoreOrdinaryTowerDiagnostic(Bundle root)throws IOException{
+        return restoreInternal(root,true);
+    }
+
+    private static CoopGeneratedRun restoreInternal(Bundle root,boolean diagnostic)throws IOException{
+        if(Gdx.app!=null||Gdx.files==null||Dungeon.hero!=null||Dungeon.level!=null
+                ||root.getInt("format")!=(diagnostic?2:1))
             throw new IOException("Invalid cooperative checkpoint format or JVM");
         try{
             Dungeon.restoreCoopGameBundle(root.getBundle("game"));
             Hero companion=(Hero)root.get("companion");
-            if(Dungeon.hero==null||companion==null||!supported(Dungeon.hero.heroClass)||!supported(companion.heroClass)||Dungeon.branch!=0)
+            if(Dungeon.hero==null||companion==null||!supported(Dungeon.hero.heroClass)||!supported(companion.heroClass)
+                    ||Dungeon.branch!=(diagnostic?TowerLevel.BRANCH:0))
                 throw new IllegalArgumentException("Invalid restored heroes or branch");
             companion.enableIndependentQuickSlots();
             int[] hp=root.getIntArray("hp");
@@ -106,24 +157,32 @@ public final class CoopGeneratedRun implements AutoCloseable {
             // The single-player load penalty must not reapply on reconnect/restart.
             Dungeon.hero.HP=hp[0];companion.HP=hp[1];
             restoreSlots(Dungeon.hero,root.getBundle("quick0"));restoreSlots(companion,root.getBundle("quick1"));
-            int current=Dungeon.depth;
+            int currentDepth=Dungeon.depth,currentBranch=Dungeon.branch;
+            int current=floorKey(currentDepth,currentBranch);
             Bundle levels=root.getBundle("levels");Map<Integer,Level> visited=new HashMap<>();
-            for(String key:levels.getKeys()){
-                int depth=Integer.parseInt(key);
-                if(depth<1||depth>26)throw new IllegalArgumentException("Unexpected saved floor");
-                if(depth!=current){
-                    Dungeon.depth=depth;Level level=(Level)levels.get(key);
-                    if(level==null)throw new IllegalArgumentException("Missing retained floor");
-                    visited.put(depth,level);
+            for(String label:levels.getKeys()){
+                int key=Integer.parseInt(label);
+                if(!label.equals(Integer.toString(key))||key==0||key==Integer.MIN_VALUE
+                        ||key<0&&!diagnostic)throw new IllegalArgumentException("Unexpected saved floor");
+                int branch=key<0?TowerLevel.BRANCH:0,depth=Math.abs(key);
+                if(floorKey(depth,branch)!=key)throw new IllegalArgumentException("Invalid saved floor address");
+                if(key!=current){
+                    Dungeon.depth=depth;Dungeon.branch=branch;
+                    Level retained=(Level)levels.get(label);
+                    requireAddress(retained,key,diagnostic);
+                    if(visited.put(key,retained)!=null)throw new IllegalArgumentException("Duplicate retained floor");
                 }
             }
-            // Decoding a Level restores global targeted-cell warnings. Current floor must be decoded last.
-            Dungeon.depth=current;Level level=(Level)levels.get(Integer.toString(current));
-            if(level==null)throw new IllegalArgumentException("Missing current floor");
+            // Decoding a Level restores global targeted-cell warnings. Current floor must be decoded last,
+            // with both depth and branch set to that floor's address.
+            Dungeon.depth=currentDepth;Dungeon.branch=currentBranch;
+            Level level=(Level)levels.get(Integer.toString(current));
+            requireAddress(level,current,diagnostic);
             visited.put(current,level);
             Dungeon.installCoopRestoredLevel(level,companion);
             CoopParty party=CoopParty.restoreCheckpoint(level,Dungeon.hero,companion,root.getBundle("party"),root.getBundle("schedule"),visited);
-            CoopGeneratedRun run=new CoopGeneratedRun(level,party,visited,root.getBundle("driver"));
+            if(diagnostic)party.enableOrdinaryTowerDiagnostic();
+            CoopGeneratedRun run=new CoopGeneratedRun(level,party,visited,root.getBundle("driver"),diagnostic);
             if(!root.contains("rng"))throw new IllegalArgumentException("Missing saved RNG");
             Random.restoreCoopBase(root.getLong("rng"));
             return run;
@@ -135,6 +194,16 @@ public final class CoopGeneratedRun implements AutoCloseable {
     }
 
     public static CoopGeneratedRun start(long seed, HeroClass first, HeroClass second) {
+        return startInternal(seed,first,second,false);
+    }
+
+    // Package-private, explicit isolated test profile. Normal production start
+    // and restore never grant the still-closed tower branch entry.
+    static CoopGeneratedRun startOrdinaryTowerDiagnostic(long seed,HeroClass first,HeroClass second) {
+        return startInternal(seed,first,second,true);
+    }
+
+    private static CoopGeneratedRun startInternal(long seed, HeroClass first, HeroClass second,boolean diagnostic) {
         if (Gdx.app != null || Gdx.files == null || Dungeon.hero != null || Dungeon.level != null)
             throw new IllegalStateException("A fresh headless room is required");
         if (!supported(first) || !supported(second))
@@ -146,6 +215,7 @@ public final class CoopGeneratedRun implements AutoCloseable {
         try {
             Dungeon.init();
             Random.initCoopBase();
+            if(diagnostic){Dungeon.depth=1;Dungeon.branch=TowerLevel.BRANCH;}
             // The content generation profile remains the primary's. Initial
             // companion items do not consume a second global limited bag drop.
             Hero companion = new Hero();
@@ -153,14 +223,15 @@ public final class CoopGeneratedRun implements AutoCloseable {
             companion.live();
             HeroRandomizer.setupNewRun(companion, second);
             second.initHero(companion);
-            Level floor = CoopResourceBudget.generate(CoopResourceBudget.VERSION,Dungeon::newLevel);
+            Level floor = CoopResourceBudget.generate(diagnostic?0:CoopResourceBudget.VERSION,Dungeon::newLevel);
+            requireAddress(floor,floorKey(Dungeon.depth,Dungeon.branch),diagnostic);
             Dungeon.installCoopInitialLevel(floor);
             companion.viewDistance = floor.viewDistance;
             int spawn = spawnBeside(floor, Dungeon.hero.pos);
             if (spawn < 0) throw new IllegalStateException("Generated entrance has no safe companion cell");
             CoopParty party = CoopParty.attach(floor, Dungeon.hero, companion, spawn);
-            party.enableNewResourceBudget();
-            return new CoopGeneratedRun(floor, party);
+            if(diagnostic)party.enableOrdinaryTowerDiagnostic();else party.enableNewResourceBudget();
+            return new CoopGeneratedRun(floor, party, diagnostic);
         } catch (RuntimeException | Error error) {
             Actor.clear();
             Dungeon.hero = null;
@@ -170,14 +241,15 @@ public final class CoopGeneratedRun implements AutoCloseable {
     }
 
     private void transitionTo(LevelTransition transition) {
-        if (failed || party != CoopParty.active() || Dungeon.branch != 0
+        if (failed || party != CoopParty.active()
+                || Dungeon.branch != (ordinaryTowerDiagnostic?TowerLevel.BRANCH:0)
                 || floor != Dungeon.level || transition != party.votedTransition())
             throw new IllegalStateException("Invalid cooperative run transition");
         migrate(transition,-1);
     }
 
     private void fallTo(int cell){
-        if(failed||party!=CoopParty.active()||floor!=Dungeon.level||cell<0||cell!=party.votedFallCell())
+        if(failed||ordinaryTowerDiagnostic||party!=CoopParty.active()||floor!=Dungeon.level||cell<0||cell!=party.votedFallCell())
             throw new IllegalStateException("Invalid cooperative fall");
         migrate(null,cell);
     }
@@ -187,8 +259,11 @@ public final class CoopGeneratedRun implements AutoCloseable {
         boolean weakFloor=falling&&floor instanceof com.shatteredpixel.shatteredpixeldungeon.levels.RegularLevel
                 &&((com.shatteredpixel.shatteredpixeldungeon.levels.RegularLevel)floor).room(fallCell)
                     instanceof com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.WeakFloorRoom;
-        final int nextDepth=falling?Dungeon.fallDepthForLocation(Dungeon.depth,Dungeon.branch):transition.destDepth;
-        Level destination = visitedFloors.get(nextDepth);
+        final int sourceDepth=Dungeon.depth,sourceBranch=Dungeon.branch;
+        final int nextDepth=falling?Dungeon.fallDepthForLocation(sourceDepth,sourceBranch):transition.destDepth;
+        final int nextBranch=falling?0:transition.destBranch;
+        final int nextKey=floorKey(nextDepth,nextBranch);
+        Level destination = visitedFloors.get(nextKey);
         com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass shopGlass=
                 destination==null?party.shopHourglass():null;
         try {
@@ -199,9 +274,10 @@ public final class CoopGeneratedRun implements AutoCloseable {
                 party.leaveForFall(fallCell);
             }else party.leaveForTransition(transition);
             Dungeon.depth = nextDepth;
-            Dungeon.branch = falling?0:transition.destBranch;
+            Dungeon.branch = nextBranch;
             if (destination == null){
                 destination=CoopResourceBudget.generate(party.resourceBudgetVersion(),shopGlass,Dungeon::newLevel);
+                requireAddress(destination,nextKey,ordinaryTowerDiagnostic);
                 // Count only stock actually present on the accepted generated
                 // floor. Failed layout attempts never alter the real quota.
                 int bags=0;
@@ -213,6 +289,7 @@ public final class CoopGeneratedRun implements AutoCloseable {
                     shopGlass.sandBags+=bags;
                 }
             }
+            requireAddress(destination,nextKey,ordinaryTowerDiagnostic);
             int pos=-1,companionCell=-1;
             if(falling){
                 // Use the original random landing, including PitRoom for a
@@ -228,7 +305,9 @@ public final class CoopGeneratedRun implements AutoCloseable {
                 Dungeon.installCoopLevel(destination,pos);
             }else{
                 LevelTransition arrival=null;
-                for(LevelTransition t:destination.transitions)if(t.type==transition.destType){arrival=t;break;}
+                for(LevelTransition t:destination.transitions)if(t.type==transition.destType
+                        &&(!ordinaryTowerDiagnostic||t.destDepth==sourceDepth&&t.destBranch==sourceBranch
+                           &&t.destType==transition.type)){arrival=t;break;}
                 if(arrival==null)throw new IllegalStateException("No reciprocal destination stair at "+nextDepth);
                 pos=arrival.cell();
                 Dungeon.installCoopLevel(destination,pos);
@@ -240,7 +319,7 @@ public final class CoopGeneratedRun implements AutoCloseable {
                 com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff.affect(party.heroes()[slot],
                         com.shatteredpixel.shatteredpixeldungeon.levels.features.Chasm.Falling.class);
             floor = destination;
-            visitedFloors.put(nextDepth, destination);
+            visitedFloors.put(nextKey, destination);
             driver = new CoopFloorDriver(party, this::transitionTo,this::fallTo,null);
         } catch (RuntimeException | Error failure) {
             failed = true;

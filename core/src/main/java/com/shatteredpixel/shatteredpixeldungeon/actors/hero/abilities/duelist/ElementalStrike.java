@@ -297,7 +297,8 @@ public class ElementalStrike extends ArmorAbility {
                 ||ench.getClass()==Blazing.class||ench.getClass()==Chilling.class||ench.getClass()==Shocking.class
                 ||ench.getClass()==Venomous.class||ench.getClass()==Vorpal.class||ench.getClass()==CorrosionEnchanted.class
                 ||ench.getClass()==Kinetic.class||ench.getClass()==Crystal.class||ench.getClass()==Blooming.class
-                ||ench.getClass()==Heavy.class||ench.getClass()==Wayward.class||ench.getClass()==Polarized.class;
+                ||ench.getClass()==Heavy.class||ench.getClass()==Wayward.class||ench.getClass()==Polarized.class
+                ||ench.getClass()==Grim.class||ench.getClass()==Sacrificial.class||ench.getClass()==Friendly.class;
     }
     private static boolean safeCoopVictim(Hero owner,Char ch){
         CoopParty party=CoopParty.active();
@@ -422,6 +423,20 @@ public class ElementalStrike extends ArmorAbility {
         return true;
     }
     public static boolean canAimForCoop(Hero owner,int dst){return coopCone(owner,dst)!=null;}
+    // Exact, non-persistent scope for the original crown's physical primary
+    // attack. Ordinary weapon attacks retain native unattributed self-cost;
+    // another actor, a copied weapon, or a later attack cannot borrow this.
+    private transient Hero coopSacrificialPrimaryOwner;
+    private transient Weapon coopSacrificialPrimaryWeapon;
+    public static boolean isCoopSacrificialPrimary(Char attacker,Weapon weapon){
+        CoopParty party=CoopParty.active();
+        if(!(attacker instanceof Hero)||party==null||!party.contains(attacker))return false;
+        Hero owner=(Hero)attacker;
+        if(!(owner.armorAbility instanceof ElementalStrike))return false;
+        ElementalStrike strike=(ElementalStrike)owner.armorAbility;
+        return strike.coopSacrificialPrimaryOwner==owner&&strike.coopSacrificialPrimaryWeapon==weapon
+                &&owner.belongings.weapon()==weapon;
+    }
     public boolean useForCoop(ClassArmor armor,Hero owner,int dst){
         CoopParty party=CoopParty.active();
         if(party==null||!party.contains(owner)||!Actor.isCurrentActor(owner)||owner.sprite!=null
@@ -441,7 +456,16 @@ public class ElementalStrike extends ArmorAbility {
         preAttackEffect(cone,owner,ench);
         if(enemy!=null){
             oldEnemyPos=enemy.pos;
-            owner.attack(enemy,1,0,Char.INFINITE_ACCURACY);
+            if(ench instanceof Sacrificial){
+                coopSacrificialPrimaryOwner=owner;
+                coopSacrificialPrimaryWeapon=weapon;
+            }
+            try{
+                owner.attack(enemy,1,0,Char.INFINITE_ACCURACY);
+            }finally{
+                coopSacrificialPrimaryOwner=null;
+                coopSacrificialPrimaryWeapon=null;
+            }
         }
         perCellEffect(cone,owner,ench);
         perCharEffect(cone,owner,enemy,ench,weapon);
@@ -492,7 +516,8 @@ public class ElementalStrike extends ArmorAbility {
 
 		//*** Sacrificial ***
 		} else if (ench instanceof Sacrificial) {
-			Buff.affect(hero, Bleeding.class).set(10 * powerMulti);
+			if(CoopParty.active()==null)Buff.affect(hero, Bleeding.class).set(10 * powerMulti);
+            else Buff.affect(hero,Bleeding.class).setFromCast(10f*powerMulti,null,hero);
 		}
 
 
@@ -804,7 +829,7 @@ public class ElementalStrike extends ArmorAbility {
 					float chance = 0.06f + 0.24f*hpMissing; //6-30%
 					if (Random.Float() < chance*powerMulti){
 						ch.damageFromHeroCast(hero, ch.HP, Grim.class, DamageTag.MAGICAL);
-						ch.sprite.emitter().burst( ShadowParticle.UP, 5 );
+						if(ch.sprite!=null)ch.sprite.emitter().burst( ShadowParticle.UP, 5 );
 					}
 				}
 			}
@@ -853,7 +878,11 @@ public class ElementalStrike extends ArmorAbility {
 		//*** Sacrificial ***
 		} else if (ench instanceof Sacrificial){
 			for (Char ch : affected){
-				Buff.affect(ch, Bleeding.class).set(12f*powerMulti);
+				if(CoopParty.active()==null)Buff.affect(ch, Bleeding.class).set(12f*powerMulti);
+                else{
+                    CoopParty.active().noteFriendlyAction(hero,ch);
+                    Buff.affect(ch,Bleeding.class).setFromCast(12f*powerMulti,null,hero);
+                }
 			}
 
 		//*** Wayward ***
@@ -877,7 +906,8 @@ public class ElementalStrike extends ArmorAbility {
 		} else if (ench instanceof Friendly){
 			for (Char ch : affected){
 				if (Random.Float() < 0.5f*powerMulti){
-					Buff.affect(ch, Charm.class, 6f).object = hero.id();
+					if(CoopParty.active()!=null)CoopParty.active().noteFriendlyAction(hero,ch);
+                    Buff.affect(ch, Charm.class, 6f).object = hero.id();
 				}
 			}
 			//*** Heavy ***

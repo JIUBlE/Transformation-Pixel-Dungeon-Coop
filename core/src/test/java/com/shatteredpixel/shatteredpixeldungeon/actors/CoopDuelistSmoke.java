@@ -17,6 +17,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfMight;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.ThirteenLeafClover;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Regeneration;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Chill;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Charm;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Frost;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Fire;
@@ -1170,6 +1171,9 @@ public final class CoopDuelistSmoke {
                 case "Blazing":return new com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Blazing();
                 case "Chilling":return new com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Chilling();
                 case "Shocking":return new com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Shocking();
+                case "Grim":return new com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Grim();
+                case "Sacrificial":return new com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Sacrificial();
+                case "Friendly":return new com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Friendly();
                 case "Heavy":return new Heavy();
                 case "Wayward":return new Wayward();
                 case "Polarized":return new Polarized();
@@ -2337,6 +2341,221 @@ public final class CoopDuelistSmoke {
                 }
             }
             System.out.println("PASS native ElementalStrike "+kind+" actual original curse/owner/clock and "+mode+" seat "+seat);
+        }
+    }
+
+
+    /** Diagnostic physical native crown: actual damage, chance and curse sources.
+     * No production armor choice is granted. */
+    public static final class ElementalFatalSmoke {
+        public static boolean grim(String k){return k.startsWith("Grim");}
+        public static boolean sacrifice(String k){return k.startsWith("Sacrificial");}
+        public static boolean primary(String k){return k.endsWith("Primary");}
+        public static boolean miss(String k){return k.endsWith("Miss");}
+        static String enchant(String k){return grim(k)?"Grim":sacrifice(k)?"Sacrificial":"Friendly";}
+        static Buff status(Char ch,String k){
+            return ch==null||grim(k)?null:sacrifice(k)?ch.buff(Bleeding.class):ch.buff(Charm.class);
+        }
+        static int hp(Char ch){return ch==null?0:Math.max(0,ch.HP);}
+        static void close(float a,float b,String what){ElementalBasicCurseSmoke.close(a,b,what);}
+        static int source(Char ch,String k){
+            Buff b=status(ch,k);
+            if(b instanceof Charm)return ((Charm)b).object;
+            if(b instanceof Bleeding){Char src=((Bleeding)b).responsibleChar(ch);return src==null?0:src.id();}
+            return 0;
+        }
+        static float magnitude(Char ch,String k){
+            Buff b=status(ch,k);return b==null?0:b instanceof Bleeding?((Bleeding)b).level():b.cooldown();
+        }
+        public static int fixture(CoopGeneratedRun r,int seat,String kind){
+            ElementalStrikeSmoke.prepare(r,seat,enchant(kind));
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            rapier(h).level(5);
+            RingOfFuror speed=new RingOfFuror();speed.level(3);speed.identify();
+            check(speed.collect(h.belongings.backpack),"physical speed ring");
+            CoopEquipmentSmoke.equip(r,h,speed,CoopEquipment.RING);
+            int c=ElementalStrikeSmoke.geometry(r,seat,kind,false);
+            if(grim(kind)){
+                Actor.findChar(c).HP=10;Actor.findChar(c+1).HP=10;p.HP=10;
+            }else if(sacrifice(kind)){h.HT=h.HP=500;}
+            if(primary(kind)){
+                Rat main=ElementalStrikeSmoke.rat(c-1);
+                if(grim(kind))main.HP=80;
+                int count=3;
+                for(int e:ElementalFlameSmoke.cone(h,c-1).cells){
+                    if(count>=10)break;
+                    if(r.floor.insideMap(e)&&r.floor.passable[e]&&!r.floor.pit[e]&&Actor.findChar(e)==null
+                            &&r.floor.traps.get(e)==null&&r.floor.getTransition(e)==null){
+                        Rat rat=ElementalStrikeSmoke.rat(e);if(grim(kind))rat.HP=10;count++;
+                    }
+                }
+                check(count==10,"ten actual enemies supply original Directed Power guaranteed primary proc");
+            }
+            ready(r,h);float due=Math.max(0,h.cooldown());
+            Actor.rebaseCoopActor(p,due+.125f);
+            for(Char ch:Actor.chars())if(ch instanceof Rat)Actor.rebaseCoopActor(ch,due+30f+ch.pos%3);
+            r.party.refreshVision();
+            com.watabou.utils.Random.restoreCoopBase(miss(kind)?ElementalBasicCurseSmoke.MISS_STATE:0L);
+            return c;
+        }
+        public static float delay(CoopGeneratedRun r,int seat){return r.party.heroes()[seat].attackDelay();}
+        static void exactStatus(Char victim,Hero owner,String k,float amount){
+            check(victim!=null&&status(victim,k)!=null&&source(victim,k)==owner.id(),"actual original owner-bound status");
+            close(magnitude(victim,k),amount,"actual native effect strength/duration");
+        }
+        static void cast(CoopGeneratedRun r,int seat,String kind,int c,boolean consent){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];ready(r,h);
+            Char a=Actor.findChar(c),b=Actor.findChar(c+1),main=Actor.findChar(c-1);
+            int aHp=hp(a),bHp=hp(b),pHp=p.HP,hHp=h.HP,mainHp=hp(main);
+            float charge=ElementalStrikeSmoke.armor(h).charge,now=ElementalStrikeSmoke.deadline(h),
+                    peer=ElementalStrikeSmoke.deadline(p),delay=h.attackDelay();
+            float aOld=magnitude(a,kind),bOld=magnitude(b,kind),pOld=magnitude(p,kind);
+            long otherSpent=p.actionSpendCount(),otherDealt=r.party.combatStats().run(1-seat).dealt;
+            long own=r.party.combatStats().run(seat).dealt;
+            com.watabou.utils.Random.restoreCoopBase(miss(kind)?ElementalBasicCurseSmoke.MISS_STATE:0L);
+            CoopEquipmentSmoke.act(r,h,Kind.TARGET_ARMOR_ABILITY,c-1,0,true);
+            close(ElementalStrikeSmoke.armor(h).charge,charge-25f,"original armor debit");
+            close(ElementalStrikeSmoke.deadline(h),now+delay,"native fractional attack time");
+            close(ElementalStrikeSmoke.deadline(p),peer,"independent peer deadline");
+            check(p.actionSpendCount()==otherSpent&&r.party.combatStats().run(1-seat).dealt==otherDealt,
+                    "no borrowed peer payment or attribution");
+            if(!consent)check(p.HP==pHp&&status(p,kind)==null&&!r.party.incapacitated(p),"default actual peer protected");
+            if(grim(kind)){
+                if(miss(kind))check(hp(a)==aHp&&hp(b)==bHp,"original failed Grim rolls don't damage");
+                else if(!consent){
+                    check(hp(a)<aHp||hp(b)<bHp||primary(kind),"actual native lethal cone");
+                    check(r.party.combatStats().run(seat).dealt>own,"actual Grim lethal source credit");
+                }
+                if(main!=null)check(!main.isAlive()&&r.party.combatStats().run(seat).dealt>=own+mainHp,"actual native primary Grim kill");
+                if(consent)check(p.HP==pHp||r.party.incapacitated(p),"actual original all-current-HP strike or failed proc");
+            }else if(sacrifice(kind)){
+                check(h.HP==hHp,"sacrifice creates real delayed bleed, not instant damage");
+                exactStatus(h,h,kind,primary(kind)?hHp/8f:19f);
+                check(!ElementalStrike.isCoopSacrificialPrimary(h,rapier(h)),"exact crown primary scope cleared after actual committed attack");
+                exactStatus(a,h,kind,22.8f);exactStatus(b,h,kind,22.8f);
+                if(main!=null)check(main.HP<mainHp&&source(main,kind)==h.id()&&Math.abs(magnitude(main,kind)-22.8f)<.002f,
+                        "actual native physical main + Sacrificial cone");
+                if(consent)exactStatus(p,h,kind,22.8f);
+            }else{
+                if(miss(kind))check(status(a,kind)==null&&status(b,kind)==null,"actual failed friendly curse rolls");
+                else{
+                    boolean hitA=status(a,kind)!=null,hitB=status(b,kind)!=null;
+                    if(!consent&&!primary(kind))check(hitA&&hitB,"native high probability with actual saved RNG");
+                    if(primary(kind))check(hitA||hitB,"native secondary charm after primary");
+                    if(hitA)check(source(a,kind)==h.id()&&magnitude(a,kind)>=aOld,"actual bound secondary Charm");
+                    if(hitB)check(source(b,kind)==h.id()&&magnitude(b,kind)>=bOld,"actual bound secondary Charm");
+                    if(consent&&status(p,kind)!=null)check(source(p,kind)==h.id()&&magnitude(p,kind)>=pOld+5.99f&&p.isCharmedBy(h),
+                            "native six tick Charm targets actual original owner");
+                }
+                if(main!=null){
+                    check(main.HP<mainHp&&h.isCharmedBy(main)&&main.isCharmedBy(h),"real primary native reciprocal Charm");
+                    close(magnitude(h,kind),Charm.DURATION,"actual owner original self Charm duration");
+                }
+            }
+        }
+        static Bundle entity(Char ch,String kind){
+            Bundle b=new Bundle();b.put("id",ch==null?0:ch.id());b.put("hp",hp(ch));
+            b.put("source",source(ch,kind));b.put("amount",magnitude(ch,kind));
+            if(status(ch,kind) instanceof Charm)b.put("ignore",((Charm)status(ch,kind)).ignoreNextHit);
+            return b;
+        }
+        static void verifyEntity(Char ch,String kind,Bundle b){
+            check((ch==null?0:ch.id())==b.getInt("id")&&hp(ch)==b.getInt("hp")&&source(ch,kind)==b.getInt("source"),
+                    "real entity and status source persistence");
+            close(magnitude(ch,kind),b.getFloat("amount"),"exact status magnitude persistence");
+            if(status(ch,kind) instanceof Charm)check(((Charm)status(ch,kind)).ignoreNextHit==b.getBoolean("ignore"),"native recovery state persisted");
+        }
+        static Bundle proof(CoopGeneratedRun r,int seat,String kind,int c){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];Bundle b=new Bundle();b.put("c",c);
+            b.put("h",entity(h,kind));b.put("p",entity(p,kind));b.put("a",entity(Actor.findChar(c),kind));
+            b.put("b",entity(Actor.findChar(c+1),kind));b.put("main",entity(Actor.findChar(c-1),kind));
+            b.put("charge",ElementalStrikeSmoke.armor(h).charge);b.put("time",ElementalStrikeSmoke.deadline(h));b.put("peer",ElementalStrikeSmoke.deadline(p));
+            b.put("down",r.party.incapacitated(p));return b;
+        }
+        static void verify(CoopGeneratedRun r,int seat,String kind,Bundle b){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];int c=b.getInt("c");
+            verifyEntity(h,kind,b.getBundle("h"));verifyEntity(p,kind,b.getBundle("p"));
+            verifyEntity(Actor.findChar(c),kind,b.getBundle("a"));verifyEntity(Actor.findChar(c+1),kind,b.getBundle("b"));verifyEntity(Actor.findChar(c-1),kind,b.getBundle("main"));
+            close(ElementalStrikeSmoke.armor(h).charge,b.getFloat("charge"),"native armor debit persists");
+            close(ElementalStrikeSmoke.deadline(h),b.getFloat("time"),"owner deadline persists");
+            close(ElementalStrikeSmoke.deadline(p),b.getFloat("peer"),"independent peer deadline persists");
+            check(r.party.incapacitated(p)==b.getBoolean("down")&&rapier(h).enchantment.getClass()==ElementalStrikeSmoke.enchantment(enchant(kind)).getClass(),
+                    "exact native physical weapon and party life persisted");
+        }
+        static void connect(CoopGeneratedRun r){
+            for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+            CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+        }
+        static void consent(CoopGeneratedRun r,int seat,String kind,int c){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            if(primary(kind)||miss(kind))return;
+            CoopWandAreaSmoke.allowFriendlyFire(r);
+            for(int i=0;i<3&&!r.party.incapacitated(p)&&status(p,kind)==null;i++){
+                ready(r,h);cast(r,seat,kind,c,true);
+            }
+            check(grim(kind)?r.party.incapacitated(p):status(p,kind)!=null,"actual two-seat consented effect");
+        }
+        static void ordinaryAfterPrimary(CoopGeneratedRun r,int seat,String kind,int c){
+            if(!sacrifice(kind)||!primary(kind))return;
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];Char main=Actor.findChar(c-1);
+            check(main instanceof Rat&&r.floor.adjacent(h.pos,main.pos),"actual native ordinary attack target");
+            check(!ElementalStrike.isCoopSacrificialPrimary(h,rapier(h)),"no saved or leaked crown action scope");
+            // Independent ordinary proc diagnostic: preserve the previous
+            // crown's real status proof above, then start a fresh self-cost.
+            Buff.detach(h,Bleeding.class);h.HP=h.HT=500;main.HP=main.HT=50000;
+            for(int i=0;i<100&&h.buff(Bleeding.class)==null;i++){
+                ready(r,h);CoopEquipmentSmoke.act(r,h,Kind.ATTACK,main.id(),0,true);
+            }
+            Bleeding nativeCost=h.buff(Bleeding.class);
+            check(nativeCost!=null&&nativeCost.level()>0&&nativeCost.responsibleChar(h)==null
+                    &&p.buff(Bleeding.class)==null,"real ordinary Sacrificial self-cost retains original unattributed semantics after crown");
+            boolean tick=false;
+            for(int i=0;i<300&&!tick;i++){
+                Actor due=r.driver.due();int ownHP=h.HP,peerHP=p.HP;
+                long own=r.party.combatStats().run(seat).dealt,peer=r.party.combatStats().run(1-seat).dealt;
+                long otherLoss=r.party.combatStats().run(seat).otherLoss;
+                CoopWandAreaSmoke.next(r);
+                if(due==nativeCost){check(h.HP<ownHP&&p.HP==peerHP&&r.party.combatStats().run(seat).dealt==own
+                        &&r.party.combatStats().run(1-seat).dealt==peer&&r.party.combatStats().run(seat).otherLoss>otherLoss,
+                        "native self-cost decreases only wielder HP and records non-hostile loss, never output");tick=true;}
+            }
+            check(tick,"actual native ordinary self-cost actor ticks");
+        }
+        static void tickAfterRevocation(CoopGeneratedRun r,int seat,String kind){
+            if(!sacrifice(kind)||primary(kind))return;
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            int hHp=h.HP,pHp=p.HP;long own=r.party.combatStats().run(seat).dealt,other=r.party.combatStats().run(1-seat).dealt;
+            CoopWandAreaSmoke.disableFriendlyFire(r,p);
+            for(int i=0;status(p,kind)!=null||h.HP==hHp||r.party.combatStats().run(seat).dealt==own;i++){
+                check(i<300,"actual delayed self and hostile bleed ticks after revocation");CoopWandAreaSmoke.next(r);
+            }
+            check(h.HP<hHp&&p.HP==pHp&&r.party.combatStats().run(1-seat).dealt==other,"actual self-harm preserved, revoked peer ticks blocked, correct hostile source credit");
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String kind=args[1],mode=args[2],path=args[3];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-elemental-fatal-"),"0.3.2fix1",1006);
+            if("read".equals(mode)){
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){
+                    Bundle root=store.read();try(CoopGeneratedRun r=CoopGeneratedRun.restore(root)){
+                        connect(r);Bundle b=root.getBundle("fatal");verify(r,seat,kind,b);consent(r,seat,kind,b.getInt("c"));
+                        Bundle settled=r.checkpoint();settled.put("fatal",proof(r,seat,kind,b.getInt("c")));
+                        try(CoopRoomStore saved=new CoopRoomStore(Paths.get(path+"-after"))){saved.write(settled);}
+                    }
+                }
+            }else if("after".equals(mode)){
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(path+"-after"));CoopGeneratedRun r=CoopGeneratedRun.restore(store.read())){
+                    connect(r);Bundle b=store.read().getBundle("fatal");verify(r,seat,kind,b);tickAfterRevocation(r,seat,kind);
+                    ordinaryAfterPrimary(r,seat,kind,b.getInt("c"));
+                }
+            }else{
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,
+                        seat==0?HeroClass.DUELIST:HeroClass.WARRIOR,seat==1?HeroClass.DUELIST:HeroClass.WARRIOR)){
+                    int c=fixture(r,seat,kind);cast(r,seat,kind,c,false);
+                    Bundle root=r.checkpoint();root.put("fatal",proof(r,seat,kind,c));
+                    try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){store.write(root);}
+                }
+            }
+            System.out.println("PASS native ElementalStrike "+kind+" actual curse/Grim and "+mode+" seat "+seat);
         }
     }
 

@@ -3,6 +3,16 @@ package com.shatteredpixel.shatteredpixeldungeon.services.coop;
 import com.badlogic.gdx.utils.JsonValue;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
+import java.net.Socket;
+import java.net.SocketTimeoutException;
+import java.lang.reflect.Field;
+import java.util.AbstractSet;
+import java.util.Iterator;
+import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -56,7 +66,101 @@ public final class CoopNativeRestartSmoke {
             if(!process.waitFor(5,TimeUnit.SECONDS)){process.destroyForcibly();process.waitFor(5,TimeUnit.SECONDS);}
         }
     }
+    private static void rawRequest(int port,String request,boolean admitted)throws Exception{
+        try(Socket socket=new Socket("127.0.0.1",port)){
+            socket.setSoTimeout(8000);
+            socket.getOutputStream().write((request+"\n").getBytes(StandardCharsets.UTF_8));
+            socket.getOutputStream().flush();
+            if(admitted){
+                String reply=new BufferedReader(new InputStreamReader(socket.getInputStream(),StandardCharsets.UTF_8)).readLine();
+                check(reply!=null&&new com.badlogic.gdx.utils.JsonReader().parse(reply).getString("type").equals("pong"),"canonical ping accepted");
+            }else check(socket.getInputStream().read()==-1,"reject malformed or ambiguous request: "+request);
+        }
+    }
+    private static void strictRequests(int port)throws Exception{
+        rawRequest(port,"{\"type\":\"ping\",\"nonce\":3}",true);
+        rawRequest(port,"{\"TYPE\":\"ping\",\"nonce\":3}",false);
+        rawRequest(port,"{\"type\":\"ping\",\"nonce\":3,\"NONCE\":8}",false);
+        rawRequest(port,"{\"type\":\"ping\",\"nonce\":3,\"nonce\":8}",false);
+        rawRequest(port,"{\"type\":\"ping\",\"nonce\":3,\"unexpected\":8}",false);
+        rawRequest(port,"{\"type\":\"ping\",\"nonce\":3.5}",false);
+        rawRequest(port,"{\"type\":\"ping\"}",false);
+        System.out.println("PASS actual TCP exact request spelling, required fields and duplicate/unknown field rejection");
+    }
+    /** Hold the real acceptor at the peer registration boundary, not a mock
+     * socket. A test-only set wrapper makes the shutdown interleaving exact. */
+    @SuppressWarnings("unchecked") private static void shutdownRace(CoopNativeServer server)throws Exception{
+        Field peersField=CoopNativeServer.class.getDeclaredField("peers");peersField.setAccessible(true);
+        final Set<Object> peers=(Set<Object>)peersField.get(server);
+        final CountDownLatch accepting=new CountDownLatch(1),release=new CountDownLatch(1);
+        peersField.set(server,new AbstractSet<Object>(){
+            @Override public int size(){return peers.size();}
+            @Override public Iterator<Object> iterator(){return peers.iterator();}
+            @Override public boolean remove(Object peer){return peers.remove(peer);}
+            @Override public boolean add(Object peer){
+                accepting.countDown();
+                try{check(release.await(5,TimeUnit.SECONDS),"release controlled accept race");}
+                catch(InterruptedException e){Thread.currentThread().interrupt();throw new AssertionError(e);}
+                return peers.add(peer);
+            }
+        });
+        Field closingField=CoopNativeServer.class.getDeclaredField("closing");closingField.setAccessible(true);
+        AtomicBoolean closing=(AtomicBoolean)closingField.get(server);
+        Thread closer=new Thread(server::close,"native-close-race");
+        try(Socket late=new Socket("127.0.0.1",server.port())){
+            late.setSoTimeout(2500);
+            check(accepting.await(8,TimeUnit.SECONDS),"actual socket reached peer registration");
+            closer.start();
+            long until=System.nanoTime()+TimeUnit.SECONDS.toNanos(2);
+            while(!closing.get()&&System.nanoTime()<until)Thread.sleep(5);
+            check(closing.get(),"shutdown began while accepted socket is not registered");
+            // Without lifecycle coordination this join succeeds, leaving the late
+            // peer outside the close traversal. With coordination it waits.
+            closer.join(250);
+            release.countDown();closer.join(5000);
+            check(!closer.isAlive(),"shutdown finished after registration release");
+            try{check(late.getInputStream().read()==-1,"accepted socket closed on shutdown");}
+            catch(SocketTimeoutException stale){throw new AssertionError("accepted socket survived server shutdown",stale);}
+            check(peers.isEmpty(),"no accepted peers left after shutdown");
+            System.out.println("PASS real accept/register versus close race: late accepted socket closed and peer set empty");
+        }finally{release.countDown();server.close();closer.join(5000);}
+    }
+    private static void transportBoundaries(boolean requestTest,boolean raceTest)throws Exception{
+        String aToken=CoopNativeServer.newToken(),bToken=CoopNativeServer.newToken();
+        CoopNativeServer server=new CoopNativeServer(0,aToken,bToken);
+        AtomicReference<Throwable> failure=new AtomicReference<>();
+        Thread authority=new Thread(()->{
+            try{
+                CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-transport-boundaries-"),"0.3.2fix1",1006);
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){server.serve(r);}
+            }catch(Throwable t){failure.set(t);server.close();}
+        },"transport-boundary-authority");authority.start();
+        try(Remote a=new Remote(server.port(),0,aToken);Remote b=new Remote(server.port(),1,bToken)){
+            await(()->stable(a,b),a,b);
+            if(requestTest){
+                strictRequests(server.port());
+                // Invalid extra peers must not evict or stall either authenticated seat.
+                await(()->stable(a,b),a,b);
+                int slot=a.f().getInt("dueSlot");Remote due=slot==0?a:b;
+                long rev=due.f().getLong("revision");int id=player(due.f(),slot).getInt("id");
+                check(due.client.submit(Kind.WAIT,-1,0)>=0,"canonical authenticated input accepted");
+                await(()->due.event(id,"WAIT",rev)!=null&&stable(a,b),a,b);
+                System.out.println("PASS both authenticated seats remain live after invalid extra peers");
+            }
+            if(raceTest)shutdownRace(server);
+        }finally{
+            server.close();authority.join(10000);
+            check(!authority.isAlive(),"transport boundary authority stopped");
+            if(failure.get()!=null)throw new AssertionError("transport boundary authority failed",failure.get());
+        }
+    }
     public static void main(String[] args)throws Exception{
+        if(args.length==1){
+            if("strict-requests".equals(args[0])){transportBoundaries(true,false);return;}
+            if("shutdown-race".equals(args[0])){transportBoundaries(false,true);return;}
+            throw new IllegalArgumentException("Unknown transport boundary mode");
+        }
+        transportBoundaries(true,true);
         Path directory=Files.createTempDirectory("tpd-native-restart-");
         String aToken=CoopNativeServer.newToken(),bToken=CoopNativeServer.newToken();
         int[] ids=new int[2],cells=new int[2];long[] sequences=new long[2];

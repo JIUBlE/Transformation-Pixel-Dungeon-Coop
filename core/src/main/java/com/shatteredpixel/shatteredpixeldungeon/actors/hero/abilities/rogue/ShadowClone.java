@@ -184,6 +184,8 @@ public class ShadowClone extends ArmorAbility {
                 ||w.enchantment.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Heavy.class
                 ||w.enchantment.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Dazzling.class
                 ||w.enchantment.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Displacing.class
+                ||w.enchantment.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Explosive.class
+                ||w.enchantment.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Pressurized.class
                 ||w.enchantment.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Grim.class;
     }
     private static boolean copyArmorAudited(Hero owner){

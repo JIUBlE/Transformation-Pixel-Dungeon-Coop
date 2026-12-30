@@ -89,6 +89,22 @@ public final class CoopParty implements AutoCloseable {
 
     private final Hero primary, companion;
     private Level floor;
+    // Explicit local diagnostic capability, never granted by network input or a normal room restore.
+    private boolean ordinaryTowerDiagnostic;
+
+    public void enableOrdinaryTowerDiagnostic() {
+        if (active()!=this || Actor.processing() || com.badlogic.gdx.Gdx.app!=null
+                || Dungeon.branch!=com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerLevel.BRANCH
+                || !com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerLevel.ordinaryCoopDiagnosticFloor(floor,Dungeon.depth))
+            throw new IllegalStateException("Not an ordinary headless tower diagnostic");
+        ordinaryTowerDiagnostic=true;
+    }
+
+    private boolean ordinaryTowerDiagnosticActive() {
+        return ordinaryTowerDiagnostic
+                && Dungeon.branch==com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerLevel.BRANCH
+                && com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerLevel.ordinaryCoopDiagnosticFloor(floor,Dungeon.depth);
+    }
     private transient boolean mappingRevealed;
     private final java.util.BitSet mappingCells=new java.util.BitSet();
     /** A native Foresight scan reveals exactly its scanned cells to the team,
@@ -999,11 +1015,12 @@ public final class CoopParty implements AutoCloseable {
 
     /** Both active members must independently consent to the same actual stair.
      * LOST spectators cannot vote and never obstruct the surviving member.
-     * Mainline ordinary transitions only: special branch/scene paths remain closed. */
+     * Mainline only in production; explicit local ordinary tower diagnostics
+     * exercise the same vote and arrival mechanics without admitting a branch. */
     public com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition votedTransition() {
         if (active() != this || won || failed() || floor.locked || rescue != null || inputs.paused()
-                || inputs.mode() != CoopActorInputs.Mode.EXPLORATION || hasThreat() || Dungeon.branch != 0)
-            return null;
+                || inputs.mode() != CoopActorInputs.Mode.EXPLORATION || hasThreat()
+                || Dungeon.branch != 0 && !ordinaryTowerDiagnosticActive()) return null;
         com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition chosen = null;
         boolean onStair = false;
         for (int slot = 0; slot < 2; slot++) {
@@ -1020,7 +1037,23 @@ public final class CoopParty implements AutoCloseable {
             chosen = transition;
             onStair |= transition.inside(floor, h.pos);
         }
-        if(!onStair||chosen==null||chosen.destBranch!=0||!legalCell(chosen.cell()))return null;
+        if(!onStair||chosen==null||!legalCell(chosen.cell()))return null;
+        if (ordinaryTowerDiagnosticActive()) {
+            // Both votes, original reciprocal stair and one actual member on
+            // the stair. Original T1-to-surface is blocked, as are boss floors.
+            if(!bothActive() || chosen.destBranch!=Dungeon.branch
+                    || !com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerLevel.ordinaryCoopDiagnosticDepth(chosen.destDepth)
+                    || !Dungeon.towerTransitionAllowed(Dungeon.depth,Dungeon.branch,chosen.destDepth,chosen.destBranch)
+                    || inputs.ascentVote(0)||inputs.ascentVote(1))return null;
+            boolean down=chosen.type==com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition.Type.REGULAR_EXIT
+                    && chosen.destType==com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition.Type.REGULAR_ENTRANCE
+                    && chosen.destDepth==Dungeon.depth+1;
+            boolean up=chosen.type==com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition.Type.REGULAR_ENTRANCE
+                    && chosen.destType==com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition.Type.REGULAR_EXIT
+                    && chosen.destDepth==Dungeon.depth-1;
+            return down||up?chosen:null;
+        }
+        if(chosen.destBranch!=0)return null;
         if(chosen.type==com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition.Type.SURFACE){
             return ascending()&&amuletHolder>=0&&Dungeon.depth==1&&chosen.destDepth==0&&com.shatteredpixel.shatteredpixeldungeon.Statistics.highestAscent==1?chosen:null;
         }

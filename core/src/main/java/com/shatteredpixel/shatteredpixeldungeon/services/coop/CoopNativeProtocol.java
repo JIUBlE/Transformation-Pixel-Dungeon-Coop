@@ -152,13 +152,26 @@ public final class CoopNativeProtocol {
         return json;
     }
 
-    /** Reject duplicate field names, non-scalar request values, and nonintegral numbers. */
+    /** Requests use the exact field names of their packet type. JsonValue.get
+     * matches member names case-insensitively, so reject aliases, duplicates
+     * and extras before authority code performs field lookups. */
     static boolean validRequest(JsonValue v) {
         if(v==null||!v.isObject()||v.size>8)return false;
-        java.util.HashSet<String> keys=new java.util.HashSet<>();
+        JsonValue type=v.get("type");
+        if(type==null||!type.isString())return false;
+        String[] expected;
+        switch(type.asString()){
+            case "hello":expected=new String[]{"type","protocol","slot","token"};break;
+            case "ping":expected=new String[]{"type","nonce"};break;
+            case "resync":expected=new String[]{"type"};break;
+            case "input":expected=new String[]{"type","stream","epoch","sequence","kind","cell","quantity"};break;
+            default:return false;
+        }
+        if(v.size!=expected.length)return false;
+        java.util.HashSet<String> keys=new java.util.HashSet<>(java.util.Arrays.asList(expected));
         for(JsonValue c=v.child;c!=null;c=c.next)
-            if(!keys.add(c.name())||!(c.isLong()||c.isString()||c.isBoolean()))return false;
-        return true;
+            if(!keys.remove(c.name())||!(c.isLong()||c.isString()||c.isBoolean()))return false;
+        return keys.isEmpty();
     }
     static long integer(JsonValue v,String key,long low,long high){
         JsonValue x=v.get(key);

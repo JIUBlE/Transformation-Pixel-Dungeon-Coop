@@ -95,11 +95,19 @@ public class Explosive extends Weapon.Enchantment {
 	public int proc( Weapon weapon, Char attacker, Char defender, int damage ) {
 
         CoopParty party=CoopParty.active();
-        boolean cooperative=party!=null&&party.contains(attacker)&&attacker instanceof Hero;
+        boolean copied=party!=null&&attacker instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone.ShadowAlly;
+        Hero owner=copied?com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone.coopCopiedWeaponOwner(
+                (com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone.ShadowAlly)attacker,weapon)
+                :party!=null&&party.contains(attacker)&&attacker instanceof Hero?(Hero)attacker:null;
+        boolean cooperative=owner!=null;
         int coopCenter=cooperative?explosionCenter(attacker,defender):-1;
-        // If an earlier native on-hit changed the terrain after input
-        // validation, retain this fuse without entering an unsafe callback.
-        if(cooperative&&(!Actor.isCurrentActor(attacker)||!Bomb.coopBlastAllowed(coopCenter)))return damage;
+        // An autonomous copied attack has no hero input preflight. Keep
+        // the original physical fuse unchanged when the same native
+        // authority boundary rejects a potentially unsafe blast.
+        if(cooperative&&(!Actor.isCurrentActor(attacker)||!Bomb.coopBlastAllowed(coopCenter))){
+            if(copied&&Actor.isCurrentActor(attacker))GLog.w(Messages.get(this,"coop_unsafe"));
+            return damage;
+        }
 
 		//average value of 5, or 20 hits to an explosion
 		int durToReduce = Math.round(Random.IntRange(0, 10) * procChanceMultiplier(attacker));
@@ -133,8 +141,13 @@ public class Explosive extends Weapon.Enchantment {
 			}
 
             if(cooperative){
-                if(!new ExplosiveCurseBomb().explodeForCoop((Hero)attacker,coopCenter)){
+                ExplosiveCurseBomb blast=new ExplosiveCurseBomb();
+                boolean resolved=copied?blast.explodeForShadowCopy(
+                        (com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone.ShadowAlly)attacker,owner,coopCenter)
+                        :blast.explodeForCoop(owner,coopCenter);
+                if(!resolved){
                     currentDurability(currentDurability);
+                    if(copied)GLog.w(Messages.get(this,"coop_unsafe"));
                     return damage;
                 }
             }else new ExplosiveCurseBomb().explode(explosionPos);

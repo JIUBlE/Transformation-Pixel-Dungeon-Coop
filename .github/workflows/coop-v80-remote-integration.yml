@@ -102,6 +102,12 @@ jobs:
             tasks: ":core:runCoopShadowCloneDisplacementSmoke :core:runCoopShadowCloneCommandSmoke"
           - scope: elemental
             tasks: ":core:runCoopElementalPhysicalSmoke :core:runCoopElementalBloomSmoke"
+          - scope: elemental-fatal
+            tasks: ":core:runCoopElementalFatalSmoke"
+          - scope: shadow-burst-curses
+            tasks: ":core:runCoopShadowCloneBurstCurseSmoke"
+          - scope: ordinary-tower-migration
+            tasks: ":core:runCoopOrdinaryTowerMigrationSmoke"
           - scope: elemental-basic-curses
             tasks: ":core:runCoopElementalBasicCurseSmoke"
     steps:
@@ -138,6 +144,10 @@ jobs:
             fixture: "--hawk-fixture seat0"
           - scope: hawk-seat1
             fixture: "--hawk-fixture seat1"
+          - scope: ankh-seat0
+            fixture: "--ankh-fixture seat0"
+          - scope: ankh-seat1
+            fixture: "--ankh-fixture seat1"
           - scope: champion-seat0
             fixture: "--champion-fixture seat0"
           - scope: champion-seat1

@@ -54,6 +54,7 @@ COMBINED_NATIVE_TASKS = (
     "runCoopElementalBasicCurseSmoke",
     "runCoopAnkhSmoke", "runCoopTowerConstructionSmoke", "runCoopObscuraRevivalSmoke",
     "runCoopMagicFeatherSmoke", "runCoopTattekiEnchantSmoke",
+    "runCoopElementalFatalSmoke", "runCoopShadowCloneBurstCurseSmoke", "runCoopOrdinaryTowerMigrationSmoke",
 )
 SPECIAL_GRAPHICAL_FIXTURES = (
     ("war-command", ("--war-fixture",)),
@@ -63,6 +64,8 @@ SPECIAL_GRAPHICAL_FIXTURES = (
     ("clone-seat1", ("--shadow-command-fixture", "seat1")),
     ("hawk-seat0", ("--hawk-fixture", "seat0")),
     ("hawk-seat1", ("--hawk-fixture", "seat1")),
+    ("ankh-seat0", ("--ankh-fixture", "seat0")),
+    ("ankh-seat1", ("--ankh-fixture", "seat1")),
     ("champion-seat0", ("--champion-fixture", "seat0")),
     ("champion-seat1", ("--champion-fixture", "seat1")),
 )

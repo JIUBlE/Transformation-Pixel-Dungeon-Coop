@@ -237,7 +237,11 @@ public final class WndCoopNativeItems extends Window {
         if(item.getBoolean("ankhBlessAllowed",false)){
             labels.add("祝福十字架 · 20滴露水");
             actions.add(()->scene.addToFront(new WndOptions("祝福十字架","消耗本人水袋20滴露水及1回合，祝福后可触发原生濒死复活。","祝福","取消"){
-                @Override protected void onSelect(int i){if(i==0)submit(Kind.BLESS_ANKH,id,0);}
+                @Override protected void onSelect(int i){
+                    JsonValue current=live("inventory",id);
+                    if(i==0&&current!=null&&current.getBoolean("ankhBlessAllowed",false)
+                            &&!current.getBoolean("ankhBlessed",false))submit(Kind.BLESS_ANKH,id,0);
+                }
             }));
         }
         if(item.getBoolean("torchAllowed",false)){
