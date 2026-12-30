@@ -297,4 +297,20 @@ public class Crystal extends Weapon.Enchantment {
 		}
 		showRepairMessage(weapon.repairCrystal(4f * multiplier), false);
 	}
+
+	/** Preserve the original per-secondary target damage and physical crystal
+	 * repair, without consulting the other player's global UI hero. */
+	public static void applyElementalStrikeForCoop(Hero owner, Weapon weapon, Char target, Char primaryTarget, float multiplier) {
+		CoopParty party=CoopParty.active();
+		if(party==null||owner==null||!party.contains(owner)||party.incapacitated(owner)
+                ||weapon==null||weapon.enchantment==null||weapon.enchantment.getClass()!=Crystal.class
+                ||party.ownerOf(weapon)!=owner||owner.belongings.weapon()!=weapon
+                ||target==null||target==primaryTarget||!target.isAlive()||!CoopParty.attackTarget(owner,target)
+                ||Float.isNaN(multiplier)||Float.isInfinite(multiplier)||multiplier<=0f)return;
+		if (!weapon.isCrystalEffectExhausted(owner)) {
+			target.damageFromHeroCast(owner,Math.round(multiplier*Random.NormalIntRange(10,20)),Crystal.class,DamageTag.MAGICAL);
+		}
+		showRepairMessage(weapon.repairCrystal(4f*multiplier),false);
+	}
+
 }

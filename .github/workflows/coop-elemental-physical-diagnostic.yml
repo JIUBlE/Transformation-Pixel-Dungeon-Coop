@@ -1,0 +1,24 @@
+name: Native Duelist elemental physical overkill and crystal (closed gate)
+on:
+  push:
+    branches:
+      - coop/v80-elemental-physical-ci
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  elemental-physical-smokes:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Privacy scan
+        run: python3 scripts/privacy_guard.py --revision HEAD
+      - name: Native overkill, crystal, and prior elemental diagnostics
+        run: bash ./gradlew :core:verifyMessageEncoding :core:test --tests '*MessageEncodingRegressionTest' :core:runCoopElementalPhysicalSmoke :core:runCoopElementalDotSmoke :core:runCoopElementalIceSmoke :core:runCoopElementalFlameSmoke :core:runCoopElementalStrikeSmoke :core:runCoopChallengeSmoke --configure-on-demand --no-problems-report --console=plain --no-daemon

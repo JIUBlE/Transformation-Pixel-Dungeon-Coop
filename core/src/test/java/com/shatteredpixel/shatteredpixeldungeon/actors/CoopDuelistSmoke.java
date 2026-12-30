@@ -34,6 +34,8 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.duelist.Challenge;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.duelist.ElementalStrike;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Kinetic;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Crystal;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
@@ -1159,6 +1161,8 @@ public final class CoopDuelistSmoke {
                 case "Blazing":return new com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Blazing();
                 case "Chilling":return new com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Chilling();
                 case "Shocking":return new com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Shocking();
+                case "Kinetic":return new Kinetic();
+                case "Crystal":return new Crystal();
                 case "Venomous":return new com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Venomous();
                 case "Vorpal":return new com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Vorpal();
                 case "CorrosionEnchanted":return new com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.CorrosionEnchanted();
@@ -1755,4 +1759,156 @@ public final class CoopDuelistSmoke {
             }
         }
     }
+
+    /** Crown gate remains closed. These tests attach native armor/talents as
+     * the established diagnostic, then exercise ordinary authority actions. */
+    public static final class ElementalPhysicalSmoke {
+        public static boolean kinetic(String kind){return kind.startsWith("Kinetic");}
+        public static boolean primary(String kind){return kind.endsWith("Primary");}
+        public static boolean exhausted(String kind){return "CrystalExhausted".equals(kind);}
+        public static int bonus(Hero h){
+            Kinetic.ConservedDamage b=h.buff(Kinetic.ConservedDamage.class);return b==null?0:b.damageBonus();
+        }
+        static void close(float a,float b,String message){check(Math.abs(a-b)<.002f,message+": "+a+" expected "+b);}
+        static void ordinaryOverkill(CoopGeneratedRun r,Hero h,int cell){
+            Char victim=Actor.findChar(cell);
+            check(victim instanceof Rat&&victim.HP==1&&r.floor.adjacent(h.pos,cell),"real adjacent native attack fixture");
+            ready(r,h);
+            CoopEquipmentSmoke.act(r,h,Kind.ATTACK,victim.id(),0,true);
+            check(!victim.isAlive()&&bonus(h)>0&&bonus(r.party.heroes()[1-r.party.slotOf(h)])==0,
+                    "actual native overkill grants the attacking hero only a conserved bonus");
+            ready(r,h);
+        }
+        public static int fixture(CoopGeneratedRun r,int seat,String kind){
+            ElementalStrikeSmoke.prepare(r,seat,kinetic(kind)?"Kinetic":"Crystal");
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            MeleeWeapon w=rapier(h);w.level(5);
+            RingOfFuror speed=new RingOfFuror();speed.level(3);speed.identify();
+            check(speed.collect(h.belongings.backpack),"actual native Furor ring");
+            CoopEquipmentSmoke.equip(r,h,speed,CoopEquipment.MISC);
+            int c=ElementalStrikeSmoke.geometry(r,seat,kind,false);
+            if(primary(kind))ElementalStrikeSmoke.rat(c-1);
+            if(kinetic(kind)){
+                Rat seed=ElementalStrikeSmoke.rat(c-3);seed.HP=1;
+                // Seed #2 supplies the later consented cast with a fresh
+                // actual overkill, not a manufactured buff or damage amount.
+                Rat seed2=ElementalStrikeSmoke.rat(c-2-r.floor.width());seed2.HP=1;
+                r.party.refreshVision();
+                ordinaryOverkill(r,h,c-3);
+            }else{
+                w.applyCrystalWear(exhausted(kind)?w.crystalDurability():w.crystalDurability()-30f);
+                check(w.isCrystalExhausted()==exhausted(kind),"actual native crystal wear state");
+            }
+            ready(r,h);
+            float due=Math.max(0,h.cooldown());
+            Actor.rebaseCoopActor(p,due+.125f);
+            for(Char ch:Actor.chars())if(ch instanceof Rat)
+                Actor.rebaseCoopActor(ch,due+30f+ch.pos%3);
+            Buff.affect(h,Invisibility.class,20f);Buff.affect(p,Invisibility.class,20f);
+            r.party.refreshVision();
+            check(h.attackDelay()>0f&&h.attackDelay()<1f&&p.attackDelay()>=1f,
+                    "actual owner Furor provides fractional ordinary attack delay");
+            return c;
+        }
+        static Bundle proof(CoopGeneratedRun r,int seat,String kind,int cell){
+            Hero h=r.party.heroes()[seat];MeleeWeapon w=rapier(h);
+            Bundle b=new Bundle();b.put("owner",h.id());b.put("cell",cell);
+            b.put("bonus",bonus(h));b.put("durability",w.crystalDurability());b.put("exhausted",w.isCrystalExhausted());
+            return b;
+        }
+        static void verifyProof(CoopGeneratedRun r,int seat,Bundle b){
+            Hero h=r.party.heroes()[seat];
+            check(b.getInt("owner")==h.id()&&bonus(h)==b.getInt("bonus")&&rapier(h).isCrystalExhausted()==b.getBoolean("exhausted")
+                    &&r.party.ownerOf(rapier(h))==h,"exact personal saved native weapon/buff state");
+            close(rapier(h).crystalDurability(),b.getFloat("durability"),"exact physical crystal durability");
+        }
+        static void cast(CoopGeneratedRun r,int seat,String kind,int c,boolean friendly){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];MeleeWeapon w=rapier(h);
+            ready(r,h);
+            Char a=Actor.findChar(c),b=Actor.findChar(c+1),main=Actor.findChar(c-1);
+            check(a!=null&&b!=null,"native distinct two secondary enemies");
+            int first=a.HP,second=b.HP,peerHP=p.HP,mainHP=main==null?0:main.HP;
+            float now=ElementalStrikeSmoke.deadline(h),peer=ElementalStrikeSmoke.deadline(p),
+                    delay=h.attackDelay(),charge=ElementalStrikeSmoke.armor(h).charge,wear=w.crystalDurability();
+            int stored=bonus(h);boolean depleted=w.isCrystalExhausted();
+            long otherSpent=p.actionSpendCount(),otherDealt=r.party.combatStats().run(1-seat).dealt;
+            long personalDealt=r.party.combatStats().run(seat).dealt;
+            CoopEquipmentSmoke.act(r,h,Kind.TARGET_ARMOR_ABILITY,c-1,0,true);
+            close(ElementalStrikeSmoke.armor(h).charge,charge-25f,"actual native armor debit");
+            close(ElementalStrikeSmoke.deadline(h),now+delay,"actual fractional original attack delay");
+            close(ElementalStrikeSmoke.deadline(p),peer,"other seat time unchanged");
+            check(p.actionSpendCount()==otherSpent&&bonus(p)==0&&r.party.combatStats().run(1-seat).dealt==otherDealt,
+                    "no duplicate other-seat time, damage, or conserved state");
+            if(kinetic(kind)){
+                int expected=Math.round(stored*.4f*1.9f);
+                check(stored>0&&first-a.HP==expected&&second-b.HP==expected&&bonus(h)==0,
+                        "actual native saved overkill fraction, then exact consumption");
+                if(friendly)check(peerHP-p.HP==expected,"actual consented native overkill spill");
+                else check(p.HP==peerHP,"default peer protected");
+            }else{
+                final float repair=4f*1.9f*(friendly?3:2);
+                if(depleted){
+                    // Ordinary 0 -> 7.6 -> 15.2: both original secondary
+                    // damage gates precede that target's repair, not vice versa.
+                    check(first==a.HP&&second==b.HP&&p.HP==peerHP&&!w.isCrystalExhausted(),
+                            "native exhausted cast repairs but first two secondary hits do not damage");
+                    close(w.crystalDurability(),wear+repair,"native depleted physical repair");
+                }else{
+                    check(first-a.HP>=19&&first-a.HP<=38&&second-b.HP>=19&&second-b.HP<=38,
+                            "actual original per-secondary native magic damage");
+                    if(friendly)check(peerHP-p.HP>=19&&peerHP-p.HP<=38,"actual consented native crystal hit");
+                    else check(p.HP==peerHP,"default peer protected");
+                    if(main==null)close(w.crystalDurability(),wear+repair,"exact actual per-target physical repair");
+                    else{
+                        float used=wear+repair-w.crystalDurability();
+                        float low=Crystal.wearAmount(w.normalCrystalLevel(),w.delayFactor(h),.5f),
+                                high=Crystal.wearAmount(w.normalCrystalLevel(),w.delayFactor(h),1.5f);
+                        check(used>=low-.002f&&used<=high+.002f,"one actual native primary wear plus exactly two secondary repairs: "+used);
+                    }
+                }
+            }
+            if(main!=null)check(main.HP<mainHP,"real main weapon native physical attack, not cone replacement");
+            if(!depleted)check(r.party.combatStats().run(seat).dealt>personalDealt,"actual cone damage attributed to owner");
+        }
+        static void round(CoopGeneratedRun r,int seat,String kind,int cell){
+            cast(r,seat,kind,cell,false);
+            if(primary(kind))return;
+            Hero h=r.party.heroes()[seat];
+            if(kinetic(kind))ordinaryOverkill(r,h,cell-2-r.floor.width());
+            CoopWandAreaSmoke.allowFriendlyFire(r);
+            cast(r,seat,kind,cell,true);
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String kind=args[1],mode=args[2],path=args[3];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-elemental-physical-"),"0.3.2fix1",1006);
+            if("read".equals(mode)){
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){
+                    Bundle root=store.read();
+                    try(CoopGeneratedRun r=CoopGeneratedRun.restore(root)){
+                        for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                        CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                        verifyProof(r,seat,root.getBundle("physical_before"));
+                        round(r,seat,kind,root.getBundle("physical_before").getInt("cell"));
+                        Bundle after=proof(r,seat,kind,root.getBundle("physical_before").getInt("cell"));
+                        Bundle settled=r.checkpoint();settled.put("physical_after",after);
+                        try(CoopRoomStore afterStore=new CoopRoomStore(Paths.get(path+"-after"))){afterStore.write(settled);}
+                    }
+                }
+            }else if("after".equals(mode)){
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(path+"-after"));CoopGeneratedRun r=CoopGeneratedRun.restore(store.read())){
+                    Bundle b=store.read().getBundle("physical_after");verifyProof(r,seat,b);
+                }
+            }else{
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,
+                        seat==0?HeroClass.DUELIST:HeroClass.WARRIOR,seat==1?HeroClass.DUELIST:HeroClass.WARRIOR)){
+                    int c=fixture(r,seat,kind);Bundle root=r.checkpoint();
+                    root.put("physical_before",proof(r,seat,kind,c));
+                    try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){store.write(root);}
+                    round(r,seat,kind,c);
+                }
+            }
+            System.out.println("PASS actual ElementalStrike "+kind+" physical custody, native overkill/repair, fractional action and "+mode+" seat "+seat);
+        }
+    }
+
 }

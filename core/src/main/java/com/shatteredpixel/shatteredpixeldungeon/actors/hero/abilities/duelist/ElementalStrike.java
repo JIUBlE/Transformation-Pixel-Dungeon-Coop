@@ -294,7 +294,8 @@ public class ElementalStrike extends ArmorAbility {
     private static boolean supportedCoopEnchant(Weapon.Enchantment ench){
         return ench==null||ench.getClass()==Blocking.class||ench.getClass()==Vampiric.class||ench.getClass()==Projecting.class
                 ||ench.getClass()==Blazing.class||ench.getClass()==Chilling.class||ench.getClass()==Shocking.class
-                ||ench.getClass()==Venomous.class||ench.getClass()==Vorpal.class||ench.getClass()==CorrosionEnchanted.class;
+                ||ench.getClass()==Venomous.class||ench.getClass()==Vorpal.class||ench.getClass()==CorrosionEnchanted.class
+                ||ench.getClass()==Kinetic.class||ench.getClass()==Crystal.class;
     }
     private static boolean safeCoopVictim(Hero owner,Char ch){
         CoopParty party=CoopParty.active();
@@ -560,7 +561,10 @@ public class ElementalStrike extends ArmorAbility {
 
 		//*** Crystal ***
 		} else if (ench instanceof Crystal) {
-			for (Char ch : affected) Crystal.applyElementalStrike(sourceWeapon, ch, primaryTarget, powerMulti);
+			for (Char ch : affected){
+                if(CoopParty.active()==null)Crystal.applyElementalStrike(sourceWeapon,ch,primaryTarget,powerMulti);
+                else Crystal.applyElementalStrikeForCoop(hero,sourceWeapon,ch,primaryTarget,powerMulti);
+            }
 
 		//*** Kinetic ***
 		} else if (ench instanceof Kinetic){
