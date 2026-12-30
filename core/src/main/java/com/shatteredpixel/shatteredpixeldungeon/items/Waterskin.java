@@ -68,17 +68,22 @@ public class Waterskin extends Item {
 	public int volume = 0;
 
 	private static final String VOLUME	= "volume";
+    private static final String COOP_WELL_OWNER = "coop_well_owner";
+    // Unique personal resource; the original actor may recover the thrown physical bag.
+    private int coopWellOwnerId;
 
 	@Override
 	public void storeInBundle( Bundle bundle ) {
 		super.storeInBundle( bundle );
 		bundle.put( VOLUME, volume );
+        if(coopWellOwnerId>0)bundle.put(COOP_WELL_OWNER,coopWellOwnerId);
 	}
 
 	@Override
 	public void restoreFromBundle( Bundle bundle ) {
 		super.restoreFromBundle( bundle );
 		volume	= bundle.getInt( VOLUME );
+        coopWellOwnerId=bundle.getInt(COOP_WELL_OWNER);
 	}
 
 	@Override
@@ -179,6 +184,34 @@ public class Waterskin extends Item {
 
     public int capacityFor(Hero owner){return MAX_VOLUME+(owner==null?0:owner.pointsInTalent(Talent.MILITARY_WATERSKIN)*15);}
     public String statusFor(Hero owner){return Messages.format(TXT_STATUS,volume,capacityFor(owner));}
+
+    public boolean canThrowToCoopWell(Hero owner){
+        CoopParty party=CoopParty.active();
+        return party!=null&&owner!=null&&party.ownerOf(this)==owner
+                &&quantity()==1&&(coopWellOwnerId==0||coopWellOwnerId==owner.id())
+                &&volume<capacityFor(owner)
+                &&!(Dungeon.isChallenged(com.shatteredpixel.shatteredpixeldungeon.Challenges.NO_HEALING)
+                &&Dungeon.isChallenged(com.shatteredpixel.shatteredpixeldungeon.Challenges.HARSH_ENVIRONMENT));
+    }
+    public boolean bindCoopWellOwner(Hero owner){
+        if(!canThrowToCoopWell(owner))return false;
+        coopWellOwnerId=owner.id();return true;
+    }
+    public boolean canRecoverCoopWell(Hero owner){
+        CoopParty party=CoopParty.active();
+        return party!=null&&owner!=null&&party.contains(owner)&&owner.id()==coopWellOwnerId
+                &&quantity()==1&&whaleOwner()==0&&!isExtractionRaidLoot()
+                &&owner.belongings.getItem(Waterskin.class)==null
+                &&!owner.belongings.lostInventory()&&owner.belongings.backpack.canHold(this);
+    }
+    public boolean fillFromCoopWell(){
+        CoopParty party=CoopParty.active();
+        if(party==null||coopWellOwnerId<=0||party.ownerOf(this)!=null)return false;
+        for(Hero owner:party.heroes())if(owner.id()==coopWellOwnerId&&volume<capacityFor(owner)){
+            volume=capacityFor(owner);return true;
+        }
+        return false;
+    }
 
 	@Override
 	public String info() {

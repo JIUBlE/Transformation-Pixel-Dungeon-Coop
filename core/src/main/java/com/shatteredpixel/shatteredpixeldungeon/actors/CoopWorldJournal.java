@@ -230,7 +230,7 @@ public final class CoopWorldJournal {
             torchAllowed=party.torchAllowed(owner,item);
             damageGearFixAllowed=party.damageGearFixAllowed(owner,item);
             dropAllowed=CoopItemAccess.supportsDrop(item,owner);
-            throwItemAllowed=dropAllowed&&item.coopGroundThrowAllowed(owner);
+            throwItemAllowed=(dropAllowed||item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.Waterskin.class)&&item.coopGroundThrowAllowed(owner);
             alchemyCosts=CoopAlchemy.quotes(party,owner,item);energyPerUnit=CoopAlchemy.energyPerUnit(party,owner,item);
             com.shatteredpixel.shatteredpixeldungeon.items.artifacts.AlchemistsToolkit toolkit=
                     knownType!=null&&item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.artifacts.AlchemistsToolkit.class

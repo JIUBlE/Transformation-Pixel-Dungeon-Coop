@@ -673,7 +673,13 @@ public final class CoopNativeClient implements AutoCloseable {
             JsonValue breath=item.get("dragonBreathAllowed");
             if(breath==null||!breath.isBoolean()||breath.asBoolean()&&(!"PotionOfDragonsBreath".equals(item.getString("knownType",""))||item.getBoolean("drinkAllowed")||item.getBoolean("throwPotionAllowed")))throw new IllegalArgumentException("dragon breath permission");
             JsonValue throwItem=item.get("throwItemAllowed");
-            if(throwItem==null||!throwItem.isBoolean()||throwItem.asBoolean()&&(!item.getBoolean("dropAllowed")||item.getBoolean("equipped")))throw new IllegalArgumentException("ordinary throw permission");
+            // Personal waterskins may only be thrown into a validated health well
+            // and recovered by the original owner, not generally dropped.
+            boolean privateWellThrow="Waterskin".equals(throwType)&&item.getInt("quantity")==1
+                    &&!item.getBoolean("dropAllowed")&&!item.getBoolean("equipped");
+            if(throwItem==null||!throwItem.isBoolean()||throwItem.asBoolean()&&
+                    ((!item.getBoolean("dropAllowed")&&!privateWellThrow)||item.getBoolean("equipped")))
+                throw new IllegalArgumentException("ordinary/well throw permission");
             JsonValue throwPotion=item.get("throwPotionAllowed");
             if(throwPotion==null||!throwPotion.isBoolean()||throwPotion.asBoolean()&&!item.getBoolean("drinkAllowed")
                     &&!"BlizzardBrew".equals(throwType)&&!"InfernalBrew".equals(throwType)

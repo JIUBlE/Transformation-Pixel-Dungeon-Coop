@@ -230,6 +230,8 @@ final class CoopItemAccess {
                 : supportsPickup(item,owner);
     }
     static boolean supportsPickup(Item item,Hero owner) {
+        if(item!=null&&item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.Waterskin.class)
+            return !Challenges.isItemBlocked(item)&&((com.shatteredpixel.shatteredpixeldungeon.items.Waterskin)item).canRecoverCoopWell(owner);
         if(item!=null&&item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.Dewdrop.class)
             return owner!=null&&supportsPickupAt(item,owner,owner.pos);
         if(item!=null&&item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.Amulet.class){

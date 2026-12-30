@@ -374,7 +374,11 @@ public final class WndCoopNativeItems extends Window {
             });
         }
         if(item.getBoolean("abilityAllowed",false)){labels.add("施展武器技");actions.add(()->{scene.beginWeaponAbility(id);hide();});}
-        if(item.getBoolean("throwItemAllowed",false)){labels.add("瞄准空地投掷");actions.add(()->{scene.beginGroundThrow(id);hide();});}
+        if(item.getBoolean("throwItemAllowed",false)){
+            final boolean well="Waterskin".equals(item.getString("knownType",""));
+            labels.add(well?"投向生命之井":"瞄准空地投掷");
+            actions.add(()->{if(well)scene.beginWaterskinWell(id);else scene.beginGroundThrow(id);hide();});
+        }
         if(item.getBoolean("missileAllowed",false)){labels.add("瞄准投掷");actions.add(()->{scene.beginMissile(id);hide();});}
         if(item.getBoolean("ritualAttackAllowed",false)){
             labels.add(Messages.get(com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.RitualDagger.class,"ac_attack"));
