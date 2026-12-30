@@ -15,6 +15,11 @@ public final class CoopResourceBudget {
     public static final int VERSION=3;
     private static final ThreadLocal<Integer> generation=new ThreadLocal<>();
     private static final ThreadLocal<com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass> shopGlass=new ThreadLocal<>();
+    private static final ThreadLocal<java.util.List<com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero>> cacheOwners=new ThreadLocal<>();
+    public static java.util.List<com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero> cachedRationOwners(){
+        java.util.List<com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero> result=cacheOwners.get();
+        return result==null?java.util.Collections.emptyList():result;
+    }
     public static boolean generatingCoop(){return generation.get()!=null;}
     public static com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass shopHourglass(){return shopGlass.get();}
     private CoopResourceBudget(){}
@@ -23,9 +28,22 @@ public final class CoopResourceBudget {
     /** Carry the selected physical artifact through the detached generation
      * boundary, without replacing Dungeon.hero or multiplying shop stock. */
     public static <T> T generate(int version,com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass glass,Supplier<T> action){
+        return generate(version,glass,null,action);
+    }
+    /** Carry actual talent holders through the detached new-floor creation.
+     * The initial run has no invested ranks; later accepted floors receive
+     * exactly the standing party members, and retained floors never generate. */
+    public static <T> T generate(int version,com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass glass,
+            com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party,Supplier<T> action){
         if(!supported(version)||generation.get()!=null)throw new IllegalStateException("Invalid native economy generation scope");
-        generation.set(version);shopGlass.set(glass);
-        try{return action.get();}finally{generation.remove();shopGlass.remove();}
+        if(party!=null&&(com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()!=null
+                ||com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero!=party.heroes()[0]))
+            throw new IllegalStateException("Expected detached authoritative party generation");
+        java.util.List<com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero> owners=new java.util.ArrayList<>();
+        if(party!=null)for(com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero owner:party.heroes())
+            if(!party.incapacitated(owner))owners.add(owner);
+        generation.set(version);shopGlass.set(glass);cacheOwners.set(java.util.Collections.unmodifiableList(owners));
+        try{return action.get();}finally{generation.remove();shopGlass.remove();cacheOwners.remove();}
     }
     public static String sourceId(int generationVersion,long seed,int depth,String type){
         return generationVersion+"/"+seed+"/0/"+depth+"/supply/"+type+"/0";
