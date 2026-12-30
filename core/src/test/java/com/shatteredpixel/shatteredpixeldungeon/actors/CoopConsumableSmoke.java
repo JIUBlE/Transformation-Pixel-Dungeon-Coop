@@ -1765,9 +1765,11 @@ public final class CoopConsumableSmoke {
                 if(troop==null){a.HP=a.HT;b.HP=b.HT;advanceRewardClock(party,driver,sequence);}
             }
             check(troop!=null,"actual native timed duel troop");
-            a.HP=500;b.HP=500;troop.HP=1;
+            a.HT=b.HT=1000;a.HP=500;b.HP=500;troop.HP=1;
+            for(ShieldBuff shield:troop.buffs(ShieldBuff.class))if(shield.shielding()>0)shield.absorbDamage(shield.shielding());
             troop.damage(1000,b,DamageTag.PHYSICAL,DamageTag.NO_ARMOR);
-            check(!troop.isAlive()&&a.HP==500&&b.HP==700,"actual second-seat native duel troop lethal recovery only credited Hero");
+            check(!troop.isAlive()&&a.HP==500&&b.HP==700,"actual second-seat native duel troop lethal recovery only credited Hero: "
+                    +troop.getClass().getSimpleName()+" hp="+troop.HP+" alive="+troop.isAlive()+" a="+a.HP+" b="+b.HP+" ht="+b.HT+" phase="+battle.phase());
             // Controlled boss HP only; actual original deferred replay enters P3.
             boss.HP=com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleRules.lastStandThreshold(battle.wins())+1;
             advanceRewardClock(party,driver,sequence);
