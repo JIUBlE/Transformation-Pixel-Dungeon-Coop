@@ -89,6 +89,45 @@ def verify_emulator_identity(serial):
         raise RuntimeError("Physical device or missing emulator system property")
 
 
+def verify_instrumentation_manifest(tree):
+    # aapt dump badging doesn't reliably report instrumentation. Validate the
+    # compiled AndroidManifest.xml tree from the same SDK aapt instead. Only
+    # accept two exact literal attributes on one real instrumentation element.
+    lines=[line.expandtabs(8) for line in tree.splitlines()]
+    if not any(re.fullmatch(r" *N: android=http://schemas\.android\.com/apk/res/android *",line) for line in lines):
+        raise RuntimeError("Missing Android manifest namespace")
+    starts=[]
+    for i,line in enumerate(lines):
+        m=re.fullmatch(r"( *)E: instrumentation(?: \(line=\d+\))? *",line)
+        if m:starts.append((i,len(m[1])))
+    if len(starts)!=1:
+        raise RuntimeError("Expected one compiled instrumentation element")
+    start,indent=starts[0]
+    attrs={}
+    for line in lines[start+1:]:
+        if not line.strip():continue
+        depth=len(line)-len(line.lstrip(" "))
+        # Attribute rows precede child elements; never collect attributes from
+        # a nested child, another element or a different instrumentation.
+        if depth<=indent or line.lstrip(" ").startswith("E:"):break
+        field=re.fullmatch(r' *A: android:(name|targetPackage)(?:\(0x[0-9a-fA-F]+\))?="([^"\r\n]+)"(?: \(Raw: "([^"\r\n]*)"\))? *',line)
+        if field:
+            name,value,raw=field.groups()
+            if name in attrs or raw is not None and raw!=value:
+                raise RuntimeError("Ambiguous instrumentation attribute")
+            attrs[name]=value
+    if attrs!={"name":RUNNER,"targetPackage":PACKAGE}:
+        raise RuntimeError("Wrong compiled instrumentation runner or target")
+
+
+def verify_installed_instrumentation(listing):
+    expected=f"instrumentation:{TEST_PACKAGE}/{RUNNER} (target={PACKAGE})"
+    rows=[line.strip() for line in listing.splitlines()]
+    own=[line for line in rows if line.startswith(f"instrumentation:{TEST_PACKAGE}/")]
+    if own!=[expected]:
+        raise RuntimeError("Expected exact registered test runner and target")
+
+
 def cleanup_adb(serial, *args, timeout=10):
     try:
         adb(serial, *args, allow_failure=True, timeout=timeout)
@@ -205,11 +244,13 @@ def main():
     for label,valid in (
             ("aapt-main-package",f"package: name='{PACKAGE}'" in app_badge),
             ("aapt-main-debuggable","application-debuggable" in app_badge),
-            ("aapt-test-package",f"package: name='{TEST_PACKAGE}'" in test_badge),
-            ("aapt-test-runner",f"instrumentation: name='{RUNNER}'" in test_badge),
-            ("aapt-test-target",f"targetPackage='{PACKAGE}'" in test_badge)):
+            ("aapt-test-package",f"package: name='{TEST_PACKAGE}'" in test_badge)):
         phase(label)
-        if not valid:raise RuntimeError("Wrong build variant or instrumentation target")
+        if not valid:raise RuntimeError("Wrong build variant or instrumentation package")
+    phase("aapt-test-manifest-xmltree")
+    tree=checked([aapt,"dump","xmltree",test,"AndroidManifest.xml"]).stdout.decode()
+    phase("aapt-test-runner-and-target")
+    verify_instrumentation_manifest(tree)
     phase("native-protocol-source")
     protocol=native_protocol_version()
     processes=[]; authority=None; serials=list(a.devices); installed=[]
@@ -263,6 +304,9 @@ def main():
                 phase(f"seat{slot}-instrument-apk-install")
                 if b"Success" not in adb(serial,"install","-t",test,timeout=120).stdout:
                     raise RuntimeError("Instrumentation APK did not install")
+                phase(f"seat{slot}-registered-test-runner")
+                listing=adb(serial,"shell","pm","list","instrumentation").stdout.decode()
+                verify_installed_instrumentation(listing)
                 # Clean only freshly installed disposable emulator app state.
                 phase(f"seat{slot}-fresh-app-state")
                 if b"Success" not in adb(serial,"shell","pm","clear",PACKAGE).stdout:
