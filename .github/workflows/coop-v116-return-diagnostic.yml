@@ -26,10 +26,10 @@ jobs:
           java-version: '17'
       - run: python3 scripts/privacy_guard.py --revision HEAD
       - run: bash ./gradlew :core:verifyMessageEncoding :desktop:writeCoopGraphicsClasspath --no-problems-report --console=plain --no-daemon
-      - name: Three real native and TCP variants, isolated fixtures
+      - name: Four real native and TCP variants, isolated fixtures
         run: |
           cp=$(cat desktop/build/coop-graphics/classpath.txt)
           actor='com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopTalismanNetworkSmoke$PrivateReturnNpcDisclosureSmoke'
-          for mode in hard-invisible hard-visible normal-invisible; do
+          for mode in hard-invisible hard-visible normal-invisible normal-visible; do
             java -Xmx512m -cp "$cp" "$actor" "${{ matrix.seat }}" "$mode"
           done

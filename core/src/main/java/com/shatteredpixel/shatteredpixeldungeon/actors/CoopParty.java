@@ -1792,7 +1792,7 @@ public final class CoopParty implements AutoCloseable {
                 (com.shatteredpixel.shatteredpixeldungeon.levels.CityBossLevel)floor;
         com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.ShopBoss npc=city.coopReturnNpc();
         if(npc==null||npc.id()!=id||!city.coopCanStartReturn(npc))return false;
-        if(privateVision&&(npc.invisible!=0||!npc.isVisibleEnemyForHero()))return false;
+        if(npc.invisible!=0||!npc.isVisibleEnemyForHero())return false;
         for(Hero h:heroes()){
             if(!h.isAlive()||frozen(h)||h.rooted||h.belongings.lostInventory()||hasPendingRead(h)
                     ||h.buff(com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.Stasis.StasisBuff.class)!=null

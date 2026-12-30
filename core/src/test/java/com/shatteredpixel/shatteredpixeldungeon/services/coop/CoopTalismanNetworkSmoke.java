@@ -885,14 +885,15 @@ public final class CoopTalismanNetworkSmoke {
     public static final class PrivateReturnNpcDisclosureSmoke {
         public static void main(String[] args)throws Exception{
             int seat=Integer.parseInt(args[0]);String mode=args[1];
-            boolean hard=mode.startsWith("hard-"),hidden=mode.endsWith("-invisible"),allowed=!hard||!hidden;
+            boolean hard=mode.startsWith("hard-"),hidden=mode.endsWith("-invisible"),allowed=!hidden;
             check(seat==0||seat==1,"seat");
-            check(mode.equals("hard-invisible")||mode.equals("hard-visible")||mode.equals("normal-invisible"),"fixture mode");
+            check(mode.equals("hard-invisible")||mode.equals("hard-visible")||mode.equals("normal-invisible")||mode.equals("normal-visible"),"fixture mode");
             String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
             CoopNativeServer server=new CoopNativeServer(0,t0,t1);
             AtomicReference<Throwable> failure=new AtomicReference<>();
             java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);
             int[] id={-1};
+            java.util.concurrent.atomic.AtomicBoolean exercised=new java.util.concurrent.atomic.AtomicBoolean();
             Thread authority=new Thread(()->{
                 try{
                     CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-private-return-npc-"),"0.3.2fix1",1006);
@@ -932,6 +933,7 @@ public final class CoopTalismanNetworkSmoke {
                                 &&run.party.eligibleReturnBoss(0)==(allowed?id[0]:-1)
                                 &&run.party.eligibleReturnBoss(1)==(allowed?id[0]:-1),"same private capability and native vote gate");
                         ready.countDown();server.serve(run);
+                        if(!exercised.get())return;
                         if(!allowed)check(!run.floor.locked&&run.party.inputs().returnBossVote(0)==-1
                                 &&run.party.inputs().returnBossVote(1)==-1
                                 &&com.shatteredpixel.shatteredpixeldungeon.actors.Actor.findById(id[0])==npc,"native NPC and arena unchanged");
@@ -981,6 +983,7 @@ public final class CoopTalismanNetworkSmoke {
                                 &&GreatShoperConsentNetworkSmoke.curse(one,seat)&&GreatShoperConsentNetworkSmoke.curse(other,1-seat),
                                 "both sockets see committed native encounter and own curse");
                     }
+                    exercised.set(true);
                     System.out.println("PASS native private return merchant "+mode+" seat="+seat);
                 }
             }finally{server.close();authority.join(15000);
