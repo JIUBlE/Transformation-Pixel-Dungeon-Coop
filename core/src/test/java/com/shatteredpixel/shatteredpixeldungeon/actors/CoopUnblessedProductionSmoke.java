@@ -203,18 +203,23 @@ public final class CoopUnblessedProductionSmoke {
             if(a==0)return;
             claim(r,h,20,new KingsCrown());
             check(r.party.crownUnlocked(),"actual crown consumed");
-            boolean crownAllowed=!(kind.equals("elemental")||kind.equals("shadow"));
+            boolean crownAllowed=!kind.equals("elemental");
             check(r.party.canChooseArmorAbility(h,a)==crownAllowed,"unchanged original production crown gate");
             CoopEquipmentSmoke.act(r,h,Kind.CHOOSE_ARMOR_ABILITY,a,0,crownAllowed);
             if(!crownAllowed){
                 // Preselected real class armor, as used by the isolated native
-                // Elemental Strike and Shadow Clone mechanic regressions.
+                // Elemental Strike mechanic regressions.
                 Armor old=h.belongings.armor;
                 ClassArmor upgraded=ClassArmor.upgrade(h,old);
                 int quick=h.quickSlots().getSlot(old);
                 old.suspendForVault(h);h.belongings.armor=upgraded;upgraded.activate(h);
                 if(quick>=0)h.quickSlots().setSlot(quick,upgraded);
                 h.armorAbility=h.heroClass.armorAbilities()[a-1];Talent.initArmorTalents(h);
+            }
+            if(kind.equals("shadow")){
+                check(h.rawTalentPoints(Talent.SHADOW_BLADE)==0,"normal crown has no copied rank");
+                check(!r.party.canUpgradeCoopTalent(h,Talent.SHADOW_BLADE.ordinal()+1,0),"actual copied rank remains unadmitted");
+                h.talents.get(3).put(Talent.SHADOW_BLADE,1); // malformed import fixture only
             }
         }
         private static void verify(CoopGeneratedRun r,String kind,int seat){
@@ -224,6 +229,7 @@ public final class CoopUnblessedProductionSmoke {
             check(p.heroClass==HeroClass.MAGE&&p.subClass==HeroSubClass.NONE&&p.armorAbility==null
                     &&Actor.findById(p.id())==p,"other seat remains ordinary native hero");
             check(r.party.armorAbilityIndex(h)==ability(kind),"actual saved crown choice");
+            if(kind.equals("shadow"))check(h.rawTalentPoints(Talent.SHADOW_BLADE)==1,"diagnostic retains exact malformed copied rank");
             if(ability(kind)>0)check(h.belongings.armor instanceof ClassArmor
                     &&h.armorAbility.getClass()==h.heroClass.armorAbilities()[ability(kind)-1].getClass(),
                     "actual owned native class armor and saved ability");

@@ -2955,8 +2955,8 @@ public final class CoopRogueSmoke {
     }
 
 
-    /** Native actor and Perfect Copy phase. Gear-copy talents and production
-     * crown selection stay closed until their owner/proc audit is complete. */
+    /** Native actor and Perfect Copy phase. Base production crown is
+     * eligible; this diagnostic manually equips only to test gated copied gear. */
     public static final class ShadowCloneSmoke {
         static final Class<com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone.ShadowAlly> CLONE=
             com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone.ShadowAlly.class;
@@ -2969,7 +2969,7 @@ public final class CoopRogueSmoke {
         public static int fixture(CoopGeneratedRun r,int seat){
             int c=SmokeBombSmoke.fixture(r,seat);
             for(Hero h:r.party.heroes()){
-                check(!r.party.canChooseArmorAbility(h,3),"unreviewed gear-copy crown remains closed");
+                check(r.party.canChooseArmorAbility(h,3),"native zero-copy crown admitted; copied ranks remain closed");
                 Armor old=h.belongings.armor;ClassArmor upgraded=ClassArmor.upgrade(h,old);
                 old.suspendForVault(h);h.belongings.armor=upgraded;upgraded.activate(h);
                 h.armorAbility=new com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone();

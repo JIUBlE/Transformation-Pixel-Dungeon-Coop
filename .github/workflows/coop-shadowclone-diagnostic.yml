@@ -23,3 +23,48 @@ jobs:
         run: >
           bash ./gradlew :core:verifyMessageEncoding :core:runCoopShadowCloneSmoke :core:runCoopRogueSmokeBombSmoke
           --configure-on-demand --no-problems-report --console=plain --no-daemon
+
+  shadowclone-base-crown-graphics:
+    name: Actual production D20 base Shadow Clone Crown (${{ matrix.scope }})
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        scope: [normal0, normal1, hardcore0, hardcore1]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Privacy and fixed source identity
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 scripts/privacy_guard.py --revision HEAD
+      - name: Real authority distribution and desktop graphics classpath
+        run: bash ./gradlew :core:verifyMessageEncoding :core:coopNativeServerDist :desktop:writeCoopGraphicsClasspath --no-problems-report --console=plain --no-daemon
+      - name: Two actual GL clients through the production Crown menu
+        env:
+          CROWN_SCOPE: ${{ matrix.scope }}
+        run: xvfb-run -a --server-args="-screen 0 1920x1080x24" python3 scripts/coop_graphical_smoke.py --server core/build/distributions/tpd-coop-native-*.zip --classpath desktop/build/coop-graphics/classpath.txt --base-clone-crown-fixture "$CROWN_SCOPE" --screenshots base-clone-crown-screenshots
+      - name: Exact rendered choice, summon, command and arrival evidence
+        env:
+          CROWN_SCOPE: ${{ matrix.scope }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          owner="${CROWN_SCOPE: -1}"
+          prefix="base-clone-crown-screenshots/game-D20-base-clone-${CROWN_SCOPE}"
+          for suffix in initial-seat-0 initial-seat-1 "choices-seat-$owner" "confirm-seat-$owner" "summon-menu-seat-$owner" summoned-seat-0 summoned-seat-1 "command-aim-seat-$owner" arrived-seat-0 arrived-seat-1; do
+            test -s "$prefix-$suffix.png"
+          done
+      - name: Actual rendered D20 Crown and owned clone evidence (not release)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: base-clone-crown-${{ matrix.scope }}-${{ github.sha }}
+          path: base-clone-crown-screenshots/game-*.png
+          if-no-files-found: warn

@@ -253,12 +253,29 @@ class CandidatePackageTest(unittest.TestCase):
             self.assertEqual(COMBINED_NATIVE_TASKS.count(task), 1)
             self.assertEqual(combined.count(f'- scope: {scope}\n            tasks: ":core:{task}"'), 1)
             self.assertIn(f"tasks.register('{task}')", (root / "core" / "build.gradle").read_text(encoding="utf-8"))
+        # Crown admission is distinct from preselected clone commands, and
+        # the original Smoke Bomb native/TCP regression must also remain.
+        for task in ("runCoopBaseCloneCrownSmoke","runCoopRogueSmokeBombSmoke",
+                     "runCoopShadowCloneSmoke","runCoopProductionProgressionRestoreSmoke"):
+            self.assertEqual(COMBINED_NATIVE_TASKS.count(task), 1)
+            self.assertIn(":core:"+task, combined)
+        self.assertEqual(combined.count('- scope: base-clone-crown\n            tasks: ":core:runCoopBaseCloneCrownSmoke"'), 1)
+        self.assertIn("tasks.register('runCoopBaseCloneCrownSmoke')", (root / "core" / "build.gradle").read_text(encoding="utf-8"))
         fixtures = re.findall(r'(?m)^          - scope: ([-\w]+)\n            fixture: "([^"]+)"$', combined)
         self.assertEqual(tuple((scope, tuple(shlex.split(args))) for scope, args in fixtures),
                          SPECIAL_GRAPHICAL_FIXTURES)
         self.assertEqual(dict(STEPS)[COMBINED_NATIVE_STEP], [":core:" + task for task in COMBINED_NATIVE_TASKS])
         self.assertIn(COMBINED_NATIVE_STEP, REQUIRED_STEPS)
         self.assertTrue(SPECIAL_GRAPHICAL_STEPS.issubset(REQUIRED_STEPS))
+        for scope in ("normal0","normal1","hardcore0","hardcore1"):
+            name="base-clone-crown-"+scope
+            self.assertEqual(SPECIAL_GRAPHICAL_FIXTURES.count((name,("--base-clone-crown-fixture",scope))), 1)
+            step="native-special-graphics-"+name
+            self.assertIn(step, REQUIRED_STEPS)
+            missing_crown=copy.deepcopy(self.report)
+            missing_crown["steps"]=[s for s in missing_crown["steps"] if s["name"]!=step]
+            with self.assertRaises(ValueError):
+                self.validate(missing_crown)
         ci_env = re.search(r"(?m)^          TPD_COOP_CI_CHECKS: >-\n            (.+)$", full)
         self.assertIsNotNone(ci_env)
         checks = json.loads(ci_env[1])

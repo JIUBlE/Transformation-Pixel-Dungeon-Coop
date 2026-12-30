@@ -517,6 +517,7 @@ public final class CoopNativeClient implements AutoCloseable {
         for(JsonValue e:p.get("entities"))if(e.getInt("slot",-1)==p.getInt("slot")){
             armorNative=com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass.valueOf(e.getString("type")).armorAbilities();break;
         }
+        boolean offeredBaseClone=false;
         if(armorNative!=null){
             if(ability.asInt()>armorNative.length||ability.asInt()!=0&&!com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.portedArmorAbility(armorNative[ability.asInt()-1]))
                 throw new IllegalArgumentException("armor ability owner");
@@ -535,10 +536,16 @@ public final class CoopNativeClient implements AutoCloseable {
                     throw new IllegalArgumentException("armor targeting permission");
             }
             java.util.HashSet<Integer> armorIds=new java.util.HashSet<>();
-            for(JsonValue id:armorChoices)if(!id.isLong()||id.asLong()<1||id.asLong()>armorNative.length||!armorIds.add(id.asInt())
-                    ||!com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.portedArmorAbility(armorNative[id.asInt()-1])
-                    ||armorNative[id.asInt()-1] instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone)
-                throw new IllegalArgumentException("armor choice permission");
+            for(JsonValue id:armorChoices){
+                if(!id.isLong()||id.asLong()<1||id.asLong()>armorNative.length||!armorIds.add(id.asInt())
+                        ||!com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.portedArmorAbility(armorNative[id.asInt()-1])
+                        ||armorNative[id.asInt()-1] instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.duelist.ElementalStrike)
+                    throw new IllegalArgumentException("armor choice permission");
+                if(armorNative[id.asInt()-1] instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone){
+                    if(p.getInt("branch")!=0)throw new IllegalArgumentException("base clone choice outside mainline");
+                    offeredBaseClone=true;
+                }
+            }
         }else if(armorChoices.size!=0||armorAllowed.asBoolean()||ability.asInt()!=0&&cost.asFloat()==0)throw new IllegalArgumentException("armor owner absent");
         JsonValue points=p.get("talentPoints"),talents=p.get("talents");
         if(points==null||!points.isArray()||points.size!=4||talents==null||!talents.isArray()||talents.size>96)
@@ -566,6 +573,9 @@ public final class CoopNativeClient implements AutoCloseable {
             if(id==com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.QUICK_TOOL.ordinal()+1&&rank>0)quickTool=true;
             if(id==com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.RUNE_EXPERT.ordinal()+1)runeExpertRank=rank;
             if(id==com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.LIGHT_CLOAK.ordinal()+1&&rank>0)lightCloak=true;
+            if(offeredBaseClone&&rank!=0&&(id==com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.SHADOW_BLADE.ordinal()+1
+                    ||id==com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.CLONED_ARMOR.ordinal()+1))
+                throw new IllegalArgumentException("base clone offered with copied raw rank");
             if(id<=0||id>nativeTalents.length||!talentIds.add(id)||tier<1||tier>4||rank>max||row.getInt("metamorphTypeMask")>127
                     ||max!=nativeTalents[id-1].maxPoints()
                     ||row.getBoolean("ported")!=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.portedTalent(nativeTalents[id-1])
