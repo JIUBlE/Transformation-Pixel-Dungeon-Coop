@@ -2989,6 +2989,63 @@ public final class CoopParty implements AutoCloseable {
         return key != null && Notes.keyCount(key) > 0;
     }
 
+    /** Private capability projection, not an authority grant. The actual
+     * authenticated action revalidates the same terrain and physical pick. */
+    public int[] miningTargets(Hero owner){
+        if(!miningDiagnostic||Dungeon.branch!=1||!canTrade(owner)||hasPendingRead(owner))return new int[0];
+        java.util.ArrayList<Integer> result=new java.util.ArrayList<>();
+        for(int offset:com.watabou.utils.PathFinder.NEIGHBOURS8){
+            int cell=owner.pos+offset;
+            if(floor.insideMap(cell)&&mineTerrainAllowed(owner,cell,floor.map[cell])){
+                result.add(cell);result.add(floor.map[cell]);
+            }
+        }
+        int[] out=new int[result.size()];for(int i=0;i<out.length;i++)out[i]=result.get(i);
+        return out;
+    }
+    public int miningNpcId(Hero owner){
+        if(!miningDiagnostic||Dungeon.branch!=0||!canTrade(owner)||hasPendingRead(owner))return -1;
+        for(Mob mob:floor.mobs)if(mob.getClass()==com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith.class
+                &&((com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith)mob).canAcceptForCoop(owner))return mob.id();
+        return -1;
+    }
+    /** Visible native ladder geometry is separate from consent eligibility. */
+    public int miningStairCell(Hero owner){
+        if(!miningDiagnostic||!contains(owner)||incapacitated(owner)||!owner.isAlive()||owner.fieldOfView==null||Dungeon.depth<12||Dungeon.depth>14)return -1;
+        for(com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition t:floor.transitions){
+            if(t.destDepth==Dungeon.depth&&floor.insideMap(t.cell())&&owner.fieldOfView[t.cell()]
+                    &&((Dungeon.branch==0&&t.destBranch==1&&t.type==com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition.Type.BRANCH_EXIT)
+                    ||(Dungeon.branch==1&&t.destBranch==0&&t.type==com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition.Type.BRANCH_ENTRANCE)))return t.cell();
+        }
+        return -1;
+    }
+    public int miningStairGraphic(int cell){
+        if(!miningDiagnostic||cell<0||!floor.insideMap(cell))return 0;
+        for(com.shatteredpixel.shatteredpixeldungeon.tiles.CustomTilemap map:floor.customTiles){
+            if(Dungeon.branch==0&&map.getClass()==com.shatteredpixel.shatteredpixeldungeon.levels.rooms.quest.BlacksmithRoom.ModernQuestEntrance.class
+                    &&map.tileX==cell%floor.width()&&map.tileY==cell/floor.width()&&!map.isTileErased(0,0))return 2;
+            if(Dungeon.branch==0&&map.getClass()==com.shatteredpixel.shatteredpixeldungeon.levels.rooms.quest.BlacksmithRoom.QuestEntrance.class
+                    &&map.tileX==cell%floor.width()&&map.tileY==cell/floor.width()&&!map.isTileErased(0,0))return 1;
+            if(Dungeon.branch==1&&map.getClass()==com.shatteredpixel.shatteredpixeldungeon.levels.rooms.quest.MineEntrance.QuestExit.class
+                    &&map.tileX+1==cell%floor.width()&&map.tileY+1==cell/floor.width()&&!map.isTileErased(1,1))return 3;
+        }
+        return 0;
+    }
+    public int miningTransitionCell(Hero owner,int cell){
+        if(cell<0||!canTrade(owner)||hasPendingRead(owner)||floor.locked||owner.rooted
+                ||owner.buff(com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.Stasis.StasisBuff.class)!=null
+                ||inputs.mode()!=CoopActorInputs.Mode.EXPLORATION||hasThreat())return -1;
+        com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition transition=floor.getTransition(cell);
+        return transition!=null&&transition.cell()==cell&&legalCell(cell)&&validMiningTransition(transition)?cell:-1;
+    }
+    public int miningTeamOre(){
+        if(!miningDiagnostic||Dungeon.branch!=1)return -1;
+        long amount=0;
+        for(Hero member:heroes())for(com.shatteredpixel.shatteredpixeldungeon.items.quest.DarkGold ore:
+                member.belongings.getAllItems(com.shatteredpixel.shatteredpixeldungeon.items.quest.DarkGold.class))amount+=ore.quantity();
+        return (int)Math.min(Integer.MAX_VALUE,amount);
+    }
+
     private boolean mineTerrainAllowed(Hero owner,int cell,int terrain){
         if(!miningDiagnostic||Dungeon.branch!=1||floor.getClass()!=com.shatteredpixel.shatteredpixeldungeon.levels.MiningLevel.class
                 ||!com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith.Quest.given()

@@ -10,7 +10,7 @@ import java.nio.charset.StandardCharsets;
 /** Versioned explicit wire projection: only journal fields intended for this recipient.
  * No reflection or native live-world objects enter a packet. */
 public final class CoopNativeProtocol {
-    public static final int VERSION=92;
+    public static final int VERSION=93;
     public static final int ETERNAL_FIRE_WALL=1<<26, ETERNAL_FIRE_HEAT=1<<27;
     public static final int KEY_WALL=1<<28;
     public static final int SMOKE_SCREEN=1<<29, STORM_CLOUD=1<<30;
@@ -132,6 +132,9 @@ public final class CoopNativeProtocol {
                 "spectator",f.spectator,"cameraTargetId",f.cameraTargetId,"rescueEligibility",f.rescueEligibility.name(),"recallEligibility",f.recallEligibility.name(),"recallMerchantId",f.recallMerchantId,"ankhOfferToken",f.ankhOfferToken,"ankhConfirmed",f.ankhConfirmed,"ankhExpired",f.ankhExpired,"ankhKeepHandles",f.ankhKeepHandles(),"pendingScrollToken",f.pendingScrollToken,"pendingScrollType",f.pendingScrollType,"pendingScrollName",f.pendingScrollName,"metamorphOld",f.metamorphOld,"metamorphTier",f.metamorphTier,"metamorphRank",f.metamorphRank,"metamorphChoices",f.metamorphChoices(),"stoneChoiceRank",f.stoneChoiceRank,"stoneChoiceTarget",f.stoneChoiceTarget,"stoneChoiceWeapon",f.stoneChoiceWeapon,"stoneChoiceRoyal",f.stoneChoiceRoyal,"stoneChoices",java.util.Arrays.asList(f.stoneChoices()),
                 "selfSecretHint",f.selfSecretHint,"divinationSerial",f.divinationSerial,"divinationNames",f.divinationNames,"divinationImages",f.divinationImages(),
                 "firstTransitionVote",f.firstTransitionVote,"secondTransitionVote",f.secondTransitionVote,
+                "miningTargets",f.miningTargets(),"miningNpcId",f.miningNpcId,"miningQuestType",f.miningQuestType,
+                "miningStairCell",f.miningStairCell,"miningStairGraphic",f.miningStairGraphic,"miningTransitionCell",f.miningTransitionCell,
+                "miningTeamOre",f.miningTeamOre,"miningBossBeaten",f.miningBossBeaten,
                 "gold",f.gold,"energy",f.energy,"alchemyAvailable",f.alchemyAvailable,"alchemyReasonAllowed",f.alchemyReasonAllowed,"alchemyToolkitEnergy",f.alchemyToolkitEnergy,"alchemyPlans",alchemyPlans,"ashCredits",f.ashCredits,"recallPrice",f.recallPrice,
                 "ironKeys",f.ironKeys,"goldenKeys",f.goldenKeys,"crystalKeys",f.crystalKeys,"wornKeys",f.wornKeys,
                 "terrain",f.terrain(),"hazards",f.hazards(),"challengeArenas",f.challengeArenas(),"plants",f.plants(),"traps",f.traps(),"personalFov",mask(f.personalFov()),"teamFov",mask(f.teamFov()),"renderFov",mask(f.renderFov()),

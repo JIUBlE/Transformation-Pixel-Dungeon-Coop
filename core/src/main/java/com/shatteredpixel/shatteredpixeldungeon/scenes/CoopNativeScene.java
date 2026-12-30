@@ -6,6 +6,7 @@ import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.CoopCombatStats.Totals;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
+import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopActorInputs;
 import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopActorInputs.Kind;
 import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeClient;
 import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeProtocol;
@@ -155,6 +156,8 @@ public final class CoopNativeScene extends PixelScene {
         static ContextApproach stairAt(JsonValue frame,int cell){
             if(frame==null||cell<0||cell>=frame.get("terrain").size)return null;
             int tile=frame.get("terrain").getInt(cell);
+            if(frame.getInt("miningStairCell",-1)==cell)
+                return frame.getInt("miningTransitionCell",-1)==cell?new ContextApproach(frame,Type.STAIR,cell,tile,"mine"):null;
             return stair(tile)?new ContextApproach(frame,Type.STAIR,cell,tile,""):null;
         }
         boolean matches(JsonValue frame){
@@ -868,7 +871,7 @@ public final class CoopNativeScene extends PixelScene {
                             motions.put(actor,leap?new Motion(from,to,.28f,true):new Motion(from,to));
                         // Weapon skills use the real authoritative landing/strike cells.
                         // Display a short cosmetic strike only if both endpoints were disclosed.
-                        if("WEAPON_ABILITY".equals(move.getString("kind",""))){
+                        if("WEAPON_ABILITY".equals(move.getString("kind",""))||"MINE_TERRAIN".equals(move.getString("kind",""))){
                             int target=move.getInt("targetCell",-1);
                             if(to>=0&&to<vis.length()&&target>=0&&target<vis.length()&&target!=to
                                     &&vis.charAt(to)=='1'&&vis.charAt(target)=='1'){
@@ -1255,6 +1258,7 @@ public final class CoopNativeScene extends PixelScene {
             case "RAVENS_INSPECT":return "渡鸦之眼";
             case "ALCHEMY_REASON":return "理智炼金";
             case "FIX_DAMAGE_GEAR":return Messages.get(com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.DamageGear.class,"ac_fix");
+            case "MINE_TERRAIN":return "挖矿";
             case "LIGHT_TORCH":return "点燃火把";
             case "BLESS_ANKH":return "祝福十字架";
             case "READ_SCROLL":case "READ_TARGET_SCROLL":case "RESOLVE_PENDING_SCROLL":case "CANCEL_PENDING_SCROLL":return "读卷";
@@ -1328,6 +1332,15 @@ public final class CoopNativeScene extends PixelScene {
             im.x=originX+x*TILE;im.y=originY+y*TILE;
             if(seen.charAt(at)!='1')im.hardlight(0x585858);
             map.add(im);
+        }
+        // Draw the original custom ladder cell from the existing native art,
+        // not from a special hidden terrain substitution. Geometry is
+        // disclosed only in the authenticated recipient's personal FOV.
+        int ladder=shown.getInt("miningStairCell",-1),ladderGraphic=shown.getInt("miningStairGraphic",0);
+        if(ladder>=0&&visible(ladder,w,seen)&&ladderGraphic>0){
+            String art=ladderGraphic==1?Assets.Environment.CAVES_QUEST:Assets.Environment.CAVES_QUEST_SPD40;
+            Image im=new Image(art,ladderGraphic==3?16:0,ladderGraphic==3?32:0,TILE,TILE);
+            place(im,ladder,w);map.add(im);
         }
         JsonValue trapData=shown.get("traps");
         if(trapData!=null&&trapData.size>0){
@@ -1886,7 +1899,7 @@ public final class CoopNativeScene extends PixelScene {
         // A new map tap supersedes the previous local route/loot selection.
         clearPath();
         if(cell==my){
-            if(stair(t))transitionMenu(cell,true);
+            if(stair(t)||shown.getInt("miningStairCell",-1)==cell)transitionMenu(cell,true);
             else pickup();
             return;
         }
@@ -1899,7 +1912,7 @@ public final class CoopNativeScene extends PixelScene {
             if(e.getInt("slot")>=0){
                 // An occupied stair is precisely the normal co-op confirmation
                 // case: one hero stands on it, the partner taps it from nearby.
-                if(stair(t)&&"ACTIVE".equals(e.getString("life"))){
+                if((stair(t)||shown.getInt("miningStairCell",-1)==cell)&&"ACTIVE".equals(e.getString("life"))){
                     if(near(my,cell,w))transitionMenu(cell,false);
                     else if("EXPLORATION".equals(shown.getString("mode")))startContext(ContextApproach.stairAt(shown,cell));
                     else partyMenu();
@@ -1937,9 +1950,21 @@ public final class CoopNativeScene extends PixelScene {
                 if(!near(my,cell,w)){notice="请与队友共同接近店主，再确认挑战";return;}
                 returnBossMenu(e.getInt("id"));return;
             }
+            if("Blacksmith".equals(e.getString("type"))&&shown.getInt("miningNpcId",-1)==e.getInt("id")
+                    &&near(my,cell,w)&&visibleToSelf(shown,cell)){
+                miningNpcMenu(e.getInt("id"));return;
+            }
             if("DiedTengu".equals(e.getString("type"))&&near(my,cell,w)){
                 send(Kind.INTERACT_BOSS,e.getInt("id"),0);return;
             }
+        }
+        if(shown.getInt("branch")==1&&CoopActorInputs.miningTerrain(t)){
+            if(miningTarget(shown,cell,t))send(Kind.MINE_TERRAIN,cell,t);
+            else notice="需要本人持有矿镐，并靠近可挖掘的地格";
+            return;
+        }
+        if(shown.getInt("miningStairCell",-1)==cell&&shown.getInt("miningTransitionCell",-1)!=cell){
+            notice="需完成铁匠委托接取并与队友在安全时确认";return;
         }
         if(t==Terrain.ALCHEMY&&visibleToSelf(shown,cell)&&near(my,cell,w)){
             if(shown.getBoolean("alchemyAvailable",false))itemMenu("inventory");else notice="当前无法使用炼金锅";
@@ -1976,6 +2001,45 @@ public final class CoopNativeScene extends PixelScene {
         }
         if(near(my,cell,w)){send(Kind.CELL,cell,0);return;}
         if(exploring&&t>=0){goal=cell;advancePath();}
+    }
+    public static boolean miningTarget(JsonValue frame,int cell,int terrain){
+        if(frame==null||frame.getInt("branch",-1)!=1||cell<0||cell>=frame.get("terrain").size
+                ||frame.get("terrain").getInt(cell)!=terrain||!visibleToSelf(frame,cell))return false;
+        JsonValue targets=frame.get("miningTargets");
+        if(targets!=null)for(int i=0;i+1<targets.size;i+=2)
+            if(targets.getInt(i)==cell&&targets.getInt(i+1)==terrain)return true;
+        return false;
+    }
+    private boolean miningNpcCurrent(int id,int quest,String stream,long generation,long epoch){
+        JsonValue actor=shown==null?null:entity(shown,id),me=self();
+        return shown!=null&&me!=null&&actor!=null&&!shown.getBoolean("paused")&&stream.equals(shown.getString("stream"))
+                &&generation==shown.getLong("floorGeneration")&&epoch==shown.getLong("inputEpoch")
+                &&shown.getInt("miningNpcId",-1)==id&&shown.getInt("miningQuestType")==quest
+                &&visibleToSelf(shown,actor.getInt("cell"))&&near(me.getInt("cell"),actor.getInt("cell"),shown.getInt("width"));
+    }
+    private void miningNpcMenu(int id){
+        final String stream=shown.getString("stream");final long generation=shown.getLong("floorGeneration"),epoch=shown.getLong("inputEpoch");
+        final int quest=shown.getInt("miningQuestType");
+        Class<?> smith=com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith.class;
+        String className=HeroClass.valueOf(self().getString("type")).name();
+        String title=Messages.titleCase(Messages.get(smith,"name"));
+        String desc=Messages.get(smith,"intro_quest_"+className)+"\n\n"+Messages.get(smith,"intro_quest_start");
+        addToFront(new WndOptions(new com.shatteredpixel.shatteredpixeldungeon.sprites.BlacksmithSprite(),title,desc,"继续","取消"){
+            {optionControlId(0,"coop.mine.quest.intro");optionControlId(1,"coop.mine.quest.cancel");}
+            @Override protected void onSelect(int index){
+                if(index!=0||!miningNpcCurrent(id,quest,stream,generation,epoch))return;
+                // Keep the real native two-page introduction instead of an
+                // oversized combined text block; only explicit final consent
+                // issues the authenticated authority action.
+                addToFront(new WndOptions(new com.shatteredpixel.shatteredpixeldungeon.sprites.BlacksmithSprite(),title,
+                        Messages.get(smith,quest==1?"intro_quest_crystal":"intro_quest_gnoll"),"接受委托","取消"){
+                    {optionControlId(0,"coop.mine.quest.accept");optionControlId(1,"coop.mine.quest.cancel");}
+                    @Override protected void onSelect(int option){
+                        if(option==0&&miningNpcCurrent(id,quest,stream,generation,epoch))send(Kind.INTERACT_BOSS,id,0);
+                    }
+                });
+            }
+        });
     }
     private static boolean lock(int t){return t==Terrain.HERO_LKD_DR||t==Terrain.LOCKED_DOOR||t==Terrain.CRYSTAL_DOOR||t==Terrain.LOCKED_EXIT;}
     private static boolean stair(int t){return t==Terrain.ENTRANCE||t==Terrain.EXIT||t==Terrain.UNLOCKED_EXIT||t==Terrain.ENTRANCE_SP;}
@@ -2044,21 +2108,43 @@ public final class CoopNativeScene extends PixelScene {
     private void transitionMenu(int cell,boolean standing){
         clearPath();
         final ContextApproach stairTarget=ContextApproach.stairAt(shown,cell);
-        if(stairTarget==null||stairTarget.type!=ContextApproach.Type.STAIR)return;
-        boolean ascentPrompt=shown.getInt("depth")==25&&shown.getInt("amuletHolder",-1)>=0&&!shown.getBoolean("ascending",false)
+        if(stairTarget==null||stairTarget.type!=ContextApproach.Type.STAIR){
+            if(shown.getInt("miningStairCell",-1)==cell)notice="当前不满足矿井转层条件";
+            return;
+        }
+        final boolean mine="mine".equals(stairTarget.containerType);
+        final int mineQuest=shown.getInt("miningQuestType",0),mineOre=shown.getInt("miningTeamOre",-1);
+        final boolean mineBoss=shown.getBoolean("miningBossBeaten",false);
+        boolean ascentPrompt=!mine&&shown.getInt("depth")==25&&shown.getInt("amuletHolder",-1)>=0&&!shown.getBoolean("ascending",false)
                 &&shown.get("terrain").getInt(cell)==Terrain.ENTRANCE;
         boolean surface=shown.getInt("depth")==1&&shown.getBoolean("ascending",false)&&shown.get("terrain").getInt(cell)==Terrain.ENTRANCE;
-        String title=ascentPrompt?"开启返程挑战":surface?"返回地表":"转层";
+        String title=mine?(shown.getInt("branch")==0?"进入矿井":"离开矿井"):ascentPrompt?"开启返程挑战":surface?"返回地表":"转层";
         String desc=ascentPrompt?"队伍将共同承担护符诅咒，不能中途直接结算。所有未离场队员须确认。":surface?"两名未离场队员确认后完成返程通关。":"一人站在楼梯上，另一人在附近；两个人都确认同一楼梯。";
+        if(mine){
+            if(mineOre>=0){
+                Class<?> smith=com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith.class;
+                String key=mineOre<10?"exit_warn_none":mineOre<20?"exit_warn_low":mineOre<30?"exit_warn_med":mineOre<40?"exit_warn_high":"exit_warn_full";
+                desc=Messages.get(smith,key);
+                if(!mineBoss)desc+="\n\n"+Messages.get(smith,mineQuest==1?"exit_warn_crystal":"exit_warn_gnoll");
+                desc+="\n\n两名队员独立确认后按团队实际矿石总数结算。";
+            }else desc="两名队员独立确认，须有人站在矿井入口处。";
+        }
         JsonValue partner=player(shown,1-session.slot);
-        if(!ascentPrompt&&!surface&&partner!=null&&"LOST".equals(partner.getString("life")))desc="队友正在观战。你站在楼梯上确认即可转层，之后可在商人处召回队友。";
+        if(!mine&&!ascentPrompt&&!surface&&partner!=null&&"LOST".equals(partner.getString("life")))desc="队友正在观战。你站在楼梯上确认即可转层，之后可在商人处召回队友。";
         boolean occupied=!standing&&partner!=null&&partner.getInt("cell")==cell&&"ACTIVE".equals(partner.getString("life"));
-        addToFront(new WndOptions(title,desc,standing?"拾取":occupied?"队友操作":"移动到这里",ascentPrompt?"开始返程":"确认转层","取消"){
+        addToFront(new WndOptions(title,desc,standing?"拾取":occupied?"队友操作":"移动到这里",ascentPrompt?"开始返程":mine?"确认矿井转层":"确认转层","取消"){
+            {if(mine){optionControlId(0,"coop.mine.transition.approach");optionControlId(1,"coop.mine.transition.confirm");optionControlId(2,"coop.mine.transition.cancel");}}
             @Override protected void onSelect(int index){
                 JsonValue current=self();
-                if(index==2)return;
+                if(index==2){
+                    if(mine&&current!=null&&"ACTIVE".equals(current.getString("life"))&&stairTarget.matches(shown)
+                            &&shown.getInt(session.slot==0?"firstTransitionVote":"secondTransitionVote",-1)==cell)send(Kind.CANCEL,-1,0);
+                    return;
+                }
                 if(current==null||!"ACTIVE".equals(current.getString("life"))||shown.getBoolean("paused")
-                        ||!stairTarget.matches(shown)||!near(current.getInt("cell"),cell,shown.getInt("width"))){
+                        ||!stairTarget.matches(shown)||!near(current.getInt("cell"),cell,shown.getInt("width"))
+                        ||mine&&(shown.getInt("miningQuestType",0)!=mineQuest||shown.getInt("miningTeamOre",-1)!=mineOre
+                        ||shown.getBoolean("miningBossBeaten",false)!=mineBoss)){
                     notice="楼梯或队伍状态已变化，请重新点选";return;
                 }
                 JsonValue currentPartner=player(shown,1-session.slot);
