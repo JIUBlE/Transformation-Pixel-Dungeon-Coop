@@ -426,6 +426,10 @@ public final class CoopTransitionSmoke {
                 try(CoopGeneratedRun run=CoopGeneratedRun.restoreMiningDiagnostic(room)){
                     check(run.party.miningDiagnostic()&&run.party.heroes()[0].id()==b.getInt("id0")&&run.party.heroes()[1].id()==b.getInt("id1"),
                             "diagnostic room identity after new JVM");
+                    // Real restore retains input receipts and intentionally disconnects both seats.
+                    check(run.party.inputs().paused(),"restored room waits for reconnect");
+                    for(int i=0;i<2;i++)run.party.inputs().setConnected(i,true);
+                    seq=Math.max(run.party.inputs().lastSequence(0),run.party.inputs().lastSequence(1));
                     if(mode.equals("read-active"))settle(run,null,b.getInt("main_marker"),b.getInt("mine_marker"),b.getInt("depth"),seat);
                     else {
                         check(Dungeon.depth==b.getInt("depth")&&Dungeon.branch==0
@@ -434,6 +438,12 @@ public final class CoopTransitionSmoke {
                         check(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith.Quest.favor==1750,"reward retained exactly");
                         com.watabou.utils.Bundle levels=run.checkpoint().getBundle("levels");
                         check(levels.contains(Integer.toString(Dungeon.depth))&&levels.contains(Integer.toString(1000+Dungeon.depth)),"retained same-depth branch survives restore");
+                        java.lang.reflect.Field retained=CoopGeneratedRun.class.getDeclaredField("visitedFloors");retained.setAccessible(true);
+                        java.util.Map<?,?> floors=(java.util.Map<?,?>)retained.get(run);
+                        Level mine=(Level)floors.get(1000+Dungeon.depth);
+                        check(floors.get(Dungeon.depth)==run.floor&&mine!=run.floor
+                                &&mine.getClass()==com.shatteredpixel.shatteredpixeldungeon.levels.MiningLevel.class,"retained decoded mine distinct from current caves");
+                        marker(mine,b.getInt("mine_marker"),741);
                     }
                 }
             }else {
