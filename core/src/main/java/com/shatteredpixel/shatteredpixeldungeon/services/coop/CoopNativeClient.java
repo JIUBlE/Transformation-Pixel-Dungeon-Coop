@@ -238,6 +238,7 @@ public final class CoopNativeClient implements AutoCloseable {
                 throw new IllegalArgumentException("Invalid private Ankh keeper");
         }
         validateWondrousReturn(p,slot);
+        requiredLong(p,"wondrousWeaponFizzleSerial",0,Long.MAX_VALUE-1);
         JsonValue token=p.get("pendingScrollToken"),pendingType=p.get("pendingScrollType"),pendingName=p.get("pendingScrollName");
         if(token==null||!token.isLong()||token.asLong()<0||token.asLong()>Integer.MAX_VALUE||pendingType==null||pendingName==null
                 ||(token.asLong()==0?(!pendingType.isNull()||!pendingName.isNull()):

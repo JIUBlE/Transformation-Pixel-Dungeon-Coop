@@ -188,6 +188,7 @@ public final class CoopNativeScene extends PixelScene {
     private WndOptions wondrousReturnWindow;
     private int lastWondrousReturnToken,lastWondrousReturnReceiptToken;
     private long lastWondrousReturnReceiptGeneration=-1;
+    private long lastWondrousWeaponFizzle=-1;
     private int lastDivinationSerial;
     private WndOptions readSelectionWindow;
     private Kind pendingKind;
@@ -974,6 +975,10 @@ public final class CoopNativeScene extends PixelScene {
                 if(readToken>0){clearPath();zapHandle=-1;pendingReadMenu();}
             }
             updateWondrousReturn(offer,readToken);
+            long fizzle=shown.getLong("wondrousWeaponFizzleSerial",0);
+            if(lastWondrousWeaponFizzle>=0&&fizzle>lastWondrousWeaponFizzle)
+                notice=Messages.get(com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Wondrous.class,"coop_notice");
+            lastWondrousWeaponFizzle=fizzle;
             int divinationSerial=shown.getInt("divinationSerial",0);
             if(divinationSerial>0&&divinationSerial!=lastDivinationSerial&&readToken==0&&!disconnected){
                 lastDivinationSerial=divinationSerial;

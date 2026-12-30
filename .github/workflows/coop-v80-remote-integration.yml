@@ -188,6 +188,14 @@ jobs:
             tasks: ":core:runCoopWondrousMetamorphSmoke"
           - scope: wand-wondrous-return
             tasks: ":core:runCoopWondrousReturnSmoke"
+          - scope: physical-wondrous-weapon
+            tasks: ":core:runCoopWondrousWeaponSmoke"
+          - scope: physical-wondrous-domain
+            tasks: ":core:runCoopWondrousDomainSmoke"
+          - scope: physical-glyph-overgrowth
+            tasks: ":core:runCoopPhysicalGlyphSmoke"
+          - scope: clone-multiplicity
+            tasks: ":core:runCoopCloneMultiplicitySmoke"
           - scope: invitation
             tasks: ":core:runCoopConnectionCodeSmoke"
     steps:
@@ -220,6 +228,22 @@ jobs:
             fixture: "--shadow-command-fixture seat0"
           - scope: clone-seat1
             fixture: "--shadow-command-fixture seat1"
+          - scope: wondrous-weapon-fizzle-seat0
+            fixture: "--wondrous-weapon-fizzle-fixture seat0"
+          - scope: wondrous-weapon-fizzle-seat1
+            fixture: "--wondrous-weapon-fizzle-fixture seat1"
+          - scope: wondrous-return-accept-seat0
+            fixture: "--wondrous-return-fixture accept0"
+          - scope: wondrous-return-accept-seat1
+            fixture: "--wondrous-return-fixture accept1"
+          - scope: wondrous-return-peer-decline-seat0
+            fixture: "--wondrous-return-fixture peer-decline0"
+          - scope: wondrous-return-peer-decline-seat1
+            fixture: "--wondrous-return-fixture peer-decline1"
+          - scope: wondrous-return-owner-decline-seat0
+            fixture: "--wondrous-return-fixture owner-decline0"
+          - scope: wondrous-return-owner-decline-seat1
+            fixture: "--wondrous-return-fixture owner-decline1"
           - scope: wondrous-disguise-seat0
             fixture: "--wondrous-disguise-fixture seat0"
           - scope: wondrous-disguise-seat1

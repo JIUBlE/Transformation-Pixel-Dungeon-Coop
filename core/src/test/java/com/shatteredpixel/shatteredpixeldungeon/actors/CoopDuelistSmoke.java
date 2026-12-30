@@ -3905,10 +3905,10 @@ public final class CoopDuelistSmoke {
             r.party.refreshVision();
             check(ElementalFlameSmoke.cone(h,c-1).cells.contains(peerHex(k)?p.pos:a.pos)&&!ElementalFlameSmoke.cone(h,c-1).cells.contains(witness.pos),
                     "single actual recipient and outside caster-neighbour witness");
-            // The same real native negative selection is now implemented only
+            // The same real native selection is now implemented only
             // in a reviewed whole-blast domain. Keep an actual unsupported
             // well in this fixture rather than arbitrarily rejecting it.
-            if(k.equals("Unsupported"))Level.set(c+2,Terrain.WELL);
+            if(unsupported(k))Level.set(c+2,Terrain.WELL);
             selectionState(h,peerHex(k)?p:a,k);return c;
         }
         static void preflight(CoopGeneratedRun r,int seat,String k,int c)throws Exception{
@@ -3918,10 +3918,10 @@ public final class CoopDuelistSmoke {
             // unadapted original selection valid. Positive client variants
             // use their own distinct original positive selection.
             int oldTerrain=r.floor.map[c+2];
-            if(!positive(k))Level.set(c+2,Terrain.WELL);
+            Level.set(c+2,Terrain.WELL);
             state=selectionState(h,a,positive(k)?"PositiveUnsupported":"Unsupported");
             try{CoopEquipmentSmoke.act(r,h,Kind.TARGET_ARMOR_ABILITY,c-1,0,false);}
-            finally{if(!positive(k))Level.set(c+2,oldTerrain);}
+            finally{Level.set(c+2,oldTerrain);}
             check(com.watabou.utils.Random.coopBaseState()==state,"unadapted original effect: no reroll or live RNG spend");
             state=selectionState(h,a,k);
             Rat other=ElementalStrikeSmoke.rat(c+1);Actor.rebaseCoopActor(other,Math.max(0,h.cooldown())+60f);r.party.refreshVision();

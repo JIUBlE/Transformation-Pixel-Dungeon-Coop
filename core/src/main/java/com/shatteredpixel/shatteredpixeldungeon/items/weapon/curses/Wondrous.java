@@ -12,6 +12,10 @@ package com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
+import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 import com.shatteredpixel.shatteredpixeldungeon.effects.particles.RainbowParticle;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.WondrousResin;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.CursedWand;
@@ -32,6 +36,24 @@ public class Wondrous extends Weapon.Enchantment {
 
         float procChance = 1 / 8f * procChanceMultiplier(attacker);
         if (procChance(procChance)) {
+            if(CoopParty.active()!=null){
+                // The hit has already reached its real native enchantment
+                // callback. Resolve exactly one original weapon-origin
+                // selection; an unreviewed effect may not run solo UI or
+                // redraw another curse, and never deletes the physical hit.
+                if(!(attacker instanceof Hero)||!CoopParty.active().contains(attacker)){
+                    CoopParty.active().noteWondrousWeaponFizzle(weapon,attacker);
+                    GLog.w(Messages.get(this,"coop_unsafe"));
+                    return damage;
+                }
+                Hero owner=(Hero)attacker;
+                boolean positive=com.watabou.utils.Random.Float()<WondrousResin.positiveCurseEffectChance(owner);
+                if(!CursedWand.applyWeaponWondrous(weapon,owner,defender,positive)){
+                    CoopParty.active().noteWondrousWeaponFizzle(weapon,owner);
+                    GLog.w(Messages.get(this,"coop_unsafe"));
+                }
+                return damage;
+            }
             boolean positiveOnly = com.watabou.utils.Random.Float()
                     < WondrousResin.positiveCurseEffectChance();
             Ballistica aim = new Ballistica(attacker.pos, defender.pos, Ballistica.STOP_TARGET);

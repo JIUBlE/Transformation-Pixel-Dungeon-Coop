@@ -22,8 +22,11 @@
 package com.shatteredpixel.shatteredpixeldungeon.items.armor.curses;
 
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone;
 import com.shatteredpixel.shatteredpixeldungeon.effects.CellEmitter;
 import com.shatteredpixel.shatteredpixeldungeon.effects.particles.LeafParticle;
 import com.shatteredpixel.shatteredpixeldungeon.items.Generator;
@@ -42,7 +45,29 @@ public class Overgrowth extends Armor.Glyph {
 		float procChance = 1/20f * procChanceMultiplier(defender);
 		if ( Random.Float() < procChance ) {
 
-			Plant p = ((Plant.Seed) Generator.randomUsingDefaults(Generator.Category.SEED)).couch(defender.pos, null);
+            CoopParty party=CoopParty.active();
+            Hero owner=null;
+            if(party!=null){
+                if(party.contains(defender)&&defender instanceof Hero)owner=(Hero)defender;
+                else if(defender instanceof ShadowClone.ShadowAlly){
+                    ShadowClone.ShadowAlly clone=(ShadowClone.ShadowAlly)defender;
+                    Char candidate=clone.summonOwner();
+                    // Resolve only the physically equipped armor of the
+                    // registered actual copy owner. The copied-armor audit
+                    // remains the authority gate; this does not admit it.
+                    if(candidate instanceof Hero&&party.contains(candidate)
+                            &&ShadowClone.coopClone((Hero)candidate)==clone
+                            &&((Hero)candidate).belongings.armor()==armor
+                            &&((Hero)candidate).pointsInTalent(Talent.CLONED_ARMOR)>0)
+                        owner=ShadowClone.coopCopiedArmorOwner(clone,armor);
+                }
+            }
+            Plant.Seed seed=owner==null?(Plant.Seed)Generator.randomUsingDefaults(Generator.Category.SEED)
+                    :Generator.randomCoopDefaultSeed(owner.randomMode);
+            // The cursed armor actually awakens this plant on its real
+            // defender. Do not turn it into an owned offensive plant, a
+            // Warden benefit, a planted tile, or a filtered seed deck.
+            Plant p=seed.couch(defender.pos,null);
 			
 			//momentarily revoke warden benefits, otherwise this curse would be incredibly powerful
 			if (defender instanceof Hero && ((Hero) defender).subClass.is(HeroSubClass.WARDEN)){

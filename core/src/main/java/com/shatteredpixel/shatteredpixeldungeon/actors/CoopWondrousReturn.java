@@ -33,8 +33,7 @@ public final class CoopWondrousReturn {
             o.castActionId=b.getLong("cast_action");
             if(o.castActionId<=0||o.token<=0||o.ownerSlot<0||o.ownerSlot>1||o.ownerId<=0||o.sourceBranch!=0||o.sourceDepth<2||o.sourceDepth>25
                     ||o.targetDepth<Math.max(1,o.sourceDepth-10)||o.targetDepth>=o.sourceDepth||o.sourceGeneration<0
-                    ||!Float.isFinite(o.createdAt)||o.createdAt<0||!Float.isFinite(o.expiresAt)
-                    ||o.expiresAt-o.createdAt!=LIFETIME)throw new IllegalArgumentException("Invalid saved curse return offer");
+                    ||!validClock(o.createdAt)||Float.compare(o.expiresAt,o.createdAt+LIFETIME)!=0)throw new IllegalArgumentException("Invalid saved curse return offer");
             return o;
         }
     }
@@ -66,13 +65,24 @@ public final class CoopWondrousReturn {
     private Receipt receipt;
     public Offer offer(){return offer;}
     public Receipt receipt(){return receipt;}
-    float remaining(){return offer==null?0:Math.max(0,offer.expiresAt-Actor.absoluteTime());}
+    /** Keep the canonical float sum on disk (old integral and exactly
+     * representable fractional saves are unchanged). Subtracting the rounded
+     * sum is not an identity: e.g. 11.707101f + 6f - 11.707101f is 5.999999f.
+     * Require a representable forward deadline, and evaluate elapsed native
+     * time from the saved origin in double precision so the offer cannot
+     * expire a float ULP early or expose a remaining value greater than six. */
+    static boolean validClock(float created){
+        float expiry=created+LIFETIME;
+        return Float.isFinite(created)&&created>=0&&Float.isFinite(expiry)&&expiry>created;
+    }
+    private static double exactDeadline(Offer o){return (double)o.createdAt+LIFETIME;}
+    float remaining(){return offer==null?0:(float)Math.min(LIFETIME,Math.max(0d,exactDeadline(offer)-Actor.absoluteTime()));}
     boolean canOpen(){return offer==null&&nextToken>0&&nextToken<Integer.MAX_VALUE-1;}
     private int token(){if(nextToken<=0||nextToken>=Integer.MAX_VALUE)throw new IllegalStateException("Curse return token exhausted");return nextToken++;}
     void open(CoopParty party,Hero owner,int target){
         if(!canOpen())throw new IllegalStateException("Curse return offer already pending");
         float created=Actor.absoluteTime(),expires=created+LIFETIME;
-        if(!Float.isFinite(created)||created<0||expires-created!=LIFETIME)throw new IllegalStateException("Curse return clock unavailable");
+        if(!validClock(created))throw new IllegalStateException("Curse return clock unavailable");
         offer=new Offer(token(),party.slotOf(owner),owner.id(),Dungeon.depth,Dungeon.branch,party.floorGeneration(),target,created,expires);
         receipt=null;
         // Token is exposed to the decision mailbox only when the driver
@@ -93,7 +103,7 @@ public final class CoopWondrousReturn {
     }
     Resolution invalid(CoopParty party,IntPredicate destination){
         if(offer==null)return Resolution.NONE;
-        if(Actor.absoluteTime()>=offer.expiresAt)return Resolution.EXPIRED;
+        if((double)Actor.absoluteTime()>=exactDeadline(offer))return Resolution.EXPIRED;
         if(offer.sourceDepth!=Dungeon.depth||offer.sourceBranch!=Dungeon.branch||offer.sourceGeneration!=party.floorGeneration()
                 ||party.heroes()[offer.ownerSlot].id()!=offer.ownerId||!party.wondrousReturnSourceAllowed(party.heroes()[offer.ownerSlot])
                 ||destination==null||!destination.test(offer.targetDepth))return Resolution.INVALIDATED;

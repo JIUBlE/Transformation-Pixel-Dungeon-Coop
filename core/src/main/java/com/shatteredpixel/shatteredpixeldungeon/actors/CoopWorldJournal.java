@@ -528,6 +528,7 @@ public final class CoopWorldJournal {
         public final int wondrousReturnResolvedToken,wondrousReturnResolvedOwnerSlot,
                 wondrousReturnResolvedSourceDepth,wondrousReturnResolvedTargetDepth,wondrousReturnResolvedDecisionSlot;
         public final long wondrousReturnResolvedSourceGeneration,wondrousReturnResolvedDecisionSequence;
+        public final long wondrousWeaponFizzleSerial;
         private final int[] ankhKeepHandles;
         public int[] ankhKeepHandles(){return ankhKeepHandles.clone();}
         public final String pendingScrollType,pendingScrollName;
@@ -653,6 +654,7 @@ public final class CoopWorldJournal {
             wondrousReturnResolvedDecisionSlot=party.wondrousReturnResolvedDecisionSlot();
             wondrousReturnResolvedSourceGeneration=party.wondrousReturnResolvedSourceGeneration();
             wondrousReturnResolvedDecisionSequence=party.wondrousReturnResolvedDecisionSequence(slot);
+            wondrousWeaponFizzleSerial=party.wondrousWeaponFizzleSerial(slot);
             CoopMetamorph.Selection morph=party.pendingMetamorph(owner);
             boolean wondrous=party.pendingWondrousMetamorph(owner);
             pendingScrollType=wondrous?(morph==null?"WondrousMetamorphSource":"WondrousMetamorphChoice")

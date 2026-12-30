@@ -130,6 +130,8 @@ def main():
             and ROOT != output and ROOT not in output.parents and not output.exists() and not output.is_symlink())
     sdk = a.sdk.resolve(strict=True)
     sdk_tools(sdk)
+    require(sys.platform.startswith("linux") and (sdk/"platform-tools"/"adb").is_file()
+            and os.access(sdk/"platform-tools"/"adb", os.X_OK))
     phase("verify-ci-report-and-owner-identity")
     server = real_file(a.ci_server)
     ci_report(a.ci_report, a.ci_report_sha256, a.ci_run_id, a.commit, tree, server)
@@ -138,7 +140,8 @@ def main():
     env = {k:v for k,v in os.environ.items()
            if k not in (PASS_ENV,"GRADLE_OPTS","JAVA_TOOL_OPTIONS","JDK_JAVA_OPTIONS","_JAVA_OPTIONS")
            and not k.startswith(("TPD_NATIVE_","ORG_GRADLE_PROJECT_"))}
-    env.update(ANDROID_HOME=str(sdk), ANDROID_SDK_ROOT=str(sdk))
+    env.update(ANDROID_HOME=str(sdk), ANDROID_SDK_ROOT=str(sdk),
+               PATH=str(sdk/"platform-tools")+os.pathsep+os.environ.get("PATH",os.defpath))
     app_dir = ROOT/"android/build/outputs/apk/coopRelease"
     test_dir = ROOT/"android/build/outputs/apk/androidTest/coopRelease"
     require(not (ROOT/"android/build").exists() and not (ROOT/"android/libs").exists()
