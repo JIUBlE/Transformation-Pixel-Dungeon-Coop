@@ -1,0 +1,76 @@
+name: Integrated native cooperative regression (candidate)
+on:
+  push:
+    branches:
+      - coop/v116-reintegrated-ci
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    name: Native matrix ${{ matrix.tasks }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        tasks:
+          - ":core:runCoopPrivateKnowledgeDiagnosticSmoke :core:runCoopPrivateStaffKnowledgeSmoke :core:runCoopPrivateWandCapacitySmoke"
+          - ":core:runCoopPrivateDirectTargetSmoke :core:runCoopPrivateWarDiagnosticSmoke"
+          - ":core:runCoopPrivateVisionDiagnosticSmoke :core:runCoopPrivateGraphicalFixtureSmoke"
+          - ":core:runCoopReclaimTrapSmoke"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: python3 scripts/privacy_guard.py --revision HEAD
+      - run: bash ./gradlew :core:verifyMessageEncoding ${{ matrix.tasks }} --configure-on-demand --no-problems-report --console=plain --no-daemon
+  socket:
+    name: Native spirit and return seat ${{ matrix.seat }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        seat: [0, 1]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: python3 scripts/privacy_guard.py --revision HEAD
+      - run: bash ./gradlew :core:verifyMessageEncoding :desktop:writeCoopGraphicsClasspath --no-problems-report --console=plain --no-daemon
+      - name: Actual generated native spirits and original return encounter
+        run: |
+          cp=$(cat desktop/build/coop-graphics/classpath.txt)
+          spirit='com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopTalismanNetworkSmoke$PrivateSpiritDisclosureSmoke'
+          merchant='com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopTalismanNetworkSmoke$PrivateReturnNpcDisclosureSmoke'
+          for mode in hard-empty hard-invisible hard-visible normal-invisible; do
+            java -Xmx512m -cp "$cp" "$spirit" "${{ matrix.seat }}" "$mode"
+          done
+          for mode in hard-invisible hard-visible normal-invisible normal-visible; do
+            java -Xmx512m -cp "$cp" "$merchant" "${{ matrix.seat }}" "$mode"
+          done
+  host:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: python3 scripts/privacy_guard.py --revision HEAD
+      - run: bash ./gradlew :core:verifyMessageEncoding :desktop:writeCoopGraphicsClasspath --no-problems-report --console=plain --no-daemon
+      - run: |
+          cp=$(cat desktop/build/coop-graphics/classpath.txt)
+          java -Xmx512m -cp "$cp" 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopTalismanNetworkSmoke$HostVisionPolicySmoke'

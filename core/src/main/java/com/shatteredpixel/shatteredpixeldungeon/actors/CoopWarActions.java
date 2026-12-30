@@ -39,7 +39,9 @@ public final class CoopWarActions {
             slots=available;occupied=held;
             int goal=unit.orderDestination();orderCell=shown(vision,goal)?goal:-1;
             Char target=Actor.findCharById(unit.orderTargetId());
-            orderTarget=target!=null&&shown(vision,target.pos)&&target.invisible==0?target.id():-1;
+            CoopParty party=CoopParty.active();
+            orderTarget=target!=null&&(party!=null&&party.privateVision()?party.nativeActorDisclosed(target,vision)
+                    :shown(vision,target.pos)&&target.invisible==0)?target.id():-1;
         }
     }
 
@@ -90,7 +92,7 @@ public final class CoopWarActions {
         if(command!=null&&command.liveOwner()!=null)return command;
         // A formal duel has released the lease. Do not disclose a not-yet-seen boss.
         for(Mob mob:Dungeon.level.mobs)if(mob instanceof WarKnight&&shown(owner.fieldOfView,mob.pos)
-                &&(!party.privateVision()||mob.invisible==0)){
+                &&(!party.privateVision()||party.nativeActorDisclosed(mob,owner.fieldOfView))){
             WarBattleController b=((WarKnight)mob).controller();
             if(b!=null&&b.liveOwner()==mob)return b;
         }
@@ -102,13 +104,13 @@ public final class CoopWarActions {
     }
     private boolean visibleUnit(Hero h,PrimordialHero u){
         return u!=null&&shown(h.fieldOfView,u.pos)&&(!party.privateVision()
-                ||u.invisible==0&&u.isVisibleEnemyForHero());
+                ||party.nativeActorDisclosed(u,h.fieldOfView));
     }
     private boolean start(WarBattleController b){return b.phase()==WarBattleRules.Phase.PREPARATION||b.phase()==WarBattleRules.Phase.WAVE_BREAK;}
     private boolean duel(Hero h,WarBattleController b){
         WarKnight boss=b==null?null:b.liveOwner();
         return eligible(h)&&boss!=null&&b.phase()==WarBattleRules.Phase.DUEL_READY
-                &&shown(h.fieldOfView,boss.pos)&&(!party.privateVision()||boss.invisible==0)
+                &&shown(h.fieldOfView,boss.pos)&&(!party.privateVision()||party.nativeActorDisclosed(boss,h.fieldOfView))
                 &&Dungeon.level.adjacent(h.pos,boss.pos)&&boss.canInteract(h);
     }
     private boolean orderCell(Hero h,WarBattleController b,int id,int cell){
@@ -194,9 +196,11 @@ public final class CoopWarActions {
         if(kind==Kind.WAR_START_WAVE)return b.startWave(h);
         if(kind==Kind.WAR_DUEL)return b.liveOwner().interact(h);
         if(kind==Kind.WAR_ORDER){
-            PrimordialHero u=unit(b,cell);Char target=Actor.findChar(q);
-            // Do not derive hidden target presence through a free rejection.
-            if(target!=null&&target.invisible>0&&target!=u&&!WarCommander.protects(target))return false;
+            PrimordialHero u=unit(b,cell);
+            Char target=party.privateVision()?u.disclosedOrderTarget(h,q):Actor.findChar(q);
+            // Preserve the ordinary rejection; private unseen occupancy must
+            // instead be indistinguishable from the same visible empty cell.
+            if(!party.privateVision()&&target!=null&&target.invisible>0&&target!=u&&!WarCommander.protects(target))return false;
             WarBattleRules.OrderKind order=target==b.liveOwner()||WarCommander.protects(target)
                     ?WarBattleRules.OrderKind.WANDER:target==null||target==u?WarBattleRules.OrderKind.HOLD:WarBattleRules.OrderKind.ATTACK;
             return b.issueOrder(h,u.id(),order,q,target==null?-1:target.id());

@@ -567,6 +567,12 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
                 || !Dungeon.level.insideMap(target) || target == owner.pos
                 || owner.fieldOfView == null || !owner.fieldOfView[target]) return false;
         Char victim = Actor.findChar(target);
+        // A visible tile is not proof that a hidden actor on it is a disclosed
+        // direct target. Raw cell requests cannot turn private sight into an
+        // invisible enemy probe. Ground/area spells retain their existing
+        // original safety/impact preflight; they do not select an actor here.
+        if(party.privateVision()&&(cursed||coopAim()!=CoopAim.GROUND)
+                &&!party.nativeActorDisclosed(victim,owner.fieldOfView))return false;
         if(cursed) {
             // The audited cursed pool only accepts a visible living opponent.
             return victim!=null&&victim.isAlive()&&!party.incapacitated(victim)

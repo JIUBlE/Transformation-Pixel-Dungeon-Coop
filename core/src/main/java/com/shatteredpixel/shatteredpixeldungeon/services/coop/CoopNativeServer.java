@@ -446,9 +446,27 @@ public final class CoopNativeServer implements AutoCloseable {
         for(Peer p:peers)p.close();
     }
 
+    enum RoomVisionPolicy {
+        NORMAL(false), HARD(true);
+        final boolean privateVision;
+        RoomVisionPolicy(boolean privateVision){this.privateVision=privateVision;}
+    }
+    static RoomVisionPolicy hostVisionPolicy(String[] args){
+        if(args.length!=6&&args.length!=7)
+            throw new IllegalArgumentException("Usage: assets room port seed HERO0 HERO1 [normal|hard]");
+        if(args.length==6||"normal".equals(args[6]))return RoomVisionPolicy.NORMAL;
+        if("hard".equals(args[6]))return RoomVisionPolicy.HARD;
+        throw new IllegalArgumentException("Unknown room vision policy (expected normal or hard)");
+    }
+    static void requireHostVisionPolicy(RoomVisionPolicy policy){
+        if(policy!=RoomVisionPolicy.NORMAL)
+            throw new IllegalArgumentException("Hard private vision/knowledge rooms are not admitted yet");
+    }
+
     /** Explicit TLS is allowed for dedicated deployment. No secrets on the command line. */
     public static void main(String[] args)throws Exception{
-        if(args.length!=6)throw new IllegalArgumentException("Usage: assets room port seed HERO0 HERO1");
+        RoomVisionPolicy visionPolicy=hostVisionPolicy(args);
+        requireHostVisionPolicy(visionPolicy);
         String t0=System.getenv("TPD_NATIVE_SLOT0_TOKEN"),t1=System.getenv("TPD_NATIVE_SLOT1_TOKEN");
         if(t0==null||t1==null)throw new IllegalArgumentException("Set TPD_NATIVE_SLOT0_TOKEN and TPD_NATIVE_SLOT1_TOKEN");
         String bindEnv=System.getenv("TPD_NATIVE_BIND"), keyPath=System.getenv("TPD_NATIVE_TLS_KEYSTORE");
@@ -466,14 +484,16 @@ public final class CoopNativeServer implements AutoCloseable {
         try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[1]))){
             CoopHeadlessRuntime.initialize(Paths.get(args[0]),Paths.get(args[1]),"0.3.2fix1",1006);
             boolean resumed=store.exists();
-            try(CoopGeneratedRun run=resumed?CoopGeneratedRun.restore(store.read()):CoopGeneratedRun.start(seed,a,b);
-                CoopNativeServer server=new CoopNativeServer(Integer.parseInt(args[2]),t0,t1,bind,tls)){
+            try(CoopGeneratedRun run=resumed?CoopGeneratedRun.restore(store.read()):CoopGeneratedRun.start(seed,a,b)){
                 if(com.shatteredpixel.shatteredpixeldungeon.Dungeon.seed!=seed
-                        ||run.party.heroes()[0].heroClass!=a||run.party.heroes()[1].heroClass!=b)
-                    throw new IllegalArgumentException("Room seed/class arguments do not match existing checkpoint; use a new room directory for a new game");
-                Runtime.getRuntime().addShutdownHook(new Thread(server::close));
-                System.out.println((resumed?"Resumed":"Created")+" native authority listening on "+bind.getHostAddress()+":"+server.port()+" ("+(server.tls()?"TLS":"loopback plaintext")+")");
-                server.serve(run,store);
+                        ||run.party.heroes()[0].heroClass!=a||run.party.heroes()[1].heroClass!=b
+                        ||run.party.privateVision()!=visionPolicy.privateVision)
+                    throw new IllegalArgumentException("Room seed/class/vision arguments do not match existing checkpoint; use a new room directory for a new game");
+                try(CoopNativeServer server=new CoopNativeServer(Integer.parseInt(args[2]),t0,t1,bind,tls)){
+                    Runtime.getRuntime().addShutdownHook(new Thread(server::close));
+                    System.out.println((resumed?"Resumed":"Created")+" native authority listening on "+bind.getHostAddress()+":"+server.port()+" ("+(server.tls()?"TLS":"loopback plaintext")+")");
+                    server.serve(run,store);
+                }
             }
         }
     }

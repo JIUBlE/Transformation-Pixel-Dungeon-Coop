@@ -672,7 +672,7 @@ public final class CoopWorldJournal {
             crystalKeys = com.shatteredpixel.shatteredpixeldungeon.journal.Notes.keyCount(new com.shatteredpixel.shatteredpixeldungeon.items.keys.CrystalKey(depth));
             wornKeys = com.shatteredpixel.shatteredpixeldungeon.journal.Notes.keyCount(new com.shatteredpixel.shatteredpixeldungeon.items.keys.WornKey(depth));
             Mob assigned=com.shatteredpixel.shatteredpixeldungeon.ui.BossHealthBar.authorityBoss();
-            boss=assigned==null||privateVision&&!visible(renderFov,assigned.pos)?null:new BossView(assigned);
+            boss=assigned==null||privateVision&&!party.nativeActorDisclosed(assigned,renderFov)?null:new BossView(assigned);
             time = Actor.absoluteTime();
             Actor due = driver.due();
             // A scheduled hero completing native recovery is an automatic
@@ -1156,16 +1156,7 @@ public final class CoopWorldJournal {
         for (int slot = 0; slot < 2; slot++) all.add(new Entity(heroes[slot], slot, driver.recovery(slot), now, party,
                 party.privateVision()&&slot!=recipient&&!visible(disclosure,heroes[slot].pos)));
         for (Char ch : Actor.chars()) {
-            boolean friendlyMirror=ch instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.MirrorImage
-                    &&ch.alignment==Char.Alignment.ALLY
-                    &&party.contains(((CoopParty.OwnedSummon)ch).summonOwner());
-            boolean prism=ch instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.PrismaticImage;
-            boolean afterimage=ch instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.duelist.Feint.AfterImage;
-            if((prism||afterimage)&&!party.contains(((CoopParty.OwnedSummon)ch).summonOwner()))continue;
-            boolean fadingPrism=prism&&ch.isActive();
-            if (party.contains(ch) || !ch.isAlive()&&!fadingPrism || ch.invisible != 0&&!friendlyMirror || ch.pos < 0
-                    || ch.pos >= floor.length() || !disclosure[ch.pos]
-                    || ch instanceof Mob && !((Mob)ch).isVisibleEnemyForHero()) continue;
+            if(party.contains(ch)||!party.nativeActorDisclosed(ch,disclosure))continue;
             all.add(new Entity(ch, -1, null, now, party,false));
         }
         all.sort(Comparator.comparingInt(e -> e.id));

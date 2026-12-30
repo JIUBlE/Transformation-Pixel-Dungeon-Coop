@@ -564,6 +564,12 @@ public final class CoopDwarfKingRecoverySmoke {
             if("write-d24".equals(mode)){toD24(r);save(r,args[1]);System.out.println("PASS generated D24 after native D20 battle (no D20 bypass)");}
         }
     }
+    /** Test-only actual D20 victory and original D24 route without changing room policy. */
+    public static void privateReturnD24(CoopGeneratedRun r){
+        prepare(r,0);enter(r);DwarfKing b=boss(r);
+        phase2(r,b,false);phase3(r,b);deferred(r,b);finish(r,b);toD24(r);
+    }
+
     /** Actual generated D21 spawner, not a synthetic spawn imitation. Travel
      * and damage fixtures accelerate the unchanged native D5/D10/D15/D20 path. */
     public static final class DemonSpawnerSmoke {

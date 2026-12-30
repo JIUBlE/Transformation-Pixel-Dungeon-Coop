@@ -410,6 +410,52 @@ public class Potion extends Item {
         }
     }
 
+    /**
+     * Original chasm arrival shatters the entire physical bottle/stack once,
+     * without a voluntary user. This exact passive subset has no direct
+     * damaging, terrain-generating, or nested shatter outcome. Purity's
+     * original native area blob clear is also admitted.
+     */
+    public final boolean coopChasmShatterAllowed(){
+        Class<?> type=getClass();
+        return type==PotionOfExperience.class||type==PotionOfHaste.class||type==PotionOfHealing.class
+                ||type==PotionOfInvisibility.class||type==PotionOfMindVision.class||type==PotionOfPurity.class
+                ||type==com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfDivineInspiration.class
+                ||type==com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfDragonsBreath.class
+                ||type==com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfEarthenArmor.class
+                ||type==com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfMagicalSight.class
+                ||type==com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfMastery.class
+                ||type==com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfShielding.class
+                ||type==com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfStamina.class
+                ||type==com.shatteredpixel.shatteredpixeldungeon.items.potions.elixirs.ElixirOfAquaticRejuvenation.class
+                ||type==com.shatteredpixel.shatteredpixeldungeon.items.potions.elixirs.ElixirOfArcaneArmor.class
+                ||type==com.shatteredpixel.shatteredpixeldungeon.items.potions.elixirs.ElixirOfDragonsBlood.class
+                ||type==com.shatteredpixel.shatteredpixeldungeon.items.potions.elixirs.ElixirOfFeatherFall.class
+                ||type==com.shatteredpixel.shatteredpixeldungeon.items.potions.elixirs.ElixirOfIcyTouch.class
+                ||type==com.shatteredpixel.shatteredpixeldungeon.items.potions.elixirs.ElixirOfMight.class
+                ||type==com.shatteredpixel.shatteredpixeldungeon.items.potions.elixirs.ElixirOfToxicEssence.class;
+    }
+
+    /** Exact queued native environmental callback, not drinking, throwing,
+     * exercising talents, identifying by command, or assigning Dungeon.hero.
+     * Natural falls have no accountable cast source. Preserve the calling
+     * context rather than borrowing an unrelated previous potion user. */
+    public final void shatterForCoopChasmArrival(int cell){
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=
+                com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        if(party==null||Dungeon.level==null||!Dungeon.level.insideMap(cell)
+                ||quantity()<=0||!coopChasmShatterAllowed())
+            throw new IllegalStateException("Unaudited native chasm bottle");
+        Hero previousUser=curUser,previousOwner=coopEffectOwner;
+        Item previousItem=curItem;boolean previousRestricted=restrictedFreezeShatter;
+        try{
+            curUser=null;curItem=this;coopEffectOwner=null;restrictedFreezeShatter=false;
+            shatter(cell);
+        }finally{
+            curUser=previousUser;curItem=previousItem;coopEffectOwner=previousOwner;restrictedFreezeShatter=previousRestricted;
+        }
+    }
+
     /** Environmental cold is not a voluntary throw. Keep its physical
      * shatter callback, but validate exact bottle families and terrain before
      * detaching from a particular inventory or removing a ground stack. */

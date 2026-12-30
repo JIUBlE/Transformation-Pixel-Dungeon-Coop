@@ -7222,10 +7222,10 @@ registerPrivateDiagnostic('runCoopPrivateKnowledgeDiagnosticSmoke') { root, run 
 }
 
 registerPrivateDiagnostic('runCoopPrivateWarDiagnosticSmoke') { root, run ->
-    // 2 hard personal command/ownership tests + ordinary command, 2 escrow and 2 duel.
+    // 4 hard personal command/ownership/occupancy tests + ordinary command, 2 escrow and 2 duel.
     def cls = 'services.coop.CoopNativeNetworkSmoke$NativeWarNetworkSmoke'
     ['0','1'].each { seat ->
-        ['private','escrow','duel'].each { mode -> run(cls, [mode + seat]) }
+        ['private','occupancy','escrow','duel'].each { mode -> run(cls, [mode + seat]) }
     }
     run(cls, ['command'])
 }
@@ -7267,3 +7267,90 @@ registerPrivateDiagnostic('runCoopPrivateWandCapacitySmoke') { root, run ->
         ['write','read'].each { mode -> run(cls, [seat, mode, room]) }
     }
 }
+
+registerPrivateDiagnostic('runCoopPrivateDirectTargetSmoke') { root, run ->
+    ['0','1'].each { seat ->
+        ['true','false'].each { hard ->
+            ['enemy','character','cursed'].each { mode ->
+                run('services.coop.CoopWandNetworkSmoke$PrivateDirectTargetSmoke', [seat, hard, mode])
+            }
+        }
+    }
+    run('services.coop.CoopWandNetworkSmoke', [])
+}
+
+// Native ordinary chasm loot and reviewed passive bottle arrival. Unsafe
+// original special callbacks remain queued; their admission is independent.
+tasks.register('runCoopChasmDeliverySmoke') {
+    group='verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        def root=java.nio.file.Files.createTempDirectory('tpd-chasm-delivery-smoke-').toFile()
+        def run={ name, argv ->
+            javaexec {
+                classpath=sourceSets.test.runtimeClasspath
+                mainClass='com.shatteredpixel.shatteredpixeldungeon.'+name
+                workingDir=rootProject.projectDir
+                args argv
+                systemProperty 'file.encoding','UTF-8'
+            }
+        }
+        def bottles=['PotionOfExperience','PotionOfHaste','PotionOfHealing','PotionOfInvisibility','PotionOfMindVision','PotionOfPurity',
+                'exotic.PotionOfDivineInspiration','exotic.PotionOfDragonsBreath','exotic.PotionOfEarthenArmor','exotic.PotionOfMagicalSight',
+                'exotic.PotionOfMastery','exotic.PotionOfShielding','exotic.PotionOfStamina',
+                'elixirs.ElixirOfAquaticRejuvenation','elixirs.ElixirOfArcaneArmor','elixirs.ElixirOfDragonsBlood','elixirs.ElixirOfFeatherFall',
+                'elixirs.ElixirOfIcyTouch','elixirs.ElixirOfMight','elixirs.ElixirOfToxicEssence']
+        try {
+            ['0','1'].each { seat ->
+                def actor='actors.CoopEquipmentSmoke$ChasmDeliverySmoke'
+                ['direct','pitfall'].each { family ->
+                    run(actor,[seat,family,'normal'])
+                    ['queue','arrival'].each { sample ->
+                        def room=new File(root,"seat-${seat}-${family}-${sample}")
+                        ['write','read'].each { mode -> run(actor,[seat,family,"${mode}-${sample}",room.absolutePath]) }
+                    }
+                }
+                run(actor,[seat,'mixed','normal'])
+                bottles.each { family -> run(actor,[seat,family,'normal']) }
+                ['PotionOfHealing','PotionOfPurity','exotic.PotionOfMastery','elixirs.ElixirOfMight'].each { family ->
+                    def room=new File(root,"seat-${seat}-${family}")
+                    ['write','read'].each { mode -> run(actor,[seat,family,"${mode}-queue",room.absolutePath]) }
+                }
+                ['direct','PotionOfHealing','PotionOfPurity'].each { family ->
+                    run('services.coop.CoopNativeNetworkSmoke$ChasmDeliveryNetworkSmoke',[seat,family])
+                }
+            }
+        } finally { delete root }
+    }
+}
+tasks.named('runCoopReclaimTrapSmoke') { dependsOn tasks.named('runCoopChasmDeliverySmoke') }
+
+// Native natural Honeypot arrival, exact original wild Bee and pot custody.
+tasks.register('runCoopChasmHoneySmoke') {
+    group='verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        def root=java.nio.file.Files.createTempDirectory('tpd-chasm-honey-smoke-').toFile()
+        def run={ name, argv ->
+            javaexec {
+                classpath=sourceSets.test.runtimeClasspath
+                mainClass='com.shatteredpixel.shatteredpixeldungeon.'+name
+                workingDir=rootProject.projectDir
+                args argv
+                systemProperty 'file.encoding','UTF-8'
+            }
+        }
+        try {
+            ['0','1'].each { seat ->
+                def actor='actors.CoopEquipmentSmoke$ChasmHoneySmoke'
+                ['normal','blocked','redirect'].each { mode -> run(actor,[seat,mode]) }
+                ['queue','arrival'].each { family ->
+                    def room=new File(root,"seat-${seat}-${family}")
+                    ['write','read'].each { mode -> run(actor,[seat,"${mode}-${family}",room.absolutePath]) }
+                }
+                run('services.coop.CoopNativeNetworkSmoke$ChasmHoneyNetworkSmoke',[seat])
+            }
+        } finally { delete root }
+    }
+}
+tasks.named('runCoopChasmDeliverySmoke') { dependsOn tasks.named('runCoopChasmHoneySmoke') }

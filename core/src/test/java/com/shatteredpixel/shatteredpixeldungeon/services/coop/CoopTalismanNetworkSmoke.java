@@ -9,6 +9,12 @@ import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TalismanOfForesi
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.PrecognitiveEye;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import java.nio.file.Files;
+import java.util.regex.Pattern;
+import java.util.regex.Matcher;
+import java.util.concurrent.TimeUnit;
+import java.util.Arrays;
+import java.util.ArrayList;
+import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.concurrent.atomic.AtomicReference;
 import static com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke.*;
@@ -1011,4 +1017,193 @@ public final class CoopTalismanNetworkSmoke {
                 if(failure.get()!=null)throw new AssertionError("capacity native authority failed",failure.get());check(!authority.isAlive(),"authority stopped");}
         }
     }
+    /** Actual local subprocess CLI and policy diagnostics. */
+    public static final class HostVisionPolicySmoke {
+        static final long SEED=123456789L;
+        static final Pattern READY=Pattern.compile("native authority listening on [^:]+:(\\d+) ");
+        static Process launch(Path room,Path log,String t0,String t1,long seed,String mode)throws Exception{
+            ArrayList<String> cmd=new ArrayList<>(Arrays.asList(
+                    Paths.get(System.getProperty("java.home"),"bin","java").toString(),"-Xmx512m","-cp",System.getProperty("java.class.path"),
+                    CoopNativeServer.class.getName(),"core/src/main/assets",room.toString(),"0",Long.toString(seed),"WARRIOR","MAGE"));
+            if(mode!=null)cmd.add(mode);
+            ProcessBuilder p=new ProcessBuilder(cmd).redirectErrorStream(true).redirectOutput(log.toFile());
+            p.environment().put("TPD_NATIVE_SLOT0_TOKEN",t0);p.environment().put("TPD_NATIVE_SLOT1_TOKEN",t1);
+            p.environment().put("TPD_NATIVE_BIND","127.0.0.1");
+            p.environment().remove("TPD_NATIVE_TLS_KEYSTORE");p.environment().remove("TPD_NATIVE_TLS_PASSWORD");
+            return p.start();
+        }
+        static int port(Process p,Path log)throws Exception{
+            long deadline=System.nanoTime()+30_000_000_000L;
+            while(System.nanoTime()<deadline){
+                String s=Files.exists(log)?new String(Files.readAllBytes(log),java.nio.charset.StandardCharsets.UTF_8):"";
+                Matcher m=READY.matcher(s);if(m.find())return Integer.parseInt(m.group(1));
+                check(p.isAlive(),"authority unexpectedly stopped: "+s);
+                Thread.sleep(20);
+            }
+            throw new AssertionError("authority not listening");
+        }
+        static float accepted(Path room,Path log,String t0,String t1,String mode,boolean resumed)throws Exception{
+            Process p=launch(room,log,t0,t1,SEED,mode);
+            try{
+                int port=port(p,log);
+                check(new String(Files.readAllBytes(log),java.nio.charset.StandardCharsets.UTF_8).contains(resumed?"Resumed native authority":"Created native authority"),"actual expected resume/create");
+                try(Remote a=new Remote(port,0,t0);Remote b=new Remote(port,1,t1)){
+                    await(()->stable(a,b),a,b);
+                    float time=a.f().getFloat("time");
+                    int slot=a.f().getInt("dueSlot");Remote act=slot==0?a:b;
+                    int id=player(act.f(),slot).getInt("id");long rev=act.f().getLong("revision");
+                    long seq=act.client.submit(Kind.WAIT,-1,0);check(seq>=0,"actual authenticated wait");
+                    await(()->act.event(id,"WAIT",rev)!=null,a,b);
+                    await(()->stable(a,b),a,b);
+                    return time;
+                }
+            }finally{
+                p.destroy();if(!p.waitFor(15,TimeUnit.SECONDS)){p.destroyForcibly();check(p.waitFor(10,TimeUnit.SECONDS),"subprocess terminated");}
+            }
+        }
+        static void denied(Path room,Path log,String t0,String t1,long seed,String policy,String expected)throws Exception{
+            Process p=launch(room,log,t0,t1,seed,policy);
+            try{
+                check(p.waitFor(30,TimeUnit.SECONDS),"rejected authority exits");
+                String output=new String(Files.readAllBytes(log),java.nio.charset.StandardCharsets.UTF_8);
+                check(p.exitValue()!=0&&output.contains(expected)&&!READY.matcher(output).find(),"rejected before listener: "+output);
+            }finally{if(p.isAlive()){p.destroyForcibly();p.waitFor(10,TimeUnit.SECONDS);}}
+        }
+        public static void main(String[] args)throws Exception{
+            Path base=Files.createTempDirectory("tpd-host-policy-test-");
+            Path normal=base.resolve("normal"),hard=base.resolve("private"),invalid=base.resolve("invalid"),deniedHard=base.resolve("hard-new");
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            float first=accepted(normal,base.resolve("default.log"),t0,t1,null,false);
+            float second=accepted(normal,base.resolve("normal.log"),t0,t1,"normal",true);
+            check(second>=first,"restored native clock does not rewind");
+            Path save=normal.resolve("coop-room-v1.dat");byte[] exact=Files.readAllBytes(save);
+            denied(normal,base.resolve("seed.log"),t0,t1,SEED+1,"normal","Room seed/class/vision arguments");
+            check(Arrays.equals(exact,Files.readAllBytes(save)),"wrong seed does not rewrite checkpoint");
+            denied(invalid,base.resolve("invalid.log"),t0,t1,SEED,"other","Unknown room vision policy");
+            denied(deniedHard,base.resolve("hard-new.log"),t0,t1,SEED,"hard","not admitted yet");
+            check(!Files.exists(invalid)&&!Files.exists(deniedHard),"invalid or unreleased mode creates no room");
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),base.resolve("fixture"),"0.3.2fix1",1006);
+            try(CoopGeneratedRun run=CoopGeneratedRun.startVisionDiagnostic(SEED,HeroClass.WARRIOR,HeroClass.MAGE);
+                CoopRoomStore store=new CoopRoomStore(hard)){
+                store.write(run.checkpoint());
+            }
+            Path privateSave=hard.resolve("coop-room-v1.dat");byte[] privateExact=Files.readAllBytes(privateSave);
+            denied(hard,base.resolve("private-default.log"),t0,t1,SEED,null,"Private vision not admitted");
+            denied(hard,base.resolve("private-normal.log"),t0,t1,SEED,"normal","Private vision not admitted");
+            check(Arrays.equals(privateExact,Files.readAllBytes(privateSave)),"both normal CLI variants preserve unreleased hard checkpoint");
+            System.out.println("PASS seven actual separate host JVM policy, listener, authentication, action and persistence scenarios");
+        }
+    }
+    
+    /** Original generated return encounter. The NPC rejects normal Buffs;
+     * a controlled visibility-field fixture exercises the defensive gate. */
+    public static final class PrivateReturnNpcDisclosureSmoke {
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String mode=args[1];
+            boolean hard=mode.startsWith("hard-"),hidden=mode.endsWith("-invisible"),allowed=!hidden;
+            check(seat==0||seat==1,"seat");
+            check(mode.equals("hard-invisible")||mode.equals("hard-visible")||mode.equals("normal-invisible")||mode.equals("normal-visible"),"fixture mode");
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();
+            java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);
+            int[] id={-1};
+            java.util.concurrent.atomic.AtomicBoolean exercised=new java.util.concurrent.atomic.AtomicBoolean();
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-private-return-npc-"),"0.3.2fix1",1006);
+                    long seed=com.shatteredpixel.shatteredpixeldungeon.actors.CoopDwarfKingRecoverySmoke.seed();
+                    // Execute the original shared-mode route fixture and
+                    // set only an isolated checkpoint's diagnostic policy.
+                    com.watabou.utils.Bundle fixture;
+                    try(CoopGeneratedRun route=CoopGeneratedRun.start(seed,HeroClass.WARRIOR,HeroClass.MAGE)){
+                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopDwarfKingRecoverySmoke.privateReturnD24(route);
+                        id[0]=com.shatteredpixel.shatteredpixeldungeon.actors.CoopHuntressSmoke.GreatShoperConsentSmoke.prepare(route,seat);
+                        fixture=route.checkpoint();
+                    }
+                    if(hard){
+                        com.watabou.utils.Bundle state=fixture.getBundle("party");
+                        com.watabou.utils.Bundle seen=new com.watabou.utils.Bundle();
+                        seen.put("seat0",new String[0]);seen.put("seat1",new String[0]);
+                        state.put("private_vision",true);state.put("personal_type_knowledge",seen);
+                        fixture.put("party",state);
+                    }
+                    try(CoopGeneratedRun run=hard?CoopGeneratedRun.restoreVisionDiagnostic(fixture):CoopGeneratedRun.restore(fixture)){
+                        // Restore intentionally starts disconnected. Prepare both
+                        // seats as in the established native restore fixture.
+                        run.party.inputs().setConnected(0,true);run.party.inputs().setConnected(1,true);
+                        run.party.refreshVision();
+                        check(run.party.privateVision()==hard&&run.party.eligibleReturnBoss(0)==id[0]
+                                &&run.party.eligibleReturnBoss(1)==id[0],"native restored visible return merchant under selected policy: "
+                                +"hard="+run.party.privateVision()+" paused="+run.party.inputs().paused()
+                                +" eligible="+run.party.eligibleReturnBoss(0)+","+run.party.eligibleReturnBoss(1)+" expected="+id[0]);
+                        com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.ShopBoss npc=
+                                (com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.ShopBoss)
+                                        com.shatteredpixel.shatteredpixeldungeon.actors.Actor.findById(id[0]);
+                        check(npc!=null&&npc.invisible==0,"real generated post-victory merchant");
+                        if(hidden)npc.invisible=1; // controlled diagnostic only; normal NPC refuses Buffs
+                        run.party.refreshVision();
+                        check((npc.invisible>0)==hidden&&run.party.canVoteReturnBoss(0,id[0])==allowed
+                                &&run.party.canVoteReturnBoss(1,id[0])==allowed
+                                &&run.party.eligibleReturnBoss(0)==(allowed?id[0]:-1)
+                                &&run.party.eligibleReturnBoss(1)==(allowed?id[0]:-1),"same private capability and native vote gate");
+                        ready.countDown();server.serve(run);
+                        if(!exercised.get())return;
+                        if(!allowed)check(!run.floor.locked&&run.party.inputs().returnBossVote(0)==-1
+                                &&run.party.inputs().returnBossVote(1)==-1
+                                &&com.shatteredpixel.shatteredpixeldungeon.actors.Actor.findById(id[0])==npc,"native NPC and arena unchanged");
+                        else{
+                            boolean found=false;
+                            for(Mob m:run.floor.mobs)if(m.getClass().getSimpleName().equals("GreatShoper"))found=true;
+                            check(found&&run.floor.locked
+                                    &&com.shatteredpixel.shatteredpixeldungeon.actors.Actor.findById(id[0])==null,
+                                    "actual native retirement and reseal");
+                        }
+                    }
+                }catch(Throwable t){failure.set(t);ready.countDown();server.close();}
+            },"private-return-npc-authority");authority.start();
+            try{
+                check(ready.await(120,java.util.concurrent.TimeUnit.SECONDS),"native D20 return fixture ready");
+                if(failure.get()!=null)throw new AssertionError("native D20 return fixture failed",failure.get());
+                try(Remote one=new Remote(server.port(),seat,seat==0?t0:t1);Remote other=new Remote(server.port(),1-seat,seat==0?t1:t0)){
+                    await(()->stable(one,other),one,other);
+                    check(one.f().getInt("returnBossId")== (allowed?id[0]:-1)
+                            &&other.f().getInt("returnBossId")== (allowed?id[0]:-1),"both actual frame capabilities agree");
+                    if(!allowed){
+                        for(Remote r:new Remote[]{one,other})for(JsonValue e:r.f().get("entities"))
+                            check(e.getInt("id")!=id[0],"no hidden NPC actor projection");
+                        float time=one.f().getFloat("time");
+                        for(Remote r:new Remote[]{one,other}){
+                            long bad=r.client.submit(Kind.START_RETURN_BOSS,id[0],0);
+                            check(bad>=0,"authenticated hidden merchant challenge sent");
+                            await(()->r.rejected(bad)||r.ack(bad,false),one,other);
+                            check(!GreatShoperConsentNetworkSmoke.vote(one,0)&&!GreatShoperConsentNetworkSmoke.vote(other,1)
+                                    &&!GreatShoperConsentNetworkSmoke.has(one,"GreatShoper")&&!GreatShoperConsentNetworkSmoke.has(other,"GreatShoper")
+                                    &&one.f().getInt("returnBossId")==-1&&other.f().getInt("returnBossId")==-1
+                                    &&one.f().getFloat("time")==time&&other.f().getFloat("time")==time,"hidden action rejected without vote, spawn or time");
+                        }
+                    }else{
+                        long first=one.client.submit(Kind.START_RETURN_BOSS,id[0],0);
+                        check(first>=0,"first actual authenticated consent");
+                        await(()->one.ack(first,true)&&GreatShoperConsentNetworkSmoke.vote(one,seat)
+                                &&GreatShoperConsentNetworkSmoke.vote(other,seat),one,other);
+                        check(!GreatShoperConsentNetworkSmoke.vote(one,1-seat)&&!GreatShoperConsentNetworkSmoke.vote(other,1-seat)
+                                &&!GreatShoperConsentNetworkSmoke.has(one,"GreatShoper")&&!GreatShoperConsentNetworkSmoke.has(other,"GreatShoper"),"one vote never summons native boss");
+                        long second=other.client.submit(Kind.START_RETURN_BOSS,id[0],0);
+                        check(second>=0,"second actual authenticated consent");
+                        await(()->other.ack(second,true)&&GreatShoperConsentNetworkSmoke.has(one,"GreatShoper")
+                                &&GreatShoperConsentNetworkSmoke.has(other,"GreatShoper"),one,other);
+                        check(one.f().getInt("returnBossId")==-1&&other.f().getInt("returnBossId")==-1
+                                &&!GreatShoperConsentNetworkSmoke.vote(one,seat)&&!GreatShoperConsentNetworkSmoke.vote(other,1-seat)
+                                &&GreatShoperConsentNetworkSmoke.curse(one,seat)&&GreatShoperConsentNetworkSmoke.curse(other,1-seat),
+                                "both sockets see committed native encounter and own curse");
+                    }
+                    exercised.set(true);
+                    System.out.println("PASS native private return merchant "+mode+" seat="+seat);
+                }
+            }finally{server.close();authority.join(15000);
+                if(failure.get()!=null)throw new AssertionError("native return authority failed",failure.get());check(!authority.isAlive(),"authority stopped");}
+        }
+    }
+
 }
