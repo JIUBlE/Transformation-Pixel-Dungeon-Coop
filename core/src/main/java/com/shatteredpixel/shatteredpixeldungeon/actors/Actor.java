@@ -237,6 +237,28 @@ public abstract class Actor implements Bundlable {
 		now -= min;
 	}
 	
+    /**
+     * Multiplicity's native bundle copy normally calls fixTime before restoring
+     * an attacker, then adds the copy at now. Preserve those same relative
+     * actor/buff deadlines without rebasing the shared clock during an attack.
+     * The source and all previously registered actors retain their identity.
+     */
+    public static synchronized void prepareCoopMultiplicityClone(Char clone) {
+        if (CoopParty.active() == null || clone == null || all.contains(clone)) {
+            throw new IllegalArgumentException("Unregistered cooperative Multiplicity clone required");
+        }
+        float min = Float.MAX_VALUE;
+        for (Actor actor : all) min = Math.min(min, actor.time);
+        min = all.isEmpty() ? 0 : (int) min; // same whole-turn rebase as fixTime
+        ((Actor) clone).time -= min;
+        assignNewID(clone);
+        for (Buff buff : clone.buffs()) {
+            if (all.contains(buff)) throw new IllegalStateException("Multiplicity shared a live buff");
+            ((Actor) buff).time -= min;
+            assignNewID(buff);
+        }
+    }
+
 	public static void init() {
 		
 		add( Dungeon.hero );

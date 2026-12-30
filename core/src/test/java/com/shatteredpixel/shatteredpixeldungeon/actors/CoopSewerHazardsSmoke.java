@@ -1021,4 +1021,94 @@ public final class CoopSewerHazardsSmoke {
         }
     }
 
+    /** Actual player command and native ability-landing entry paths, not direct Trap.trigger fixtures. */
+    public static final class CurseLandingSmoke {
+        private static final class Gear {
+            final com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon weapon;
+            final com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor armor;
+            final com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfHaste ring;
+            Gear(Hero h,boolean keepArmor){
+                weapon=new com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Shortsword();weapon.identify(false);weapon.cursed=false;
+                armor=keepArmor?h.belongings.armor:new com.shatteredpixel.shatteredpixeldungeon.items.armor.ClothArmor();armor.identify(false);armor.cursed=false;
+                ring=new com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfHaste();ring.identify(false);ring.cursed=false;
+                h.belongings.weapon=weapon;h.belongings.armor=armor;h.belongings.ring=ring;weapon.activate(h);ring.activate(h);
+            }
+            int count(){return (weapon.cursed?1:0)+(armor.cursed?1:0)+(ring.cursed?1:0);}
+            void verify(CoopParty p,Hero h,boolean malice,boolean effect){
+                check(p.ownerOf(weapon)==h&&p.ownerOf(armor)==h&&p.ownerOf(ring)==h&&weapon.isEquipped(h)&&armor.isEquipped(h)&&ring.isEquipped(h),
+                        "actual independent physical gear stays at its owner");
+                if(!effect){check(count()==0&&weapon.enchantment==null&&armor.glyph==null,"unaffected actual individual gear");return;}
+                if(malice)check(count()==3&&weapon.enchantment!=null&&armor.glyph!=null,"actual native Malice curses all own gear once");
+                else check(count()==1&&!ring.cursed&&(weapon.cursed?weapon.enchantment!=null:armor.glyph!=null),"actual native ordinary trap curse exactly one selected own gear");
+            }
+        }
+        private static final Class<com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Reason> REASON=
+                com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Reason.class;
+        private static int reason(Hero h){return h.buff(REASON)==null?-1:h.buff(REASON).reason;}
+        private static void leap(CoopGeneratedRun r,Hero h){
+            // Controlled reward floor/physical Crown fixture, real pickup and
+            // original class-armor selector/action path with no ability injection.
+            int depth=Dungeon.depth;Dungeon.depth=20;
+            check(r.party.ledger().registerBoss(20,0,33121),"controlled boss receipt");
+            r.floor.drop(new com.shatteredpixel.shatteredpixeldungeon.items.KingsCrown(),h.pos);r.party.refreshVision();int id=-1;
+            for(CoopWorldJournal.HeapView row:r.driver.journal().snapshot(r.party.slotOf(h)).visibleHeaps)if(row.cell==h.pos)id=row.itemHandle;
+            check(id>0,"actual physical crown handle");CoopEquipmentSmoke.act(r,h,Kind.PICKUP_ITEM,id,0,true);Dungeon.depth=depth;
+            CoopEquipmentSmoke.act(r,h,Kind.CHOOSE_ARMOR_ABILITY,1,0,true);
+            check(h.armorAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.warrior.HeroicLeap,"actual native HeroicLeap choice");
+        }
+        public static void main(String[] args)throws Exception{
+            int s=Integer.parseInt(args[0]);boolean malice=args[1].equals("malice");String mode=args[2];
+            boolean jump=mode.equals("leap"),downed=mode.equals("downed"),flying=mode.equals("flight"),visible=mode.equals("visible");
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-curse-landing-"),"0.3.2fix1",1006);
+            HeroClass first=jump&&s==0?HeroClass.WARRIOR:HeroClass.FRIAR,second=jump&&s==1?HeroClass.WARRIOR:HeroClass.FRIAR;
+            try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,first,second)){
+                CoopTransitionSmoke.clearThreats(r);Hero h=r.party.heroes()[s],p=r.party.heroes()[1-s];
+                if(jump)leap(r,h);
+                int c=CoopWandAreaSmoke.blastCenter(r),start=c-(jump?3:1),other=c+2*r.floor.width();
+                moveFixture(r,h,start);moveFixture(r,p,other);r.party.refreshVision();
+                Gear own=new Gear(h,jump),peer=new Gear(p,false);
+                for(Hero member:r.party.heroes())if(member.buff(REASON)!=null){member.buff(REASON).reason=100;Actor.rebaseCoopActor(member.buff(REASON),999f);}
+                com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon ground=new com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Dagger();ground.identify(false);ground.cursed=false;
+                com.shatteredpixel.shatteredpixeldungeon.items.Heap heap=r.floor.drop(ground,c);
+                check(heap.pos==c&&heap.items.contains(ground),"physical shared heap before hidden pressure activation");
+                Trap trap=malice?new MaliceTrap():new CursingTrap();
+                Level.set(c,visible?Terrain.TRAP:Terrain.SECRET_TRAP);r.floor.setTrap(trap,c);
+                if(visible)trap.reveal();else trap.hide();r.party.refreshVision();
+                check(Actor.findChar(c)==null&&h.fieldOfView[c]&&trap.active&&trap.visible==visible,"actual legal trap cell in private vision");
+                if(!visible)for(int slot=0;slot<2;slot++)check(!containsTrap(r.driver.journal().snapshot(slot).traps(),c),"hidden identity not disclosed before move or ability");
+                if(flying){com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff.affect(h,com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Levitation.class,50f);check(h.flying,"native flying state");}
+                if(downed){h.HP=1;h.damage(h.HT*4,new RockfallTrap(),DamageTag.UNAVOIDABLE);check(r.party.incapacitated(h),"native downed body");}
+                int sanity=reason(h),peerSanity=reason(p);long peerSpend=p.actionSpendCount(),spent=h.actionSpendCount();
+                if(downed){
+                    float time=Actor.absoluteTime();
+                    check(!r.party.inputs().submit(s,++CoopTransitionSmoke.seq,r.party.inputs().epoch(),Kind.CELL,c,0)
+                            &&h.actionSpendCount()==spent&&Actor.absoluteTime()==time&&h.pos==start&&trap.active&&!ground.cursed,
+                            "actual downed input rejects before cell trap or time mutation");
+                }else{
+                    CoopDartSearchSmoke.untilDecision(r,h);peerSpend=p.actionSpendCount();spent=h.actionSpendCount();
+                    check(CoopFloorDriver.safeAbilityLanding(h,c),"actual supported exact-class landing, even when hidden");
+                    if(jump){
+                        com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor a=(com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor)h.belongings.armor;a.charge=100;
+                        float charge=a.charge,expected=h.armorAbility.chargeUse(h);
+                        check(com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.warrior.HeroicLeap.canAimForCoop(h,c),"actual original leap target permitted");
+                        CoopEquipmentSmoke.act(r,h,Kind.TARGET_ARMOR_ABILITY,c,0,true);
+                        check(Math.abs(a.charge-(charge-expected))<.001f&&r.driver.recovery(s)!=null,"actual charged native leap and recovery");
+                    }else CoopEquipmentSmoke.act(r,h,Kind.CELL,c,0,true);
+                    check(h.pos==c&&h.actionSpendCount()==spent+1&&p.actionSpendCount()==peerSpend&&p.pos==other,"actual landing exactly one owner action, independent peer clock and position");
+                    check(r.driver.journal().snapshot(s).player(s).cell==c&&r.driver.journal().snapshot(1-s).player(s).cell==c,"both actual authority views agree on landing");
+                }
+                boolean affects=!downed&&!flying;
+                own.verify(r.party,h,malice,affects);peer.verify(r.party,p,malice,false);
+                check(ground.cursed==affects&&heap.items.contains(ground)&&r.party.ownerOf(ground)==null,"actual shared heap cursed only on physical activation, never moved into inventory");
+                if(affects){
+                    check(!trap.active&&trap.visible&&r.floor.map[c]==Terrain.INACTIVE_TRAP&&ground.enchantment!=null,
+                            "actual native pressure reveals/disarms trap and shared curse");
+                    check(containsTrap(r.driver.journal().snapshot(s).traps(),c),"actual native icon disclosed only after entry");
+                }else check(trap.active&&!ground.cursed,"no native pressure from flying or downed");
+                check(reason(h)==sanity-(affects&&!jump?20:0)&&reason(p)==peerSanity,"actual original Reason both trap+equip cost only affected Friar");
+                check(Dungeon.hero==r.party.heroes()[0],"no global hero swapping");
+            }
+            System.out.println("PASS actual original curse landing seat="+s+" trap="+args[1]+" mode="+mode);
+        }
+    }
 }

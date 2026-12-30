@@ -44,13 +44,24 @@ public class Overgrowth extends Armor.Glyph {
 		float procChance = 1/20f * procChanceMultiplier(defender);
 		if ( Random.Float() < procChance ) {
 
-			Plant p = ((Plant.Seed) Generator.randomUsingDefaults(Generator.Category.SEED)).couch(defender.pos, null);
+            CoopParty party = CoopParty.active();
+            Hero wearer = party != null && defender instanceof Hero && party.contains(defender)
+                    ? (Hero) defender : null;
+            Hero cloneOwner = party != null && defender instanceof ShadowClone.ShadowAlly
+                    ? ShadowClone.coopCopiedArmorOwner((ShadowClone.ShadowAlly) defender, armor) : null;
+            Hero source = wearer != null ? wearer : cloneOwner;
+            Plant p = (source == null ? (Plant.Seed) Generator.randomUsingDefaults(Generator.Category.SEED)
+                    : Generator.randomDefaultSeedForCoop(source)).couch(defender.pos, null);
 			
 			//momentarily revoke warden benefits, otherwise this curse would be incredibly powerful
             if(CoopParty.active()!=null&&defender instanceof ShadowClone.ShadowAlly){
                 ShadowClone.ShadowAlly clone=(ShadowClone.ShadowAlly)defender;
-                Hero owner=ShadowClone.coopCopiedArmorOwner(clone,armor);
-                p.activateFromShadowOvergrowth(clone,owner);
+                p.activateFromShadowOvergrowth(clone,cloneOwner);
+            } else if (wearer != null) {
+                HeroSubClass subclass = wearer.subClass;
+                if (subclass.is(HeroSubClass.WARDEN)) wearer.subClass = HeroSubClass.NONE;
+                try { p.activateFromWearerOvergrowth(wearer); }
+                finally { wearer.subClass = subclass; }
             }else if (defender instanceof Hero && ((Hero) defender).subClass.is(HeroSubClass.WARDEN)){
 				HeroSubClass subclass = ((Hero)defender).subClass;
 				((Hero) defender).subClass = HeroSubClass.NONE;

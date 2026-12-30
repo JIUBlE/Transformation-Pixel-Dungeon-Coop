@@ -170,6 +170,19 @@ public abstract class Plant implements Bundlable {
         activateCombatForCoop(clone,owner);
     }
 
+    /** The native cursed armor activates a default plant directly on its
+     * actual wearer, not on a planted tile. Harmful area effects are sourced
+     * to that wearer and obey the room's usual live friendly-fire consent. */
+    public final void activateFromWearerOvergrowth(Hero wearer) {
+        CoopParty party = CoopParty.active();
+        if (party == null || wearer == null || !party.contains(wearer)
+                || !wearer.isAlive() || party.incapacitated(wearer) || wearer.pos != pos
+                || com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(wearer)) {
+            return;
+        }
+        activateCombatForCoop(wearer, wearer);
+    }
+
     protected void activateCombatForCoop(Char target,Hero owner){activate(target);}
 
 	

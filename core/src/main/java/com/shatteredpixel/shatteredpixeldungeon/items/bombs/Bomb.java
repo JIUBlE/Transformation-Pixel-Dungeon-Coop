@@ -514,10 +514,26 @@ public class Bomb extends Item {
         }
     }
 
+    /** Exact ordinary natural trap retains its original anonymous Bomb
+     * callback, damage, terrain and heap behavior but has no hero caster.
+     * In particular a trap triggered by another actor cannot borrow the
+     * primary hero's BOMB_MANIAC or SHOCK_BOMB ranks. */
+    public final void explodeForNaturalTrap(com.shatteredpixel.shatteredpixeldungeon.levels.traps.ExplosiveTrap trap){
+        CoopParty party=CoopParty.active();
+        if(party==null||trap==null||trap.getClass()!=com.shatteredpixel.shatteredpixeldungeon.levels.traps.ExplosiveTrap.class
+                ||trap.reclaimed||getClass().getEnclosingClass()!=trap.getClass()||fuse!=null
+                ||Dungeon.level==null||!Dungeon.level.insideMap(trap.pos))
+            throw new IllegalStateException("Invalid native unowned explosive trap");
+        explodeNative(trap.pos,null,party);
+    }
+
 	public void explode(int cell){
+        explodeNative(cell,Dungeon.hero,null);
+    }
+
+    private void explodeNative(int cell,Hero hero,CoopParty environment){
 		//We're blowing up, so no need for a fuse anymore.
 		this.fuse = null;
-		Hero hero = Dungeon.hero;
 
 		Sample.INSTANCE.play( Assets.Sounds.BLAST );
 
@@ -559,14 +575,15 @@ public class Bomb extends Item {
 				//destroys items / triggers bombs caught in the blast.
 				Heap heap = Dungeon.level.heaps.get(i);
 				if (heap != null) {
-					heap.explode();
+                    if(environment==null)heap.explode();
+                    else heap.explodeFromNaturalBlast();
 				}
 			}
 			
 			for (Char ch : affectedChars){
 
 				//if they have already been killed by another bomb
-				if(!ch.isAlive()){
+				if(!ch.isAlive()||environment!=null&&environment.incapacitated(ch)){
 					continue;
 				}
 
@@ -596,13 +613,14 @@ public class Bomb extends Item {
 			for (int p = 0; p < PathFinder.NEIGHBOURS9.length; p++) {
 				int i = cell + PathFinder.NEIGHBOURS9[p];
 				if (Dungeon.level.destroyRegionDeco(i)){
-					Splash.at(i, 0x555555, 10);
+                    if(environment==null||ShatteredPixelDungeon.scene() instanceof GameScene)Splash.at(i, 0x555555, 10);
 					Sample.INSTANCE.play( Assets.Sounds.MINE, 0.6f );
 					GameScene.updateMap(i);
 					terrainAffected = true;
 				}
 			}
-			if (terrainAffected) {
+            if(environment!=null)environment.refreshVision();
+			else if (terrainAffected) {
 				Dungeon.observe();
 			}
 		}

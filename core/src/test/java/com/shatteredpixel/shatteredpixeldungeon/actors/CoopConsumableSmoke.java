@@ -6703,8 +6703,10 @@ public final class CoopConsumableSmoke {
             }else if(index==5){
                 ToxicGas gas=(ToxicGas)Dungeon.level.blobs.get(ToxicGas.class);due(gas);
                 int hp=h.HP;check(gas.provenOwnerAt(h.pos)==h,"actual restored Stench current source");
-                check(driver.advanceOne()==CoopFloorDriver.Result.ADVANCED&&hp-h.HP==1+Dungeon.scalingDepth()/5
-                        &&gas.provenOwnerAt(h.pos)==h,"actual restored native gas actor evolves and harms its true wearer");
+                int shield=h.shielding(),cell=h.pos,vol=gas.cur[cell];boolean immune=h.isImmune(ToxicGas.class);
+                CoopFloorDriver.Result result=driver.advanceOne();
+                check(result==CoopFloorDriver.Result.ADVANCED&&hp-h.HP==1+Dungeon.scalingDepth()/5
+                        &&gas.provenOwnerAt(h.pos)==h,"actual restored native gas actor evolves and harms its true wearer result="+result+" loss="+(hp-h.HP)+" expected="+(1+Dungeon.scalingDepth()/5)+" shield="+shield+"/"+h.shielding()+" immune="+immune+" pos="+cell+"/"+h.pos+" volume="+vol+"/"+gas.cur[h.pos]+" source="+gas.provenOwnerAt(h.pos)+" buffs="+h.buffs());
             }
         }
         private static void revoke(){
@@ -6813,6 +6815,322 @@ public final class CoopConsumableSmoke {
                 else{prepare(seat,index,mode.equals("existing"),ff,mode.equals("suppressed")||mode.equals("random-mode"));
                     attack(mode,ff);if(mode.equals("write"))save(path);else if(mode.equals("revoke"))revoke();}
             }finally{if(party!=null)party.close();Actor.clear();Dungeon.hero=null;Dungeon.level=null;}
+        }
+    }
+
+    public static final class TowerMultiplicitySmoke {
+        private static final Class<?> CURSE=com.shatteredpixel.shatteredpixeldungeon.items.armor.curses.Multiplicity.class;
+        private static final class Roll extends java.util.Random {
+            final boolean mirror; int branch,pool,roll;
+            Roll(boolean mirror){super(278L);this.mirror=mirror;}
+            boolean at(String type,String method){
+                for(StackTraceElement e:Thread.currentThread().getStackTrace())
+                    if(e.getClassName().endsWith("."+type)&&e.getMethodName().equals(method))return true;
+                return false;
+            }
+            @Override public float nextFloat(){
+                if(at("RuneSpinner","rollArmorCurse")){roll++;return .009f;}
+                return super.nextFloat();
+            }
+            @Override public int nextInt(int bound){
+                if(at("RuneSpinner","randomArmorCurse")){
+                    check(bound==TowerRuneCurseSmoke.CURSES.length,"full native curse pool");pool++;return 4;
+                }
+                if(at("Multiplicity","proc")&&bound==2&&branch==0){branch++;return mirror?0:1;}
+                return super.nextInt(bound);
+            }
+        }
+        private static int seat; private static boolean mirror,fractional;
+        private static CoopParty party; private static CoopFloorDriver driver;
+        private static com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.RuneSpinner source;
+        private static com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob copy;
+        private static final Class<com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Bless> BLESS=com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Bless.class;
+        public static void prepare(int s,boolean existing)throws Exception{
+            seat=s;TowerRuneCurseSmoke.prepare(s,4,existing,false,false);
+            party=TowerRuneCurseSmoke.party;driver=TowerRuneCurseSmoke.driver;source=TowerRuneCurseSmoke.spinner;
+            // Original curse needs at least one unoccupied spawn neighbor.
+            // Use real dry legal geometry with a shared line of sight.
+            int center=-1,attacker=-1,peer=-1;
+            outer:for(int i=0;i<Dungeon.level.length();i++)if(TowerRuneCurseSmoke.free(i)&&!Dungeon.level.water[i]){
+                for(int off:com.watabou.utils.PathFinder.NEIGHBOURS4)
+                    if(TowerRuneCurseSmoke.free(i+off)&&TowerRuneCurseSmoke.free(i-off)){
+                        int eligible=0;
+                        for(int step:com.watabou.utils.PathFinder.NEIGHBOURS8)
+                            if(TowerRuneCurseSmoke.free(i+step)&&step!=off&&step!=-off)eligible++;
+                        if(eligible>=2){center=i;attacker=i+off;peer=i-off;break outer;}
+                    }
+            }
+            check(center>=0,"actual native spawn space for both Multiplicity outcomes");
+            party.heroes()[seat].pos=center;party.heroes()[1-seat].pos=peer;source.pos=attacker;
+            source.aggro(party.heroes()[seat]);party.refreshVision();
+        }
+        public static CoopParty networkParty(){return party;}
+        public static int networkActor(){return source.id();}
+        public static int[] originalMobs(){return Dungeon.level.mobs.stream().mapToInt(Actor::id).toArray();}
+        private static void proveCopy() {
+            Hero h=party.heroes()[seat],p=party.heroes()[1-seat];
+            check(copy!=source&&copy.id()!=source.id()&&Actor.findById(source.id())==source
+                    &&Actor.findById(copy.id())==copy&&Actor.findChar(copy.pos)==copy
+                    &&Dungeon.level.mobs.contains(copy)&&copy.HP==copy.HT,
+                    "native new mob registration, cell occupancy, HP and distinct identity");
+            check(h.belongings.armor().glyph.getClass()==CURSE&&h.belongings.armor().cursed
+                    &&p.belongings.armor().glyph==null&&party.ownerOf(h.belongings.armor())==h,
+                    "actual physical wearer only");
+            if(mirror){
+                check(copy instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.MirrorImage
+                        &&((CoopParty.OwnedSummon)copy).summonOwner()==h
+                        &&copy.alignment==Char.Alignment.ALLY&&copy.HT==1,
+                        "native MirrorImage bound to actual seat, not host");
+            }else{
+                check(copy.getClass()==source.getClass()&&copy.alignment==Char.Alignment.ENEMY
+                        &&copy.buff(BLESS)!=null&&source.buff(BLESS)!=null
+                        &&copy.buff(BLESS)!=source.buff(BLESS)
+                        &&copy.buff(BLESS).id()!=source.buff(BLESS).id()
+                        &&Actor.findById(copy.buff(BLESS).id())==copy.buff(BLESS)
+                        &&Actor.findById(source.buff(BLESS).id())==source.buff(BLESS)
+                        &&copy.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.PinCushion.class)==null
+                        &&source.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.PinCushion.class)!=null
+                        &&source.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.PinCushion.class).getStuckItems().size()==1,
+                        "actual clone retains native independent buff, hostile identity and actor registration");
+            }
+        }
+        private static void trigger(boolean existing)throws Exception{
+            Buff.affect(source,BLESS,20f);
+            com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.ThrowingStone projectile=new com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.ThrowingStone();
+            Buff.affect(source,com.shatteredpixel.shatteredpixeldungeon.actors.buffs.PinCushion.class).stick(projectile);
+            if(fractional)Actor.rebaseCoopActor(source,2.375f); // controlled test actor deadline, actual original attack below
+            source.HP=Math.max(1,source.HT/2);
+            TowerRuneCurseSmoke.due(source);
+            float clock=Actor.absoluteTime()+source.cooldown(),before=Actor.now();
+            com.watabou.utils.Bundle schedule=Actor.coopSchedule().getBundle("actors");
+            float min=Float.MAX_VALUE;
+            for(String key:schedule.getKeys())min=Math.min(min,schedule.getBundle(key).getFloat("time"));
+            min=(int)min;
+            float sourceTime=schedule.getBundle(Integer.toString(source.id())).getFloat("time");
+            float buffTime=schedule.getBundle(Integer.toString(source.buff(BLESS).id())).getFloat("time");
+            java.util.Set<com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob> previous=new java.util.HashSet<>(Dungeon.level.mobs);
+            Roll rng=new Roll(mirror);
+            com.watabou.utils.Random.pushGenerator(rng);
+            try{check(driver.advanceOne()==CoopFloorDriver.Result.ADVANCED,"actual native attack triggers Multiplicity");}
+            finally{com.watabou.utils.Random.popGenerator();}
+            java.util.List<com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob> added=new java.util.ArrayList<>();
+            for(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob mob:Dungeon.level.mobs)
+                if(!previous.contains(mob))added.add(mob);
+            check(added.size()==1&&rng.branch==1&&rng.pool==(existing?0:1)&&rng.roll==(existing?0:1),
+                    "exact one original branch and one copy, native full unfiltered curse draw: added="+added.size()+" branch="+rng.branch+" pool="+rng.pool+" roll="+rng.roll+" glyph="+party.heroes()[seat].belongings.armor().glyph);
+            copy=added.get(0);proveCopy();
+            check(source.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.PinCushion.class).getStuckItems().get(0)==projectile,
+                    "original native stuck projectile identity not duplicated or dropped");
+            check(Math.abs(Actor.absoluteTime()-clock)<.0001f&&Actor.now()==sourceTime&&Actor.now()>=before
+                    &&Math.abs(source.cooldown()-1f)<.0001f&&source.HP<source.HT,
+                    "source attack and shared clock conserved");
+            if(!mirror)check(Math.abs(copy.cooldown()-(sourceTime-min))<.0001f
+                            &&Math.abs(copy.buff(BLESS).cooldown()-(buffTime-min))<.0001f,
+                    "exact original whole-turn-normalized copied native deadlines without global rebase");
+            else check(copy.cooldown()==0f&&copy.buff(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.MirrorImage.MirrorInvis.class)!=null,
+                    "original zero-delay image and native invisibility");
+            System.out.println("PASS actual native Multiplicity branch seat="+seat+" mirror="+mirror+" source="+source.id()+" clone="+copy.id()+" clock="+clock+" cloneDue="+copy.cooldown());
+        }
+        private static void save(java.nio.file.Path path)throws Exception{
+            java.util.Map<Integer,com.shatteredpixel.shatteredpixeldungeon.levels.Level> levels=new java.util.HashMap<>();levels.put(Dungeon.depth,Dungeon.level);
+            com.watabou.utils.Bundle b=new com.watabou.utils.Bundle();b.put("game",Dungeon.coopGameBundle());b.put("peer",party.heroes()[1]);b.put("floor",Dungeon.level);
+            b.put("party",party.checkpoint(levels));b.put("schedule",Actor.coopSchedule());b.put("driver",driver.checkpoint());b.put("rng",com.watabou.utils.Random.coopBaseState());
+            b.put("source",source.id());b.put("copy",copy.id());b.put("time",Actor.absoluteTime());
+            b.put("copyClock",copy.cooldown());b.put("sourceClock",source.cooldown());
+            try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore store=new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(path)){store.write(b);}
+        }
+        private static void actCopy(){
+            source.postpone(50f);TowerRuneCurseSmoke.due(copy);
+            float next=Actor.absoluteTime()+copy.cooldown();
+            int id=copy.id(), sourceID=source.id();int oldCell=copy.pos;
+            // Keep the saved actor real. Test fixture supplies HP only after
+            // exact save validation; no gear or native action bypass.
+            check(driver.advanceOne()==CoopFloorDriver.Result.ADVANCED&&Actor.absoluteTime()==next
+                    &&Actor.findById(sourceID)==source
+                    &&(Actor.findById(id)==copy?copy.cooldown()>0||copy.pos!=oldCell:!copy.isAlive()),
+                    "actual new native actor independently spends or resolves its original action");
+        }
+        private static void restore(java.nio.file.Path path)throws Exception{
+            try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore store=new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(path)){
+                com.watabou.utils.Bundle b=store.read();Dungeon.restoreCoopGameBundle(b.getBundle("game"));Hero companion=(Hero)b.get("peer");companion.enableIndependentQuickSlots();
+                com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerLevel floor=(com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerLevel)b.get("floor");
+                java.util.Map<Integer,com.shatteredpixel.shatteredpixeldungeon.levels.Level> levels=new java.util.HashMap<>();levels.put(Dungeon.depth,floor);
+                Dungeon.installCoopRestoredLevel(floor,companion);party=TowerRuneSpinnerSmoke.party=TowerChaosSmoke.party=CoopParty.restoreCheckpoint(floor,Dungeon.hero,companion,b.getBundle("party"),b.getBundle("schedule"),levels);
+                driver=TowerRuneSpinnerSmoke.driver=TowerChaosSmoke.driver=new CoopFloorDriver(party,null,b.getBundle("driver"));TowerChaosSmoke.tower=floor;
+                party.inputs().setConnected(0,true);party.inputs().setConnected(1,true);com.watabou.utils.Random.restoreCoopBase(b.getLong("rng"));
+                source=(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.RuneSpinner)Actor.findById(b.getInt("source"));
+                copy=(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob)Actor.findById(b.getInt("copy"));
+                check(copy!=null&&source!=null&&Actor.absoluteTime()==b.getFloat("time")&&copy.cooldown()==b.getFloat("copyClock")&&source.cooldown()==b.getFloat("sourceClock"),"fresh JVM exact native actor IDs and deadlines");
+                proveCopy();
+                for(Hero h:party.heroes())h.HP=h.HT=500;
+                actCopy();System.out.println("PASS fresh JVM actual independent Multiplicity actor seat="+seat+" mirror="+mirror);
+            }
+        }
+        public static void main(String[] args)throws Exception{
+            String mode=args[0];seat=Integer.parseInt(args[1]);mirror=Boolean.parseBoolean(args[2]);fractional=mode.contains("fractional");
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-multiplicity-"),"0.3.2fix1",1006);
+            try{
+                if(mode.equals("read"))restore(Paths.get(args[3]));
+                else{boolean existing=!mode.equals("new");prepare(seat,existing);trigger(existing);
+                    if(mode.startsWith("write"))save(Paths.get(args[3]));else actCopy();}
+            }finally{if(party!=null)party.close();Actor.clear();Dungeon.hero=null;Dungeon.level=null;}
+        }
+    }
+
+    public static final class TowerOvergrowthSmoke {
+        private static final class Roll extends java.util.Random {
+            final float seedRoll;final boolean poison;int seedDraws,curseDraws;
+            Roll(float seedRoll,boolean poison){super(8742L);this.seedRoll=seedRoll;this.poison=poison;}
+            private boolean at(String type,String method){
+                for(StackTraceElement e:Thread.currentThread().getStackTrace())
+                    if(e.getClassName().endsWith("."+type)&&e.getMethodName().equals(method))return true;
+                return false;
+            }
+            @Override public float nextFloat(){
+                if(at("RuneSpinner","rollArmorCurse"))return .009f;
+                if(at("Generator","randomDefaultSeedForCoop")&&at("Random","chances")){seedDraws++;return seedRoll;}
+                return super.nextFloat();
+            }
+            @Override public int nextInt(int bound){
+                if(at("RuneSpinner","randomArmorCurse")){
+                    check(bound==TowerRuneCurseSmoke.CURSES.length,"complete native curse selection");
+                    curseDraws++;return 6;
+                }
+                if(at("Spinner","applyPoisonOnHit")&&bound==2)return poison?0:1;
+                return super.nextInt(bound);
+            }
+        }
+        private static int seat,index;private static boolean ff,warden,randomMode,mixed,peerRandom;
+        private static CoopParty party;private static CoopFloorDriver driver;
+        private static com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.RuneSpinner spinner;
+        private static Hero h(){return party.heroes()[seat];}
+        private static Hero p(){return party.heroes()[1-seat];}
+        public static CoopParty networkParty(){return party;}
+        public static int networkActor(){return spinner.id();}
+        public static void prepare(int s,boolean existing,boolean friendly)throws Exception{
+            seat=s;ff=friendly;
+            TowerRuneCurseSmoke.prepare(s,6,existing,friendly,false);
+            party=TowerRuneCurseSmoke.party;driver=TowerRuneCurseSmoke.driver;spinner=TowerRuneCurseSmoke.spinner;
+            com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Fire fire=(com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Fire)Dungeon.level.blobs.get(com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Fire.class);
+            if(fire!=null)fire.fullyClear();
+        }
+        private static void configure(){
+            if(warden){h().heroClass=HeroClass.HUNTRESS;h().subClass=HeroSubClass.WARDEN;}
+            if(randomMode){h().randomMode=true;p().randomMode=false;}else if(peerRandom){h().randomMode=false;p().randomMode=true;}
+            if(index==10){Buff.prolong(h(),Weakness.class,50f);Buff.prolong(p(),Weakness.class,50f);}
+            
+        }
+        private static void verify(int priorCell,int peerCell){
+            Hero h=h(),p=p();
+            check(p.pos==peerCell&&p.belongings.armor().glyph==null&&!p.belongings.armor().cursed
+                    &&h.belongings.armor().glyph instanceof com.shatteredpixel.shatteredpixeldungeon.items.armor.curses.Overgrowth
+                    &&h.belongings.armor().cursed&&party.ownerOf(h.belongings.armor())==h
+                    &&(!warden||h.subClass==HeroSubClass.WARDEN),
+                    "original actual wearer only and original Warden restored");
+            switch(index){
+                case 1:{
+                    com.shatteredpixel.shatteredpixeldungeon.plants.Sungrass.Health health=h.buff(com.shatteredpixel.shatteredpixeldungeon.plants.Sungrass.Health.class);
+                    check(health!=null&&health.iconTextDisplay().equals(Integer.toString(h.HT))
+                            &&p.buff(com.shatteredpixel.shatteredpixeldungeon.plants.Sungrass.Health.class)==null
+                            &&h.buff(Healing.class)==null,"native Sungrass Health vs Warden bonus, actual wearer only");break;
+                }
+                case 2:check(h.pos!=priorCell,"native Fadeleaf relocates actual owner, not other seat/floor");break;
+                case 3:check(spinner.buff(Frost.class)!=null&&(p.buff(Frost.class)!=null)==ff
+                        &&Blob.volumeAt(priorCell,com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Fire.class)==0
+                        &&h.buff(FrostImbue.class)==null,
+                        "native Icecap original radius, self heat extinguished, no Warden bonus, teammate only consent");break;
+                case 4:{
+                    com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Fire fire=(com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Fire)Dungeon.level.blobs.get(com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Fire.class);
+                    check(fire!=null&&fire.cur[h.pos]==2&&fire.provenOwnerAt(h.pos)==h&&h.buff(FireImbue.class)==null,
+                            "native original Firebloom dose 2 and exact armor wearer source");break;
+                }
+                case 5:{
+                    Poison poison=h.buff(Poison.class);
+                    check(poison!=null&&poison.responsibleChar(h)==(mixed?null:h)
+                            &&p.buff(Poison.class)==null&&h.buff(ToxicImbue.class)==null,
+                            "native Sorrowmoss source (or truthful actual mixed Spinner poison), no Warden benefit");break;
+                }
+                case 6:check(h.buff(com.shatteredpixel.shatteredpixeldungeon.plants.Swiftthistle.TimeBubble.class)!=null
+                        &&h.buff(com.shatteredpixel.shatteredpixeldungeon.plants.Swiftthistle.TimeBubble.class).remainingTurns()==7f
+                        &&p.buff(com.shatteredpixel.shatteredpixeldungeon.plants.Swiftthistle.TimeBubble.class)==null
+                        &&h.buff(Haste.class)==null,"native original personal 7-turn TimeBubble, no Warden haste");break;
+                case 7:check(h.buff(Blindness.class)!=null&&h.buff(Cripple.class)!=null&&h.buff(Invisibility.class)==null
+                        &&p.buff(Blindness.class)==null&&p.buff(Cripple.class)==null,"native Blindweed owner debuffs, no Warden invisibility");break;
+                case 8:check(h.buff(Vertigo.class)!=null&&h.buff(Levitation.class)==null&&p.buff(Vertigo.class)==null,"native Stormvine actual Vertigo, no Warden levitation");break;
+                case 9:{
+                    com.shatteredpixel.shatteredpixeldungeon.plants.Earthroot.Armor root=h.buff(com.shatteredpixel.shatteredpixeldungeon.plants.Earthroot.Armor.class);
+                    check(root!=null&&root.getLevel()>0&&root.getLevel()<=h.HT
+                            &&p.buff(com.shatteredpixel.shatteredpixeldungeon.plants.Earthroot.Armor.class)==null
+                            &&h.buff(Barkskin.class)==null,"native Earthroot armor and actual absorbed incoming damage, no Warden Barkskin");break;
+                }
+                case 10:check(h.buff(Weakness.class)==null&&p.buff(Weakness.class)!=null&&h.buff(BlobImmunity.class)==null,"native Mageroyal cures only wearer, no Warden gas immunity");break;
+                case 11:check(h.buff(Bless.class)!=null&&p.buff(Bless.class)==null&&h.buff(Recharging.class)==null,"native Starflower blessing on wearer only, no Warden recharge");break;
+                default:throw new AssertionError("invalid actual original default seed index");
+            }
+        }
+        private static void run(boolean existing)throws Exception{
+            configure();TowerRuneCurseSmoke.due(spinner);
+            if(index==3){
+                // Isolate the real native counter-element: seed after all
+                // fixture waits so only this actual attack can extinguish it.
+                com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Fire fire=com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Fire.seedFromCast(h().pos,2,h());
+                com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene.add(fire);fire.postpone(20f);
+                check(Blob.volumeAt(h().pos,com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Fire.class)==2,"actual live Fire before Icecap");
+            }
+            int cell=h().pos,other=p().pos;
+            float[] weights=com.shatteredpixel.shatteredpixeldungeon.items.Generator.Category.SEED.defaultProbs;
+            check(weights.length==12&&weights[0]==0&&weights[11]==1,"complete original default native seed pool incl zero Rotberry");
+            float sum=0,start=0;
+            for(int i=0;i<weights.length;i++){if(i<index)start+=weights[i];sum+=weights[i];}
+            float seedRoll=(randomMode||peerRandom)?.93f:(start+weights[index]/2f)/sum;
+            Roll rng=new Roll(seedRoll,mixed);
+            com.watabou.utils.Random.pushGenerator(rng);
+            try{check(driver.advanceOne()==CoopFloorDriver.Result.ADVANCED&&spinner.cooldown()==1f,"actual native RuneSpinner attack with exact original turn");}
+            finally{com.watabou.utils.Random.popGenerator();}
+            check(rng.seedDraws==1&&rng.curseDraws==(existing?0:1)&&!com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor.Glyph.forcedCurseProcPending(h()),
+                    "one native unchanged default seed draw, no forced curse leakage");
+            verify(cell,other);
+            System.out.println("PASS actual native Overgrowth seat="+seat+" seed="+index+" Warden="+warden+" randomMode="+randomMode+" mixed="+mixed+" FF="+ff);
+        }
+        private static void restored(java.nio.file.Path path)throws Exception{
+            TowerRuneCurseSmoke.seat=seat;TowerRuneCurseSmoke.index=6;
+            TowerRuneCurseSmoke.restore(path);
+            party=TowerRuneCurseSmoke.party;driver=TowerRuneCurseSmoke.driver;spinner=TowerRuneCurseSmoke.spinner;
+            spinner.postpone(50f);Hero hero=h();
+            if(index==4){
+                com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Fire fire=(com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Fire)Dungeon.level.blobs.get(com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Fire.class);
+                check(fire!=null&&fire.cur[hero.pos]==2&&fire.provenOwnerAt(hero.pos)==hero,"fresh JVM signed native Overgrowth fire dose");
+                TowerRuneCurseSmoke.due(fire);
+                check(driver.advanceOne()==CoopFloorDriver.Result.ADVANCED&&hero.buff(Burning.class)!=null
+                        &&hero.buff(Burning.class).responsibleChar(hero)==hero,"real restored native Fire actor applies actual wearer Burning");
+            }else if(index==5){
+                Poison poison=hero.buff(Poison.class);
+                check(poison!=null&&poison.responsibleChar(hero)==hero,"fresh JVM exact native Sorrowmoss owner");
+                TowerRuneCurseSmoke.due(poison);int hp=hero.HP;
+                check(driver.advanceOne()==CoopFloorDriver.Result.ADVANCED&&hero.HP<hp
+                        &&poison.responsibleChar(hero)==hero,"native restored Poison tick and wearer source");
+            }else if(index==6){
+                com.shatteredpixel.shatteredpixeldungeon.plants.Swiftthistle.TimeBubble bubble=hero.buff(com.shatteredpixel.shatteredpixeldungeon.plants.Swiftthistle.TimeBubble.class);
+                check(bubble!=null&&bubble.remainingTurns()==7f&&p().buff(com.shatteredpixel.shatteredpixeldungeon.plants.Swiftthistle.TimeBubble.class)==null,
+                        "fresh JVM actual wearer native private TimeBubble");
+                TowerChaosSmoke.due(seat);
+                long peerSpends=p().actionSpendCount();
+                check(party.inputs().submit(seat,party.inputs().lastSequence(seat)+1,party.inputs().epoch(),Kind.WAIT,-1)
+                        &&driver.advanceOne()==CoopFloorDriver.Result.ADVANCED&&bubble.remainingTurns()<7f
+                        &&p().actionSpendCount()==peerSpends,"native actual solo wearer WAIT progresses only its bubble");
+            }
+            System.out.println("PASS fresh JVM native Overgrowth subsequent actual effect seat="+seat+" seed="+index);
+        }
+        public static void main(String[] args)throws Exception{
+            String mode=args[0];seat=Integer.parseInt(args[1]);index=Integer.parseInt(args[2]);ff=Boolean.parseBoolean(args[3]);
+            warden=mode.equals("warden");randomMode=mode.equals("random-mode");mixed=mode.equals("mixed");peerRandom=mode.equals("peer-random");
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-overgrowth-"),"0.3.2fix1",1006);
+            try{
+                if(mode.equals("read"))restored(Paths.get(args[4]));
+                else{boolean existing=!mode.equals("new");prepare(seat,existing,ff);run(existing);
+                    if(mode.equals("write"))TowerRuneCurseSmoke.save(Paths.get(args[4]));}
+            }
+            finally{if(party!=null)party.close();Actor.clear();Dungeon.hero=null;Dungeon.level=null;}
         }
     }
 

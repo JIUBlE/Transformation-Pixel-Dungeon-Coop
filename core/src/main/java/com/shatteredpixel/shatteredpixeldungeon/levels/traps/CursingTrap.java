@@ -50,6 +50,21 @@ public class CursingTrap extends Trap {
 
 	@Override
 	public void activate() {
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=
+                com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        if(party!=null){
+            if(Dungeon.level==null||!Dungeon.level.insideMap(pos))return;
+            Hero target=coopHeroAt(party,pos);
+            Hero caster=coopReclaimOwner();
+            Heap shared=Dungeon.level.heaps.get(pos);
+            if(shared!=null)for(Item item:shared.items)curseForCoop(item,caster!=null?caster:target);
+            if(target!=null&&!target.flying&&!coopReclaimBlocks(caster,target)){
+                party.noteFriendlyAction(caster,target);
+                curse(target);
+            }
+            return;
+        }
+
 		if (Dungeon.level.heroFOV[ pos ]) {
 			CellEmitter.get(pos).burst(ShadowParticle.UP, 5);
 			Sample.INSTANCE.play(Assets.Sounds.CURSED);
@@ -68,6 +83,12 @@ public class CursingTrap extends Trap {
 	}
 
 	public static void curse(Hero hero){
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=
+                com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        // Also called directly by native cursed wand effects. Do not bypass
+        // the target restrictions just because no trap cell is involved.
+        if(party!=null&&(hero==null||!party.contains(hero)||!hero.isAlive()||party.incapacitated(hero)
+                ||com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(hero)))return;
 		//items the trap wants to curse because it will create a more negative effect
 		ArrayList<Item> priorityCurse = new ArrayList<>();
 		//items the trap can curse if nothing else is available.
@@ -89,6 +110,17 @@ public class CursingTrap extends Trap {
 				canCurse.add(armor);
 		}
 
+        if(party!=null){
+            // Original priority and uniform selection. Use the authority RNG
+            // instead of java.util.Collections' unseeded global shuffle.
+            ArrayList<Item> choices=priorityCurse.isEmpty()?canCurse:priorityCurse;
+            Item target=choices.isEmpty()?null:choices.size()==1?choices.get(0):com.watabou.utils.Random.element(choices);
+            if(target!=null)curseForCoop(target,hero);
+            EquipableItem.equipCursed(hero);
+            GLog.n(Messages.get(CursingTrap.class,"curse"));
+            return;
+        }
+
 		Collections.shuffle(priorityCurse);
 		Collections.shuffle(canCurse);
 
@@ -101,6 +133,35 @@ public class CursingTrap extends Trap {
 		EquipableItem.equipCursed(hero);
 		GLog.n( Messages.get(CursingTrap.class, "curse") );
 	}
+
+    static Hero coopHeroAt(com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party,int pos){
+        com.shatteredpixel.shatteredpixeldungeon.actors.Char target=
+                com.shatteredpixel.shatteredpixeldungeon.actors.Actor.findChar(pos);
+        if(!(target instanceof Hero)||!party.contains(target)||!target.isAlive()
+                ||party.incapacitated(target)
+                ||com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(target))return null;
+        return (Hero)target;
+    }
+
+    /** Same original curse quality/pool; actual owner selects the personal
+     * random-mode pool. Neutral shared ground without a hero uses ordinary pool. */
+    static boolean curseForCoop(Item item,Hero owner){
+        if(!canCurse(item))return false;
+        boolean changed=!item.cursed||!item.cursedKnown;
+        item.cursed=item.cursedKnown=true;
+        boolean randomMode=owner!=null&&owner.randomMode;
+        if(item instanceof Weapon&&((Weapon)item).enchantment==null){
+            ((Weapon)item).enchant(com.watabou.utils.Reflection.newInstance(
+                    Weapon.Enchantment.randomClass(randomMode,Dungeon.seed,null,3)));
+            changed=true;
+        }
+        if(item instanceof Armor&&((Armor)item).glyph==null){
+            ((Armor)item).inscribe(com.watabou.utils.Reflection.newInstance(
+                    Armor.Glyph.randomClass(randomMode,Dungeon.seed,null,3)));
+            changed=true;
+        }
+        return changed;
+    }
 
 	static boolean canCurse(Item item){
 		return item != null && item.isUpgradable() && !(item instanceof MissileWeapon);

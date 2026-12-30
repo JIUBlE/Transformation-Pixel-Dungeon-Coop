@@ -59,14 +59,20 @@ public abstract class Trap implements Bundlable {
                 ||type==WornDartTrap.class||type==PoisonDartTrap.class
                 ||type==BlazingTrap.class||type==WeakeningTrap.class
                 ||type==FlashingTrap.class||type==RockfallTrap.class||type==RimeTrap.class
-                ||type==CursedFlameTrap.class||type==SoulScorchTrap.class||type==GrimTrap.class||type==DisintegrationTrap.class;
+                ||type==CursedFlameTrap.class||type==SoulScorchTrap.class||type==GrimTrap.class||type==DisintegrationTrap.class
+                ||type==InfernalTrap.class||type==GeyserTrap.class||type==CursingTrap.class||type==MaliceTrap.class
+                ||type==AlarmTrap.class||type==FlockTrap.class||type==ExplosiveTrap.class;
     }
 
     /** Refuse an unaudited native heap explosion before the spell spends
      * its stored trap. Ordinary noninteractive heap contents still follow
      * the original disintegration callback. */
-    public static boolean coopReclaimLandingAllowed(Class<? extends Trap> type,int cell){
-        return type!=DisintegrationTrap.class||DisintegrationTrap.coopHeapAllowed(cell);
+    public static boolean coopReclaimLandingAllowed(Class<? extends Trap> type,Hero owner,int cell){
+        if(type==DisintegrationTrap.class)return DisintegrationTrap.coopHeapAllowed(cell);
+        if(type==GeyserTrap.class)return GeyserTrap.coopReclaimAllowed(owner,cell);
+        if(type==FlockTrap.class)return FlockTrap.coopReclaimAllowed(cell);
+        if(type==ExplosiveTrap.class)return com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb.coopBlastAllowed(cell);
+        return true;
     }
 
     /** Shared original projectile search used by the native dart, grim and
@@ -101,7 +107,7 @@ public abstract class Trap implements Bundlable {
         if(party==null||owner==null||!party.contains(owner)||party.incapacitated(owner)
                 ||!Actor.isCurrentActor(owner)||!reclaimed||!coopReclaimTypeSupported(getClass())
                 ||Dungeon.level==null||!Dungeon.level.insideMap(pos)||Dungeon.level.traps.get(pos)==this
-                ||!coopReclaimLandingAllowed(getClass(),pos)
+                ||!coopReclaimLandingAllowed(getClass(),owner,pos)
                 ||coopReclaimOwner!=null)return false;
         coopReclaimOwner=owner;
         try{activate();return true;}finally{coopReclaimOwner=null;}
@@ -253,7 +259,14 @@ public abstract class Trap implements Bundlable {
 			Bestiary.setSeen(getClass());
 			Bestiary.countEncounter(getClass());
             Char c= Actor.findChar(pos);
-            if(c!=null && (c==hero || (com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()!=null && com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active().contains(c))) && c.buff(Reason.class)!=null){
+            CoopParty party=CoopParty.active();
+            // The ordinary natural trap's own Reason cost remains separate
+            // from the native equipment curse cost. Its authority must not
+            // drain a downed or protected commander through indirect triggers.
+            boolean reasonTarget=c!=null&&(party==null?c==hero:
+                    party.contains(c)&&c.isAlive()&&!party.incapacitated(c)
+                            &&!com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(c));
+            if(reasonTarget&&c.buff(Reason.class)!=null){
                 Reason.loseReason(c,10);
             }
 			activate();

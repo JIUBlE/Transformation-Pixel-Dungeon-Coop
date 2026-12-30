@@ -302,7 +302,13 @@ public class Heap implements Bundlable {
 	}
 
 	//Note: should not be called to initiate an explosion, but rather by an explosion that is happening.
-	public void explode() {
+	public void explode() {explode(false);}
+
+    /** The native ordinary environment blast has no player caster; a bottle
+     * broken incidentally by it must not inherit the current throw's owner. */
+    public void explodeFromNaturalBlast(){explode(true);}
+
+    private void explode(boolean naturalBlast) {
 		hidden = false;
 
 		//breaks open most standard containers, mimics die.
@@ -327,7 +333,8 @@ public class Heap implements Bundlable {
 
 				if (item instanceof Potion) {
 					items.remove(item);
-					((Potion) item).shatter(pos);
+                    if(naturalBlast)((Potion)item).shatterFromEnvironment(null,pos);
+                    else ((Potion) item).shatter(pos);
 
 				} else if (item instanceof Honeypot.ShatteredPot) {
 					items.remove(item);

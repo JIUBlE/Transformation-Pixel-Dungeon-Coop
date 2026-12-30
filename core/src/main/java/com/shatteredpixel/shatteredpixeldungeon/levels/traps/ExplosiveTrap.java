@@ -25,6 +25,8 @@ import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb;
@@ -49,12 +51,26 @@ public class ExplosiveTrap extends Trap {
 			}
 		}
 
-		new Bomb() {
+        CoopParty party=CoopParty.active();
+        Hero owner=coopReclaimOwner();
+        // The exact ordinary trap has an empty completion hook. Reclaimed
+        // blasts use the real admitted detached Bomb and the due caster's
+        // native two bomb talents, not the primary hero's stats.
+        if(party!=null&&getClass()==ExplosiveTrap.class&&owner!=null){
+            if(!new Bomb().explodeForCoop(owner,pos))throw new IllegalStateException("Validated reclaimed explosive blast changed");
+            return;
+        }
+		Bomb explosion=new Bomb() {
 			@Override
 			protected void onExplosionComplete(ArrayList<Char> affectedChars) {
 				ExplosiveTrap.this.onExplosionComplete(affectedChars);
 			}
-		}.explode(pos);
+		};
+        if(party!=null&&getClass()==ExplosiveTrap.class&&!reclaimed){
+            explosion.explodeForNaturalTrap(this);
+            return;
+        }
+        explosion.explode(pos);
 		if (reclaimed && !Dungeon.hero.isAlive()) {
 			Badges.validateDeathFromFriendlyMagic();
 		}

@@ -58,6 +58,11 @@ public class Inferno extends OwnedCloud {
 					
 					if (bliz != null && bliz.volume > 0 && bliz.cur[cell] > 0){
 						bliz.clear(cell);
+                        // Native diffusion already counted the next-buffer
+                        // amount. A cooperative save at this boundary must
+                        // not serialize a positive volume with no live cells.
+                        // Solo retains its original behavior.
+                        if(com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()!=null)volume-=off[cell];
 						off[cell] = cur[cell] = 0;
 						continue;
 					}

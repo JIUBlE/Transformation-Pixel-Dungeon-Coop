@@ -1359,6 +1359,28 @@ public class Generator {
 
 	//overrides any deck systems and always uses default probs
 	// except for artifacts, which must always use a deck
+    /** Original default seed draw, scoped to the actual wearer whose native
+     * Overgrowth curse proc requested it. All positive and zero weights and
+     * the normal generation recipe remain exactly the same. */
+    public static Plant.Seed randomDefaultSeedForCoop(
+            com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero owner) {
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party =
+                com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        if (party == null || !party.contains(owner)) {
+            throw new IllegalArgumentException("Actual cooperative seed owner required");
+        }
+        if (Dungeon.generationVersion >= GenerationPlan.SHARED_RULES_VERSION) {
+            GenerationPlan.Context c = GenerationPlan.Context.capture();
+            GenerationPlan.Context actual = new GenerationPlan.Context(c.seed, c.depth, c.branch, c.scalingDepth,
+                    owner.randomMode, c.curseMultiplier, c.enchantMultiplier, c.exoticChance,
+                    c.rareBoost, c.goldIngotLevel, c.generationVersion, c.wantAllPoints, c.fishingTimePoints,
+                    c.landSwimming, c.mobExoticMultiplier, c.mimicChanceMultiplier, c.stealthyMimics);
+            return (Plant.Seed) drawItem(Category.SEED, null, actual, true, null).create();
+        }
+        return (Plant.Seed) ((Item) Reflection.newInstance(Category.SEED.classes[
+                Random.chances(effectiveProbs(defaultWeights(Category.SEED, null), owner.randomMode))])).random();
+    }
+
 	public static Item randomUsingDefaults( Category cat ){
 		if (Dungeon.generationVersion >= GenerationPlan.SHARED_RULES_VERSION) {
 			return drawItem(cat, null, GenerationPlan.Context.capture(), true, null).create();

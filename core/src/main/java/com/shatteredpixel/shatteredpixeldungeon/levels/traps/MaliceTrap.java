@@ -34,6 +34,32 @@ public class MaliceTrap extends Trap {
 
 	@Override
 	public void activate() {
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=
+                com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        if(party!=null){
+            if(Dungeon.level==null||!Dungeon.level.insideMap(pos))return;
+            Hero target=CursingTrap.coopHeroAt(party,pos),caster=coopReclaimOwner();
+            int ground=0,equipped=0;
+            Heap heap=Dungeon.level.heaps.get(pos);
+            if(heap!=null)for(Item item:heap.items)
+                if(CursingTrap.curseForCoop(item,caster!=null?caster:target))ground++;
+            if(target!=null&&!coopReclaimBlocks(caster,target)){
+                party.noteFriendlyAction(caster,target);
+                for(Item item:target.belongings)if(item instanceof EquipableItem&&item.isEquipped(target)){
+                    boolean changed=CursingTrap.curseForCoop(item,target);
+                    if(!item.cursed||!item.cursedKnown)changed=true;
+                    item.cursed=item.cursedKnown=true;
+                    if(changed)equipped++;
+                }
+                // Original graphical call also has physical Reason loss.
+                EquipableItem.equipCursed(target);
+            }
+            if(equipped>0)GLog.n(Messages.get(this,"curse"));
+            if(ground>0)GLog.n(Messages.get(this,"item_curse"));
+            if(equipped==0&&ground==0)GLog.n(Messages.get(this,"already_cursed"));
+            return;
+        }
+
 		if (Dungeon.level != null
 				&& Dungeon.level.heroFOV != null
 				&& pos >= 0

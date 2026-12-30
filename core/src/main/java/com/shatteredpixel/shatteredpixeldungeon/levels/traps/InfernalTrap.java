@@ -49,10 +49,12 @@ public class InfernalTrap extends Trap {
 		int[] volumes = infernoVolumesForNeighbours(openNeighbours);
 		for (int i = 0; i < NEIGHBOUR_COUNT; i++) {
 			if (volumes[i] > 0) {
-				GameScene.add(Blob.seed(pos + PathFinder.NEIGHBOURS8[i], volumes[i], Inferno.class));
+				int cell=pos+PathFinder.NEIGHBOURS8[i];
+                GameScene.add(coopReclaimOwner()==null?Blob.seed(cell,volumes[i],Inferno.class):Inferno.seedFromCast(cell,volumes[i],coopReclaimOwner()));
 			}
 		}
-		GameScene.add(Blob.seed(pos, volumes[NEIGHBOUR_COUNT], Inferno.class));
+		GameScene.add(coopReclaimOwner()==null?Blob.seed(pos,volumes[NEIGHBOUR_COUNT],Inferno.class)
+                :Inferno.seedFromCast(pos,volumes[NEIGHBOUR_COUNT],coopReclaimOwner()));
 	}
 
 	/** Returns eight neighbour volumes followed by the center volume. */

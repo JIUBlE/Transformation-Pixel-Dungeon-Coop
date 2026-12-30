@@ -188,7 +188,7 @@ class CandidatePackageTest(unittest.TestCase):
         self.assertFalse(plan["deploymentAllowed"])
         self.assertIn("StrictHostKeyChecking=yes", plan["sshPreflightArgvAfterApproval"])
         for seat in ("hero0", "hero1"):
-            for hero in ("FRIAR", "PRINCESS", "DM400"):
+            for hero in ("FRIAR", "PRINCESS", "DM400", "RATKING"):
                 class_plan = make_plan(dict(config, **{seat: hero}), self.commit)
                 self.assertFalse(class_plan["releaseReady"])
                 self.assertFalse(class_plan["deploymentAllowed"])

@@ -5318,4 +5318,155 @@ public final class CoopNativeNetworkSmoke {
         }
     }
 
+    public static final class TowerMultiplicityNetworkSmoke {
+        private static JsonValue entity(JsonValue f,int id){
+            for(JsonValue e:f.get("entities"))if(e.getInt("id")==id)return e;
+            return null;
+        }
+        private static JsonValue newEntity(JsonValue f,java.util.Set<Integer> before){
+            for(JsonValue e:f.get("entities"))if(!before.contains(e.getInt("id"))
+                    &&("MirrorImage".equals(e.getString("type"))||"RuneSpinner".equals(e.getString("type"))))return e;
+            return null;
+        }
+        private static JsonValue hit(Remote owner,int id,java.util.Set<Integer> before){
+            for(JsonValue f:owner.packets)if("frame".equals(f.getString("type"))
+                    &&"WORLD".equals(f.get("event").getString("type"))&&f.get("event").getInt("actorId")==id
+                    &&newEntity(f,before)!=null)return f;
+            return null;
+        }
+        private static JsonValue same(Remote r,long revision){
+            for(JsonValue f:r.packets)if("frame".equals(f.getString("type"))&&f.getLong("revision")==revision)return f;
+            return null;
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);long seed=args.length>1?Long.parseLong(args[1]):-1;
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);
+            java.util.Set<Integer> before=new java.util.HashSet<>();int[] source=new int[1];
+            Thread auth=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-multiplicity-wire-"),"0.3.2fix1",1006);
+                    com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke.TowerMultiplicitySmoke.prepare(seat,true);
+                    source[0]=com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke.TowerMultiplicitySmoke.networkActor();
+                    for(int id:com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke.TowerMultiplicitySmoke.originalMobs())before.add(id);
+                    if(seed>=0)com.watabou.utils.Random.restoreCoopBase(seed);
+                    java.lang.reflect.Constructor<CoopGeneratedRun> ctor=CoopGeneratedRun.class.getDeclaredConstructor(Level.class,CoopParty.class);ctor.setAccessible(true);
+                    try(CoopGeneratedRun r=ctor.newInstance(Dungeon.level,com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke.TowerMultiplicitySmoke.networkParty())){
+                        ready.countDown();server.serve(r);
+                    }
+                }catch(Throwable e){failure.set(e);ready.countDown();server.close();}
+            },"native-multiplicity-auth");auth.start();
+            try{
+                check(ready.await(60,java.util.concurrent.TimeUnit.SECONDS)&&failure.get()==null,"actual native Multiplicity authority ready");
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                    await(()->stable(a,b)&&a.client.ready()&&b.client.ready(),a,b);
+                    Remote owner=seat==0?a:b,peer=seat==0?b:a;
+                    for(int n=0;n<15&&hit(owner,source[0],before)==null;n++)TowerRuneSpinnerNetworkSmoke.waitOne(a,b);
+                    JsonValue frame=hit(owner,source[0],before);
+                    check(frame!=null,"real source attack creates native visible clone");
+                    long revision=frame.getLong("revision");
+                    await(()->same(peer,revision)!=null,a,b);
+                    JsonValue other=same(peer,revision),spawn=newEntity(frame,before);
+                    int id=spawn.getInt("id");
+                    boolean image="MirrorImage".equals(spawn.getString("type"));
+                    if(args.length>2)check(image==Boolean.parseBoolean(args[2]),"actual seeded original complete branch");
+                    JsonValue original=entity(frame,source[0]);
+                    check(original!=null&&id!=source[0]&&spawn.getInt("hp")==spawn.getInt("maxHp")
+                            &&spawn.getInt("summonOwnerSlot")== (image?seat:-1)
+                            &&spawn.getBoolean("hostile")!=image
+                            &&spawn.getFloat("nextTime")==frame.getFloat("time"),
+                            "true native entity identity, owner or enemy and exact new actor clock");
+                    check(other.getFloat("time")==frame.getFloat("time")&&other.get("event").getInt("actorId")==source[0]
+                            &&player(other,seat).getInt("cell")==player(frame,seat).getInt("cell"),
+                            "dual clients receive same original attack event and clock");
+                    JsonValue projected=entity(other,id);
+                    if(other.getString("renderFov").charAt(spawn.getInt("cell"))=='1'){
+                        check(projected!=null&&projected.getInt("id")==id&&projected.getInt("summonOwnerSlot")==spawn.getInt("summonOwnerSlot")
+                                &&projected.getFloat("nextTime")==spawn.getFloat("nextTime"),"same visible original clone identity and native clock on both peers");
+                    }else check(projected==null,"no hidden native enemy or mirror cell disclosed");
+                    check(TowerRuneCurseNetworkSmoke.armor(owner).getBoolean("cursed")
+                            &&!TowerRuneCurseNetworkSmoke.armor(peer).getBoolean("cursed"),"unchanged independent physical armor privacy");
+                    System.out.println("PASS dual authenticated actual Multiplicity seat="+seat+" image="+image+" id="+id+" revision="+revision);
+                }
+            }finally{
+                server.close();auth.join(10000);check(!auth.isAlive(),"actual Multiplicity authority stopped");
+                if(failure.get()!=null)throw new AssertionError("native Multiplicity authority failure",failure.get());
+            }
+        }
+    }
+
+    public static final class TowerOvergrowthNetworkSmoke {
+        private static JsonValue entity(JsonValue f,int id){for(JsonValue e:f.get("entities"))if(e.getInt("id")==id)return e;return null;}
+        private static boolean buff(JsonValue e,String name){return e!=null&&TowerCrocodileNetworkSmoke.buff(e,name);}
+        private static int outcome(JsonValue f,int id,int seat,int from){
+            JsonValue h=player(f,seat),enemy=entity(f,id);
+            if(h.getInt("cell")!=from)return 2;
+            if(buff(h,"Health"))return 1;
+            if(buff(enemy,"Frost"))return 3;
+            if(CoopSlimeHazardsNetworkSmoke.hazard(f,from,2))return 4;
+            if(buff(h,"TimeBubble"))return 6;
+            if(buff(h,"Blindness")&&buff(h,"Cripple"))return 7;
+            if(buff(h,"Vertigo"))return 8;
+            if(buff(h,"Armor"))return 9;
+            if(!buff(h,"Weakness")&&buff(player(f,1-seat),"Weakness"))return 10;
+            if(buff(h,"Bless"))return 11;
+            if(buff(h,"Poison"))return 5; // actor test proves Sorrowmoss versus actual mixed source
+            return 0;
+        }
+        private static JsonValue hit(Remote owner,int id,int seat,int from){
+            for(JsonValue f:owner.packets)if("frame".equals(f.getString("type"))
+                    &&"WORLD".equals(f.get("event").getString("type"))&&f.get("event").getInt("actorId")==id
+                    &&outcome(f,id,seat,from)!=0)return f;
+            return null;
+        }
+        private static JsonValue same(Remote r,long revision){
+            for(JsonValue f:r.packets)if("frame".equals(f.getString("type"))&&f.getLong("revision")==revision)return f;
+            return null;
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]),expected=Integer.parseInt(args[2]);long seed=Long.parseLong(args[1]);
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);int[] proof=new int[2];
+            Thread auth=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-overgrowth-wire-"),"0.3.2fix1",1006);
+                    com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke.TowerOvergrowthSmoke.prepare(seat,true,false);
+                    CoopParty party=com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke.TowerOvergrowthSmoke.networkParty();
+                    for(Hero hero:party.heroes())com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff.prolong(hero,com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Weakness.class,50f);
+                    proof[0]=com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke.TowerOvergrowthSmoke.networkActor();proof[1]=party.heroes()[seat].pos;
+                    com.watabou.utils.Random.restoreCoopBase(seed);
+                    java.lang.reflect.Constructor<CoopGeneratedRun> ctor=CoopGeneratedRun.class.getDeclaredConstructor(Level.class,CoopParty.class);ctor.setAccessible(true);
+                    try(CoopGeneratedRun r=ctor.newInstance(Dungeon.level,party)){
+                        ready.countDown();server.serve(r);
+                    }
+                }catch(Throwable e){failure.set(e);ready.countDown();server.close();}
+            },"native-overgrowth-auth");auth.start();
+            try{
+                check(ready.await(60,java.util.concurrent.TimeUnit.SECONDS)&&failure.get()==null,"actual native Overgrowth authority ready");
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                    await(()->stable(a,b)&&a.client.ready()&&b.client.ready(),a,b);
+                    Remote owner=seat==0?a:b,peer=seat==0?b:a;
+                    for(int n=0;n<15&&hit(owner,proof[0],seat,proof[1])==null;n++)TowerRuneSpinnerNetworkSmoke.waitOne(a,b);
+                    JsonValue frame=hit(owner,proof[0],seat,proof[1]);check(frame!=null,"real source attack creates observable original plant effect");
+                    int actual=outcome(frame,proof[0],seat,proof[1]);long revision=frame.getLong("revision");
+                    check(expected==0||actual==expected,"actual seeded original plant "+actual+" expected="+expected);
+                    await(()->same(peer,revision)!=null,a,b);
+                    JsonValue other=same(peer,revision);
+                    check(other.getFloat("time")==frame.getFloat("time")&&other.get("event").getInt("actorId")==proof[0]
+                            &&player(other,seat).getInt("cell")==player(frame,seat).getInt("cell"),
+                            "dual actual committed source event and native clock");
+                    if(actual==4){
+                        boolean visible=other.getString("renderFov").charAt(proof[1])=='1';
+                        check(CoopSlimeHazardsNetworkSmoke.hazard(other,proof[1],2)==visible,"original Firebloom only reflected in visible cell");
+                    }else if(actual!=3)check(outcome(other,proof[0],seat,proof[1])==actual,"both genuine views same actual effect");
+                    check(TowerRuneCurseNetworkSmoke.armor(owner).getBoolean("cursed")&&!TowerRuneCurseNetworkSmoke.armor(peer).getBoolean("cursed"),"actual physical armor identity by seat");
+                    System.out.println("PASS dual authenticated actual Overgrowth seat="+seat+" seed="+seed+" effect="+actual+" revision="+revision);
+                }
+            }finally{
+                server.close();auth.join(10000);check(!auth.isAlive(),"actual Overgrowth authority stopped");
+                if(failure.get()!=null)throw new AssertionError("native Overgrowth authority failure",failure.get());
+            }
+        }
+    }
+
 }

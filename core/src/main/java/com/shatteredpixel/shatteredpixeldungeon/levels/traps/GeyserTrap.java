@@ -69,14 +69,58 @@ public class GeyserTrap extends Trap {
             throw new IllegalStateException("Invalid native copied geyser source");
         coopCaster=owner;coopPhysicalCaster=clone;
     }
-    private Char actualCaster(){return coopPhysicalCaster==null?coopCaster:coopPhysicalCaster;}
+    private Hero actualOwner(){return coopReclaimOwner()!=null?coopReclaimOwner():coopCaster;}
+    private Char actualCaster(){return coopPhysicalCaster==null?actualOwner():coopPhysicalCaster;}
+
+    /** Check every possible native push path before a reclaimed spell
+     * is spent. The flood still changes ordinary terrain exactly as in the
+     * original. Earlier knockbacks may vacate obstructions and the center
+     * randomly chooses among directions after water conversion, so inspect
+     * the entire terrain-limited potential trajectory, not one lucky roll.
+     * Other original sources (natural traps, brews, clone proc) retain their
+     * already separately verified native activation policies. */
+    static boolean coopReclaimAllowed(Hero owner,int cell){
+        CoopParty party=CoopParty.active();
+        if(party==null||owner==null||!party.contains(owner)||Dungeon.level==null||!Dungeon.level.insideMap(cell))return false;
+        for(int step:PathFinder.NEIGHBOURS9){
+            int affected=cell+step;
+            if(!Dungeon.level.insideMap(affected))continue;
+            Char target=Actor.findChar(affected);
+            if(target==null||!target.isAlive()||coopReclaimBlocks(owner,target)||target.rooted
+                    ||Char.hasProp(target,Char.Property.IMMOVABLE))continue;
+            int strength=Char.hasProp(target,Char.Property.BOSS)?1:2;
+            if(step!=0){
+                if(!reclaimedPushPathAllowed(target,affected,step,strength))return false;
+            }else for(int direction:PathFinder.NEIGHBOURS8){
+                // Any accessible center direction may become safe after
+                // conversion. A solid barrier stops the original trajectory.
+                if(!reclaimedPushPathAllowed(target,affected,direction,strength))return false;
+            }
+        }
+        return true;
+    }
+    private static boolean reclaimedPushPathAllowed(Char target,int from,int direction,int power){
+        if(!Dungeon.level.insideMap(from+direction))return true;
+        // WONT_STOP covers a later vacated character; audit only cells the
+        // native magic/physical ray can actually reach through terrain.
+        int aim=from+direction;
+        Ballistica path=new Ballistica(from,aim,Ballistica.WONT_STOP);
+        int distance=0;
+        for(int i=1;i<path.path.size()&&i<=power;i++){
+            int cell=path.path.get(i);
+            distance=i;
+            if(Dungeon.level.solid[cell])break;
+        }
+        return WandOfBlastWave.coopElementalPathAllowed(target,path,distance);
+    }
 
     private boolean hostileEffectAllowed(CoopParty party,Char target){
+        if(coopReclaimOwner()!=null)return !coopReclaimBlocks(coopReclaimOwner(),target);
         return party==null||coopCaster==null||!party.blocksFriendlyEffect(coopCaster,target);
     }
     private void waterDamage(Char target,int amount){
         CoopParty party=CoopParty.active();
-        if(party!=null&&party.contains(coopCaster))
+        if(party!=null&&party.contains(actualOwner()))
             party.combatStats().withActorEffect(actualCaster(),target,this,()->target.damage(amount,this,DamageTag.PHYSICAL,DamageTag.WATER));
         else target.damage(amount,this,DamageTag.PHYSICAL,DamageTag.WATER);
     }
@@ -143,7 +187,7 @@ public class GeyserTrap extends Trap {
 					//knock them back along that ballistica
 					if(party!=null){
                         if(hostileEffectAllowed(party,ch))
-                            WandOfBlastWave.throwCharForGeyser(ch,trajectory,2,source,actualCaster(),coopCaster);
+                            WandOfBlastWave.throwCharForGeyser(ch,trajectory,2,source,actualCaster(),actualOwner());
                     }
 					else WandOfBlastWave.throwChar(ch, trajectory, 2, true, true, source);
 				}
@@ -196,7 +240,7 @@ public class GeyserTrap extends Trap {
 				//knock them back along that ballistica
 				if(party!=null){
                         if(hostileEffectAllowed(party,ch))
-                            WandOfBlastWave.throwCharForGeyser(ch,trajectory,2,source,actualCaster(),coopCaster);
+                            WandOfBlastWave.throwCharForGeyser(ch,trajectory,2,source,actualCaster(),actualOwner());
                     }
 				else WandOfBlastWave.throwChar(ch, trajectory, 2, true, true, source);
 			}

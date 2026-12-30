@@ -101,7 +101,7 @@ public class ReclaimTrap extends TargetedSpell {
             return t!=null&&t.active&&t.visible&&Trap.coopReclaimTypeSupported(t.getClass());
         }
         return Trap.coopReclaimTypeSupported(stored)&&!Dungeon.level.solid[target]&&!Dungeon.level.pit[target]
-                &&Dungeon.level.getTransition(target)==null&&Trap.coopReclaimLandingAllowed(stored,target);
+                &&Dungeon.level.getTransition(target)==null&&Trap.coopReclaimLandingAllowed(stored,owner,target);
     }
 
     public boolean coopCast(Hero owner,int target){

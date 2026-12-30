@@ -81,8 +81,7 @@ public final class CoopFreemanContractNetworkSmoke {
         }
     }
 
-    /** Actual original Rat King initial class through a test-only admission
-     * compilation layer. Shipping class availability remains closed. */
+    /** Actual original Rat King initial class through candidate native admission. */
     public static final class RatkingStarterNetworkSmoke {
         private static JsonValue item(Remote r,String type){
             for(JsonValue row:r.f().get("inventory"))if(type.equals(row.getString("knownType","")))return row;
@@ -738,7 +737,8 @@ public final class CoopFreemanContractNetworkSmoke {
                 await(()->stable(a,b),a,b);
                 check(h.f().getBoolean("selfSecretHint")&&!p.f().getBoolean("selfSecretHint"),"private native arrival signal, not shared");
                 int group=com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.POWER_WITHIN.ordinal()+1;
-                check(!RatkingStarterNetworkSmoke.talent(h,group).getBoolean("upgradeAllowed"),"group remains blocked");
+                JsonValue row=RatkingStarterNetworkSmoke.talent(h,group);
+                check(row.getInt("rank")==rank&&row.getBoolean("upgradeAllowed")== (rank<2),"actual legal group rank and own remaining point");
                 h.close();await(()->p.f().getBoolean("paused"),p);
                 try(Remote back=new Remote(server.port(),seat,seat==0?t0:t1)){
                     await(()->stable(back,p),back,p);
@@ -856,7 +856,7 @@ public final class CoopFreemanContractNetworkSmoke {
                         Rat rat=com.shatteredpixel.shatteredpixeldungeon.actors.CoopGeneratedRunSmoke.RatkingRoyalMealSmoke.prepare(r,seat);
                         rat.destroyWithoutRewards();r.party.refreshVision();
                         com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero h=r.party.heroes()[seat];
-                        h.talents.get(1).put(com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.POWER_WITHIN,rank);
+                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopGeneratedRunSmoke.RatkingAdmissionSmoke.invest(r,h,com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.POWER_WITHIN,rank);
                         for(com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero owner:r.party.heroes()){
                             com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor old=owner.belongings.armor;
                             old.upgrade();old.inscribe(owner==h&&rank==2?new com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Affection():new com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Obfuscation());
@@ -899,6 +899,90 @@ public final class CoopFreemanContractNetworkSmoke {
                             &&item(back,"BrokenSeal")==null&&item(p,"ClothArmor").getBoolean("sealDetachAllowed"),"reconnect correct exact custody and private options");
                 }
                 System.out.println("PASS original Rat King standalone seal native private TCP diagnostic seat="+seat+" rank="+rank);
+            }finally{server.close();auth.join(5000);if(failure.get()!=null)throw new AssertionError("authority",failure.get());check(!auth.isAlive(),"authority stopped");}
+        }
+    }
+    /** True candidate Rat King class entry and actual private TCP point
+     * allocation after the original D10 boss/mask and D11 transition. */
+    public static final class RatkingAdmissionNetworkSmoke {
+        private static final com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent[] GROUPS=
+                com.shatteredpixel.shatteredpixeldungeon.actors.CoopGeneratedRunSmoke.RatkingAdmissionSmoke.GROUPS;
+        private static final int KING=com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass.KING.ordinal()+1;
+        private static int expected(int pattern,int index){
+            return com.shatteredpixel.shatteredpixeldungeon.actors.CoopGeneratedRunSmoke.RatkingAdmissionSmoke.rank(pattern,index);
+        }
+        static void deny(Remote a,Remote b,int slot,Kind kind,int source,int value)throws Exception{
+            CoopMissileNetworkSmoke.due(a,b,slot);Remote h=slot==0?a:b;
+            long sequence=h.client.submit(kind,source,value);await(()->h.rejected(sequence),a,b);
+        }
+        static void verify(Remote h,int pattern){
+            check("RATKING".equals(player(h.f(),h.client.slot()).getString("type"))&&h.f().getBoolean("masteryUnlocked")
+                    &&"NONE".equals(h.f().getString("subclass"))&&h.f().get("availableSubclasses").size==0
+                    &&h.f().get("subclassChoices").size==1&&h.f().get("subclassChoices").getInt(0)==KING,
+                    "real native base class, actual mastery entitlement but KING unavailable");
+            for(int i=0;i<GROUPS.length;i++){
+                JsonValue row=RatkingStarterNetworkSmoke.talent(h,GROUPS[i].ordinal()+1);
+                check(row!=null&&row.getInt("rank")==expected(pattern,i)&&row.getBoolean("ported")&&!row.getBoolean("upgradeAllowed"),
+                        "actual own legal rank and exhausted tier budget "+GROUPS[i]);
+            }
+            check(RatkingStarterNetworkSmoke.talent(h,com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.RK_BATTLEMAGE.ordinal()+1)==null,
+                    "no unselected native KING talent layout");
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();CountDownLatch ready=new CountDownLatch(1);
+            Thread auth=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-ratking-admission-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(
+                            com.shatteredpixel.shatteredpixeldungeon.actors.CoopTenguSmoke.MasterySmoke.tenguSeed(),
+                            HeroClass.RATKING,HeroClass.RATKING)){
+                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopGeneratedRunSmoke.RatkingAdmissionSmoke.prepare(r);
+                        ready.countDown();server.serve(r);
+                    }
+                }catch(Throwable t){failure.set(t);ready.countDown();server.close();}
+            },"ratking-admission-authority");auth.start();
+            if(!ready.await(60,TimeUnit.SECONDS)||failure.get()!=null){server.close();auth.join(5000);throw new AssertionError("native D1-D11 fixture",failure.get());}
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                await(()->stable(a,b),a,b);
+                for(int slot=0;slot<2;slot++){
+                    Remote h=slot==0?a:b,p=slot==0?b:a;
+                    int pattern=slot==seat?0:1;
+                    check(h.f().getBoolean("masteryUnlocked")&&"NONE".equals(h.f().getString("subclass"))
+                            &&h.f().get("availableSubclasses").size==0,"wire actual crown-independent class gate");
+                    for(int i=0;i<GROUPS.length;i++){
+                        int id=GROUPS[i].ordinal()+1,want=expected(pattern,i),peer=RatkingStarterNetworkSmoke.talent(p,id).getInt("rank");
+                        JsonValue row=RatkingStarterNetworkSmoke.talent(h,id);
+                        check(row.getInt("rank")==0&&row.getBoolean("ported"),"actual original private grouped slot "+GROUPS[i]);
+                        for(int n=0;n<want;n++){
+                            check(RatkingStarterNetworkSmoke.talent(h,id).getBoolean("upgradeAllowed"),"actual lawful native point available");
+                            RatkingStarterNetworkSmoke.commit(a,b,slot,Kind.UPGRADE_TALENT,id,n);
+                            check(RatkingStarterNetworkSmoke.talent(h,id).getInt("rank")==n+1
+                                    &&RatkingStarterNetworkSmoke.talent(p,id).getInt("rank")==peer,"committed native personal rank, unchanged peer");
+                        }
+                    }
+                    verify(h,pattern);
+                    deny(a,b,slot,Kind.CHOOSE_SUBCLASS,KING,0);
+                    deny(a,b,slot,Kind.CHOOSE_SUBCLASS,com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass.BATTLEMAGE.ordinal()+1,0);
+                    deny(a,b,slot,Kind.UPGRADE_TALENT,com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.RK_BATTLEMAGE.ordinal()+1,0);
+                    deny(a,b,slot,Kind.UPGRADE_TALENT,com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.HEARTY_MEAL.ordinal()+1,0);
+                    deny(a,b,slot,Kind.UPGRADE_TALENT,GROUPS[0].ordinal()+1,expected(pattern,0));
+                }
+                Remote h=seat==0?a:b,p=seat==0?b:a;
+                verify(h,0);verify(p,1);
+                JsonValue own=RatkingStarterNetworkSmoke.item(h,"MagesStaff"),mate=RatkingStarterNetworkSmoke.item(p,"MagesStaff");
+                check(own!=null&&mate!=null&&own.getInt("handle")!=mate.getInt("handle"),"private independent native class equipment");
+                deny(a,b,seat,Kind.ZAP_WAND,mate.getInt("handle"),player(h.f(),seat).getInt("cell"));
+                h.close();await(()->p.f().getBoolean("paused"),p);
+                try(Remote back=new Remote(server.port(),seat,seat==0?t0:t1)){
+                    await(()->stable(back,p),back,p);verify(back,0);verify(p,1);
+                    check(RatkingStarterNetworkSmoke.item(back,"MagesStaff")!=null
+                            &&RatkingStarterNetworkSmoke.item(back,"SpiritBow")!=null
+                            &&RatkingStarterNetworkSmoke.item(back,"CloakOfShadows")!=null,"fresh remote owns original physical class equipment");
+                }
+                System.out.println("PASS actual two TCP Rat King base class allocations all original groups, closed KING and reconnect seat="+seat);
             }finally{server.close();auth.join(5000);if(failure.get()!=null)throw new AssertionError("authority",failure.get());check(!auth.isAlive(),"authority stopped");}
         }
     }

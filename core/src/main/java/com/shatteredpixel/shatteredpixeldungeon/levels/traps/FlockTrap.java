@@ -62,6 +62,30 @@ public class FlockTrap extends Trap {
         return true;
     }
 
+    /** Reclaim has no preceding attack that could vacate the center.
+     * Preserve every original eligible sheep cell. The real, non-damaging
+     * Alarm trap is safe for its original hard pressure event even hidden;
+     * leave the cursed-wand predicate unchanged. Do not spawn a truncated
+     * flock or silently suppress any other unaudited pressure callback. */
+    static boolean coopReclaimAllowed(int center){
+        Level floor=Dungeon.level;
+        if(!coopOrdinarySummonFloor()||!floor.insideMap(center))return false;
+        for(int cell:spawnPoints(center)){
+            if(!floor.insideMap(cell)||Actor.findChar(cell)!=null||floor.pit[cell])continue;
+            if(coopOrdinarySummonPressure(cell))continue;
+            Trap trap=floor.traps.get(cell);
+            if(trap==null||trap.getClass()!=AlarmTrap.class||floor.plants.get(cell)!=null||floor.getTransition(cell)!=null
+                    ||com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob.volumeAt(cell,com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Web.class)>0
+                    ||com.shatteredpixel.shatteredpixeldungeon.actors.blobs.BlacksmithWebAnchor.existsAt(cell)
+                    ||com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob.volumeAt(cell,com.shatteredpixel.shatteredpixeldungeon.actors.blobs.SacrificialFire.class)>0)return false;
+            int terrain=floor.map[cell];
+            if(terrain!=com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.TRAP
+                    &&terrain!=com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.SECRET_TRAP
+                    &&terrain!=com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.INACTIVE_TRAP)return false;
+        }
+        return true;
+    }
+
     private static ArrayList<Integer> spawnPoints(int center){
 		PathFinder.buildDistanceMap( center, BArray.not( Dungeon.level.solid, null ), 2 );
 		ArrayList<Integer> spawnPoints = new ArrayList<>();

@@ -24,6 +24,7 @@ package com.shatteredpixel.shatteredpixeldungeon.items.armor.curses;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.PinCushion;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.Ratmogrify;
@@ -84,7 +85,7 @@ public class Multiplicity extends Armor.Glyph {
 							|| toDuplicate instanceof Mimic || toDuplicate instanceof Statue || toDuplicate instanceof NPC) {
 						m = Dungeon.level.createSummonedMob();
 					} else {
-						Actor.fixTime();
+						if (CoopParty.active() == null) Actor.fixTime();
 
 						m = (Mob)Reflection.newInstance(toDuplicate.getClass());
 						
@@ -107,6 +108,10 @@ public class Multiplicity extends Armor.Glyph {
 							if (m instanceof Thief) {
 								((Thief) m).item = null;
 							}
+
+                            if (CoopParty.active() != null) {
+                                Actor.prepareCoopMultiplicityClone(m);
+                            }
 						}
 					}
 				}
@@ -125,7 +130,13 @@ public class Multiplicity extends Armor.Glyph {
 					if (!spawnPoints.isEmpty()) {
 						m.pos = Random.element(spawnPoints);
 						GameScene.add(m);
+                        if (CoopParty.active() != null && m.sprite == null) {
+                            // Same instantaneous native occupancy/terrain
+                            // effects as appear(), without graphical emitters.
+                            if (Actor.findById(m.id()) == m) m.move(m.pos, false);
+                        } else {
 						ScrollOfTeleportation.appear(m, m.pos);
+                        }
 					}
 				}
 
