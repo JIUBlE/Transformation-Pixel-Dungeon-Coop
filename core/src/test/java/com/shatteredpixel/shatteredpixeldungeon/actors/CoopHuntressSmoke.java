@@ -1069,7 +1069,7 @@ public final class CoopHuntressSmoke {
 
         static void write(CoopGeneratedRun r,int seat,String path)throws Exception{
             NaturesPowerSmoke.prepareCrown(r,seat);
-            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];p.upLevel(29);
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];p.upLevel(30-p.lvl);
             for(Hero a:r.party.heroes()){
                 check(!r.party.canChooseArmorAbility(a,3),"third crown choice closed");
                 com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor old=a.belongings.armor;
