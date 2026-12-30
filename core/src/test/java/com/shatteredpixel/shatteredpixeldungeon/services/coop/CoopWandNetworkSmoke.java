@@ -1629,13 +1629,16 @@ public final class CoopWandNetworkSmoke {
             CoopFreerunnerNetworkSmoke.due(a,b,seat);Remote h=seat==0?a:b,p=seat==0?b:a;
             JsonValue w=PrivateDirectTargetSmoke.wand(h.f(),type);int id=player(h.f(),seat).getInt("id");
             int charge=w.getInt("wandCharges"),handle=w.getInt("handle");long rev=h.f().getLong("revision");
+            float before=player(h.f(),seat).getFloat("nextTime");
             check(charge>0&&w.getBoolean("zapAllowed")&&w.getString("zapAim").equals("GROUND"),"actual physical original ground ability");
             long seq=h.client.submit(Kind.ZAP_WAND,handle,cell);
             await(()->h.rejected(seq)||h.event(id,"ZAP_WAND",rev)!=null,a,b);
             check(h.event(id,"ZAP_WAND",rev)!=null,"actual original ground cast accepted "+cell);
             await(()->p.event(id,"ZAP_WAND",rev)!=null,a,b);
             JsonValue own=PrivateDirectTargetSmoke.exact(h,id,rev),peer=PrivateDirectTargetSmoke.exact(p,id,rev),event=own.get("event");
+            await(()->h.ack(seq,true),a,b);
             check(event.getLong("inputSequence")==seq&&event.getInt("targetCell")==cell&&event.get("castTrace").size>=2
+                    &&Math.abs(player(own,seat).getFloat("nextTime")-before-1f)<.001f
                     &&peer.get("event").getLong("actionId")==event.getLong("actionId")
                     &&peer.get("event").getLong("inputSequence")==-1
                     &&PrivateDirectTargetSmoke.wand(own,type).getInt("wandCharges")==charge-1,
@@ -1752,6 +1755,243 @@ public final class CoopWandNetworkSmoke {
                 System.out.println("PASS native ground geometry seat="+seat+" hard="+hard+" mode="+mode);
             }finally{server.close();authority.join(10000);
                 if(failure.get()!=null)throw new AssertionError("native ground authority failed",failure.get());check(!authority.isAlive(),"authority stopped");}
+        }
+    }
+
+    /** Compare paid original outcomes and neutral preflight on exact
+     * native hidden occupancy; no private room admission or forced damage. */
+    public static final class PrivateGroundNeutralSmoke {
+        private static void delay(Mob m)throws Exception{
+            java.lang.reflect.Method method=Actor.class.getDeclaredMethod("rebaseCoopActor",Actor.class,float.class);
+            method.setAccessible(true);method.invoke(null,m,120f);
+        }
+        private static void invisible(Char ch){
+            com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff.prolong(ch,
+                    com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Invisibility.class,120f);
+        }
+        private static Rat rat(CoopGeneratedRun r,int cell){
+            Rat q=new Rat();q.pos=cell;q.HP=q.HT=5000;q.state=q.PASSIVE;
+            check(Actor.findChar(cell)==null,"test ground initially vacant");
+            r.floor.mobs.add(q);Actor.addDelayed(q,120f);return q;
+        }
+        private static void actualFixtureZap(CoopGeneratedRun r,Hero h,Wand w,int cell)throws Exception{
+            // Existing actor smoke executes the real native item input, exactly
+            // as the linked socket would. Reflection is fixture-only access
+            // to the established package-local test helper.
+            java.lang.reflect.Method handleMethod=com.shatteredpixel.shatteredpixeldungeon.actors.CoopItemTransferSmoke.class
+                    .getDeclaredMethod("handle",CoopGeneratedRun.class,Hero.class,com.shatteredpixel.shatteredpixeldungeon.items.Item.class);
+            handleMethod.setAccessible(true);int handle=(Integer)handleMethod.invoke(null,r,h,w);
+            java.lang.reflect.Method method=com.shatteredpixel.shatteredpixeldungeon.actors.CoopEquipmentSmoke.class
+                    .getDeclaredMethod("act",CoopGeneratedRun.class,Hero.class,Kind.class,int.class,int.class,boolean.class);
+            long spent=h.actionSpendCount();int charge=w.curCharges;
+            method.setAccessible(true);method.invoke(null,r,h,Kind.ZAP_WAND,handle,cell,true);
+            com.shatteredpixel.shatteredpixeldungeon.actors.CoopWorldJournal.Frame frame=r.driver.journal().snapshot(r.party.slotOf(h),false);
+            check(frame.event.kind==Kind.ZAP_WAND&&frame.event.castColor!=0&&h.actionSpendCount()==spent+1&&w.curCharges==charge-1,
+                    "actual fixture native actor cast cost and own committed receipt: kind="+frame.event.kind+" color="+frame.event.castColor+" action="+spent+"->"+h.actionSpendCount()+" charges="+charge+"->"+w.curCharges);
+        }
+        private static void align(CoopGeneratedRun r,Hero h){
+            com.shatteredpixel.shatteredpixeldungeon.actors.CoopWandAreaSmoke.CursedAreaSmoke.align(r,h);
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);boolean hard=Boolean.parseBoolean(args[1]);String mode=args[2];
+            boolean earth=mode.startsWith("earth-ready"),prior=mode.equals("ward-previous-hidden");
+            boolean unsafe=mode.startsWith("ward-unsafe"),hidden=mode.endsWith("-hidden")||mode.endsWith("-foreign");
+            boolean adjacent=mode.startsWith("ward-adjacent"),foreign=mode.endsWith("-foreign");
+            boolean open=mode.startsWith("earth-ready-open"),early=mode.startsWith("earth-ready-early"),
+                    boundary=mode.startsWith("earth-ready-boundary");
+            boolean accepted=earth&&!open&&!boundary||adjacent&&(hard||!hidden)||prior&&hard||unsafe&&!hard&&!hidden;
+            boolean place=accepted&&(earth||!hidden&&!prior);
+            String type=earth?"WandOfLivingEarth":"WandOfWarding";
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();AtomicReference<int[]> proof=new AtomicReference<>();
+            java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);
+            Thread authority=new Thread(()->{try{
+                CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-native-ground-neutral-"),"0.3.2fix1",1006);
+                try(CoopGeneratedRun r=hard?CoopGeneratedRun.startVisionDiagnostic(123456789L,HeroClass.WARRIOR,HeroClass.WARRIOR):
+                        CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.WARRIOR)){
+                    int center=com.shatteredpixel.shatteredpixeldungeon.actors.CoopWandAreaSmoke.CursedCastSmoke.fixture(r,seat);
+                    Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];int width=r.floor.width(),origin=adjacent?center-1:center-2;
+                    h.pos=origin;r.floor.occupyCell(h);p.pos=origin-width;r.floor.occupyCell(p);
+                    Rat original=(Rat)Actor.findChar(center);original.HP=original.HT=5000;original.state=original.PASSIVE;delay(original);
+                    int target=center,landing=adjacent?center:center-1;Char concealed=null;
+                    Wand w=PrivateGroundPlacementSmoke.collect(h,earth?
+                            new com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfLivingEarth():
+                            new com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfWarding(),earth?7:0);
+                    if(earth){
+                        check(hard,"ready Earth diagnostic only");
+                        // All 8 neighboring cells are visibly unsuitable. A real
+                        // survivable native hit can build RockArmor without
+                        // successfully spawning the guardian at this location.
+                        for(int off:com.watabou.utils.PathFinder.NEIGHBOURS8)
+                            com.shatteredpixel.shatteredpixeldungeon.levels.Level.set(center+off,
+                                    com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.WELL);
+                        r.party.refreshVision();
+                        com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfLivingEarth.RockArmor rock=null;
+                        for(int i=0;i<8;i++){
+                            align(r,h);actualFixtureZap(r,h,w,center);
+                            rock=h.buff(com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfLivingEarth.RockArmor.class);
+                            check(rock!=null,"real armor stays when native closest neighbor cannot summon");
+                            if(Integer.parseInt(rock.iconTextDisplay())>=8+4*w.level())break;
+                        }
+                        check(rock!=null&&Integer.parseInt(rock.iconTextDisplay())>=8+4*w.level()&&w.curCharges>0,
+                                "actual repeated paid native attacks generated ready armor and a remaining charge");
+                        for(Mob m:r.floor.mobs)check(!(m instanceof com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfLivingEarth.EarthGuardian),"no manufactured guardian");
+                        target=origin+2*width;landing=hidden?origin+width:target;
+                        // MAGIC_BOLT stops at the previous cell when it hits
+                        // a wall; without this wall, an empty click is not the
+                        // actual native collision, unlike a hidden actor there.
+                        com.shatteredpixel.shatteredpixeldungeon.levels.Level.set(target+width,
+                                open?com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.EMPTY
+                                    :com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.WALL);
+                        if(early){
+                            // Unique nearest actual safe neighbor of the earlier
+                            // hidden collision; the other nearer sites are Wells
+                            // or occupied by the caster.
+                            com.shatteredpixel.shatteredpixeldungeon.levels.Level.set(origin-1,
+                                    com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.WELL);
+                            landing=origin+width-1;
+                        }
+                        if(foreign){
+                            Wand wardWand=PrivateGroundPlacementSmoke.collect(p,new com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfWarding(),0);
+                            r.party.refreshVision();align(r,p);actualFixtureZap(r,p,wardWand,target);
+                            Char existing=Actor.findChar(target);
+                            check(existing instanceof com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfWarding.Ward
+                                    &&((com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfWarding.Ward)existing).summonOwner()==p,
+                                    "actual peer paid native Ward at destination");
+                            concealed=existing;delay((Mob)concealed);
+                        }else if(hidden)concealed=rat(r,early?origin+width:target);
+                        if(concealed!=null)invisible(concealed);
+                        if(boundary)h.viewDistance=2;
+                    }else if(prior){
+                        check(hard,"private previous invalid placement diagnostic");
+                        concealed=rat(r,landing);invisible(concealed);
+                    }else{
+                        if(hidden){concealed=original;invisible(concealed);}
+                        else original.destroyWithoutRewards();
+                        if(unsafe)com.shatteredpixel.shatteredpixeldungeon.levels.Level.set(landing,
+                                com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.WELL);
+                    }
+                    r.party.refreshVision();align(r,h);
+                    check(h.fieldOfView[target]&&p.fieldOfView[target]&&h.fieldOfView[landing],"actual native publicly visible ground geometry");
+                    check(concealed==null||concealed.invisible>0&&!r.party.nativeActorDisclosed(concealed,h.fieldOfView),
+                            "actual undisclosed native target presence");
+                    if(boundary)check(!h.fieldOfView[target+width],"stopping wall genuinely outside actual private sight");
+                    check(w.coopCanZap(h,target)==accepted,"native authority before committed ground action "+mode);
+                    int charge=w.curCharges;long spent=h.actionSpendCount();
+                    int concealedHP=concealed==null?0:concealed.HP;
+                    proof.set(new int[]{target,unsafe&&!hard&&!hidden?target:landing,concealed==null?-1:concealed.id(),charge,unsafe?landing:-1});
+                    ready.countDown();server.serve(r);
+                    check(h.actionSpendCount()==spent+(accepted?1:0)&&w.curCharges==charge-(accepted?1:0),
+                            "exact real native physical cost and action spend");
+                    int count=0;
+                    for(Mob m:r.floor.mobs){
+                        boolean owned=earth?m instanceof com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfLivingEarth.EarthGuardian
+                                &&((com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfLivingEarth.EarthGuardian)m).summonOwner()==h
+                                :m instanceof com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfWarding.Ward
+                                &&((com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfWarding.Ward)m).summonOwner()==h;
+                        if(owned)count++;
+                    }
+                    check(count==(place?1:0),"actual native final owned summon count, no synthetic result");
+                    if(concealed!=null)check(accepted&&earth&&!foreign?concealed.HP<concealedHP:concealed.HP==concealedHP,
+                            "native hostile hit, or protected/non-damaging ground attempt");
+                    if(earth)check((h.buff(com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfLivingEarth.RockArmor.class)==null)==accepted,
+                            "real ready armor used only by actual original accepted summon");
+                }
+            }catch(Throwable ex){failure.set(ex);ready.countDown();server.close();}},"native-ground-neutral-authority");authority.start();
+            try{
+                check(ready.await(60,java.util.concurrent.TimeUnit.SECONDS),"neutral ground fixture ready");
+                if(failure.get()!=null)throw new AssertionError("ground neutral fixture failed",failure.get());
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                    Remote h=seat==0?a:b,p=seat==0?b:a;int[] q=proof.get();
+                    CoopFreerunnerNetworkSmoke.due(a,b,seat);
+                    JsonValue w=PrivateDirectTargetSmoke.wand(h.f(),type);
+                    check(h.f().getBoolean("privateVision")==hard&&w.getBoolean("zapAllowed")&&w.getString("zapAim").equals("GROUND")
+                            &&w.getInt("wandCharges")==q[3]&&h.f().getString("personalFov").charAt(q[0])=='1',
+                            "same genuine ground capability, cost and visible aimed tile");
+                    if(q[2]>=0)check(PrivateDirectTargetSmoke.entity(h,q[2])==null&&PrivateDirectTargetSmoke.entity(p,q[2])==null,
+                            "hidden entity ID absent before paid action on both sockets");
+                    if(q[4]>=0)check(h.f().get("terrain").getInt(q[4])==com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.WELL,
+                            "unsafe prior site truly public, not hidden trap disclosure");
+                    if(accepted){
+                        JsonValue frame=PrivateGroundPlacementSmoke.cast(a,b,seat,type,q[0]);
+                        JsonValue summoned=PrivateGroundPlacementSmoke.summon(frame,seat);
+                        check(place?summoned!=null&&summoned.getInt("cell")==q[1]&&summoned.getInt("summonOwnerSlot")==seat:summoned==null,
+                                "actual original committed ground placement or native invalid location");
+                    }else PrivateGroundPlacementSmoke.deny(a,b,seat,type,q[0]);
+                }
+                System.out.println("PASS native ground neutral seat="+seat+" hard="+hard+" mode="+mode);
+            }finally{server.close();authority.join(10000);
+                if(failure.get()!=null)throw new AssertionError("native ground neutral authority failed",failure.get());check(!authority.isAlive(),"authority stopped");}
+        }
+    }
+
+    /** Hard unknown ground wands never expose a type-specific aim or permit
+     * a raw target until the actual receiving player identifies the item. */
+    public static final class PrivateGroundSelectiveSmoke {
+        public static void main(String[] args)throws Exception{
+            int giver=Integer.parseInt(args[0]),seat=1-giver;boolean earth=args[1].equals("earth");
+            String type=earth?"WandOfLivingEarth":"WandOfWarding";
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();AtomicReference<int[]> proof=new AtomicReference<>();
+            java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);
+            Thread authority=new Thread(()->{try{
+                CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-native-selective-ground-"),"0.3.2fix1",1006);
+                try(CoopGeneratedRun r=CoopGeneratedRun.startVisionDiagnostic(123456789L,HeroClass.WARRIOR,HeroClass.WARRIOR)){
+                    int c=com.shatteredpixel.shatteredpixeldungeon.actors.CoopWandAreaSmoke.CursedCastSmoke.fixture(r,giver);
+                    Hero h=r.party.heroes()[giver],p=r.party.heroes()[seat];
+                    Rat target=(Rat)Actor.findChar(c);target.HP=target.HT=5000;target.state=target.PASSIVE;PrivateGroundNeutralSmoke.delay(target);
+                    Wand w=PrivateGroundPlacementSmoke.collect(h,earth?new com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfLivingEarth():
+                            new com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfWarding(),1);
+                    int image=w.image(),capacity=w.maxCharges;
+                    // The personal reader is explicit even inside a projection
+                    // for the other seat, never inferred from ambient viewer.
+                    check(r.party.withKnowledgeView(h,()->!w.coopAimAllowed(p))
+                            &&r.party.withKnowledgeView(p,()->w.coopAimAllowed(h)),"explicit exact owner type capability independent of view");
+                    com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfIdentify scroll=new com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfIdentify();
+                    scroll.quantity(2);check(scroll.collect(p.belongings.backpack),"actual receiver paid identify stock");scroll.identify(false);
+                    r.party.refreshVision();proof.set(new int[]{image,capacity,c});ready.countDown();server.serve(r);
+                    check(r.party.ownerOf(w)==p&&r.party.knowsType(p,w.getClass())&&r.party.knowsType(h,w.getClass())
+                            &&w.coopAimAllowed(p)&&w.curCharges==capacity-1,"actual paid mutual discovery and one recipient physical cast");
+                    check(earth?target.HP<5000:target.HP==5000,"actual original post-identify effect");
+                }
+            }catch(Throwable ex){failure.set(ex);ready.countDown();server.close();}},"native-ground-selective-authority");authority.start();
+            try{
+                check(ready.await(60,java.util.concurrent.TimeUnit.SECONDS),"selective fixture ready");
+                if(failure.get()!=null)throw new AssertionError("ground selective fixture failed",failure.get());
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                    Remote h=giver==0?a:b,p=giver==0?b:a;int[] q=proof.get();
+                    await(()->stable(a,b),a,b);
+                    check(PrivateDirectTargetSmoke.wand(h.f(),type).getBoolean("zapAllowed"),"known current giver has native ground action");
+                    CoopTalismanNetworkSmoke.PrivateKnowledgeNetworkSmoke.transfer(a,b,giver,q[0],1);
+                    JsonValue own=CoopTalismanNetworkSmoke.PrivateKnowledgeNetworkSmoke.examined(p,q[0]);
+                    check(own.get("knownType").isNull()&&own.get("zapAim").isNull()&&!own.getBoolean("zapAllowed")
+                            &&!own.getBoolean("wandChargesKnown")&&own.getInt("wandCharges")==-1&&own.getInt("wandMaxCharges")==-1
+                            &&own.getBoolean("curseKnown")&&!own.getBoolean("cursed")&&own.getInt("displayedLevel")==1,
+                            "transferred real examination without any ground identity/capacity/aim disclosure");
+                    int cell=earth?q[2]:safeAdjacent(p.f(),seat);
+                    check(cell>=0&&p.f().getString("personalFov").charAt(cell)=='1',"genuine visible intended native target");
+                    CoopFreerunnerNetworkSmoke.due(a,b,seat);
+                    long rev=p.f().getLong("revision");int id=player(p.f(),seat).getInt("id");
+                    float time=p.f().getFloat("time"),next=player(p.f(),seat).getFloat("nextTime");
+                    long seq=p.client.submit(Kind.ZAP_WAND,own.getInt("handle"),cell);
+                    await(()->p.rejected(seq)||p.event(id,"ZAP_WAND",rev)!=null,a,b);
+                    check(p.rejected(seq)&&p.event(id,"ZAP_WAND",rev)==null,"forged unknown raw ground denied regardless of true type");
+                    await(()->stable(a,b),a,b);
+                    check(p.f().getLong("revision")==rev&&p.f().getFloat("time")==time&&player(p.f(),seat).getFloat("nextTime")==next,
+                            "no hidden native effect or time from unknown raw request");
+                    JsonValue scroll=CoopTalismanNetworkSmoke.PrivateStaffKnowledgeSmoke.knownScroll(p);
+                    int count=scroll.getInt("quantity");
+                    CoopTalismanNetworkSmoke.PrivateKnowledgeNetworkSmoke.act(a,b,seat,Kind.READ_TARGET_SCROLL,scroll.getInt("handle"),own.getInt("handle"));
+                    check(CoopTalismanNetworkSmoke.PrivateStaffKnowledgeSmoke.knownScroll(p).getInt("quantity")==count-1,
+                            "actual receiving player pays original identify material");
+                    own=PrivateDirectTargetSmoke.wand(p.f(),type);
+                    check(own.getBoolean("zapAllowed")&&own.getString("zapAim").equals("GROUND")
+                            &&own.getInt("wandMaxCharges")==q[1]&&own.getInt("wandCharges")==q[1],"own native knowledge unlocks only after paid identify");
+                    PrivateGroundPlacementSmoke.cast(a,b,seat,type,cell);
+                }
+                System.out.println("PASS native selected hard ground capability giver="+giver+" mode="+args[1]);
+            }finally{server.close();authority.join(10000);
+                if(failure.get()!=null)throw new AssertionError("native ground selective authority failed",failure.get());check(!authority.isAlive(),"authority stopped");}
         }
     }
 }

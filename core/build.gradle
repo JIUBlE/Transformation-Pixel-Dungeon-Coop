@@ -7293,3 +7293,17 @@ registerPrivateDiagnostic('runCoopPrivateGroundGeometrySmoke') { root, run ->
         ['write','read'].each { phase -> run('actors.CoopRoomPersistenceSmoke', [phase, room, mode]) }
     }
 }
+
+registerPrivateDiagnostic('runCoopPrivateGroundNeutralSmoke') { root, run ->
+    ['0','1'].each { seat ->
+        ['true','false'].each { hard ->
+            ['ward-adjacent-empty','ward-adjacent-hidden','ward-unsafe-empty','ward-unsafe-hidden'].each { mode ->
+                run('services.coop.CoopWandNetworkSmoke$PrivateGroundNeutralSmoke', [seat,hard,mode])
+            }
+        }
+        ['ward-previous-hidden','earth-ready-empty','earth-ready-hidden','earth-ready-foreign','earth-ready-open-empty','earth-ready-open-hidden','earth-ready-early-hidden','earth-ready-boundary-empty','earth-ready-boundary-hidden'].each { mode ->
+            run('services.coop.CoopWandNetworkSmoke$PrivateGroundNeutralSmoke', [seat,'true',mode])
+        }
+        ['ward','earth'].each { mode -> run('services.coop.CoopWandNetworkSmoke$PrivateGroundSelectiveSmoke', [seat,mode]) }
+    }
+}
