@@ -15,6 +15,7 @@ import java.util.TreeMap;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.CoopFloorDriver;
 import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopWondrousReturn;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroRandomizer;
@@ -71,12 +72,15 @@ public final class CoopGeneratedRun implements AutoCloseable {
         int key=floorKey(Dungeon.depth,Dungeon.branch);
         requireAddress(floor,key,diagnostic,chaos,true);
         visitedFloors.put(key, floor);
-        this.driver = new CoopFloorDriver(party, this::transitionTo,this::fallTo,null);
+        if(!diagnostic)party.bindWondrousReturnDestinations(this::canWondrousReturnTo);
+        this.driver = new CoopFloorDriver(party, this::transitionTo,this::fallTo,this::wondrousReturnTo,null);
     }
 
     private CoopGeneratedRun(Level floor, CoopParty party,Map<Integer,Level> visited,Bundle saved,boolean diagnostic,boolean chaos){
         this.floor=floor;this.party=party;ordinaryTowerDiagnostic=diagnostic;chaosTowerDiagnostic=chaos;visitedFloors.putAll(visited);
-        this.driver=new CoopFloorDriver(party,this::transitionTo,this::fallTo,saved);
+        if(!diagnostic)party.bindWondrousReturnDestinations(this::canWondrousReturnTo);
+        this.driver=new CoopFloorDriver(party,this::transitionTo,this::fallTo,this::wondrousReturnTo,saved);
+        party.validateWondrousReturnJournal(this.driver.journal().nextRevision()-1);
     }
 
     private static Bundle slots(Hero h){
@@ -106,6 +110,7 @@ public final class CoopGeneratedRun implements AutoCloseable {
         if(failed||party!=CoopParty.active()||floor!=Dungeon.level||Actor.processing()
                 || Dungeon.branch != (ordinaryTowerDiagnostic?TowerLevel.BRANCH:0))
             throw new IllegalStateException("Unsafe checkpoint boundary");
+        party.validateWondrousReturnJournal(driver.journal().nextRevision()-1);
         int current=floorKey(Dungeon.depth,Dungeon.branch);
         requireAddress(floor,current,ordinaryTowerDiagnostic,chaosTowerDiagnostic,true);
         if(visitedFloors.get(current)!=floor)throw new IllegalStateException("Current floor address changed");
@@ -280,16 +285,72 @@ public final class CoopGeneratedRun implements AutoCloseable {
         migrate(null,cell);
     }
 
-    private void migrate(LevelTransition transition,int fallCell){
+    private boolean canWondrousReturnTo(int target){
+        return !failed&&!ordinaryTowerDiagnostic&&Dungeon.branch==0&&target>=Math.max(1,Dungeon.depth-10)&&target<Dungeon.depth
+                &&Dungeon.levelHasBeenGenerated(target,0)&&wondrousReturnArrival(visitedFloors.get(target))!=null;
+    }
+    /** Pure retained shard inspection, never the active source global map.
+     * Return native entrance plus the first safe adjacent peer tile, or null.
+     * Unreviewed active telegraphs fail the exact selected destination without
+     * rerolling. No item, actor, geometry or RNG is modified. */
+    public static int[] wondrousReturnArrival(Level destination){
+        if(destination==null||destination.locked||destination instanceof TowerLevel
+                ||destination instanceof com.shatteredpixel.shatteredpixeldungeon.levels.SurfaceTownLevel
+                ||destination instanceof com.shatteredpixel.shatteredpixeldungeon.levels.LastLevel)return null;
+        if(!(destination instanceof com.shatteredpixel.shatteredpixeldungeon.levels.RegularLevel)
+                &&!(destination instanceof com.shatteredpixel.shatteredpixeldungeon.levels.PrisonBossLevel)
+                &&!(destination instanceof com.shatteredpixel.shatteredpixeldungeon.levels.PrisonNewBossLevel)
+                &&!(destination instanceof com.shatteredpixel.shatteredpixeldungeon.levels.CavesBossLevel)
+                &&!(destination instanceof com.shatteredpixel.shatteredpixeldungeon.levels.CityBossLevel)
+                &&!(destination instanceof com.shatteredpixel.shatteredpixeldungeon.levels.HuntressBossLevel))return null;
+        LevelTransition entrance=destination.getTransition((LevelTransition.Type)null);
+        if(entrance==null||!safeWondrousReturnCell(destination,entrance.cell(),true))return null;
+        for(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob mob:destination.mobs)
+            if(mob.isAlive()&&(mob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Eye
+                    &&((com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Eye)mob).beamCharged
+                    ||mob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.RipperDemon
+                    &&((com.shatteredpixel.shatteredpixeldungeon.actors.mobs.RipperDemon)mob).coopHasPendingLeap()
+                    ||mob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Necromancer
+                    &&((com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Necromancer)mob).coopSummoningCell()>=0))return null;
+        // No live fuse is legal on a retained shard. Fail closed, not an
+        // exception from a pure Crown aim preview.
+        for(com.shatteredpixel.shatteredpixeldungeon.items.Heap heap:destination.heaps.valueList())
+            for(Item item:heap.items)if(item instanceof com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb
+                    &&((com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb)item).fuse!=null)return null;
+        int pos=entrance.cell(),w=destination.width();
+        for(int delta:new int[]{-w-1,-w,-w+1,-1,1,w-1,w,w+1}){
+            int n=pos+delta;if(destination.insideMap(n)&&destination.adjacent(n,pos)&&safeWondrousReturnCell(destination,n,false))
+                return new int[]{pos,n};
+        }
+        return null;
+    }
+    private static boolean safeWondrousReturnCell(Level floor,int c,boolean entrance){
+        if(c<0||c>=floor.length()||!floor.insideMap(c)||floor.invalidHeroPos(c)||!floor.passable[c]||floor.pit[c]
+                ||floor.solid[c]||floor.traps.get(c)!=null||floor.plants.get(c)!=null||floor.findMob(c)!=null
+                ||!entrance&&floor.getTransition(c)!=null)return false;
+        for(com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob blob:floor.blobs.values())
+            if(blob.cur!=null&&(c>=blob.cur.length||blob.cur[c]>0))return false;
+        return true;
+    }
+    private void wondrousReturnTo(CoopWondrousReturn.Offer offer,CoopActorInputs.Intent choice){
+        if(offer==null||offer!=party.wondrousReturnOffer()||floor!=Dungeon.level||party!=CoopParty.active()
+                ||!canWondrousReturnTo(offer.targetDepth))throw new IllegalStateException("Invalid cooperative curse return");
+        migrate(null,-1,offer,choice);
+    }
+    private void migrate(LevelTransition transition,int fallCell){migrate(transition,fallCell,null,null);}
+    private void migrate(LevelTransition transition,int fallCell,CoopWondrousReturn.Offer returnOffer,CoopActorInputs.Intent returnChoice){
+        boolean returning=returnOffer!=null;
         boolean falling=fallCell>=0;
         boolean weakFloor=falling&&floor instanceof com.shatteredpixel.shatteredpixeldungeon.levels.RegularLevel
                 &&((com.shatteredpixel.shatteredpixeldungeon.levels.RegularLevel)floor).room(fallCell)
                     instanceof com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.WeakFloorRoom;
         final int sourceDepth=Dungeon.depth,sourceBranch=Dungeon.branch;
-        final int nextDepth=falling?Dungeon.fallDepthForLocation(sourceDepth,sourceBranch):transition.destDepth;
-        final int nextBranch=falling?0:transition.destBranch;
+        final int nextDepth=returning?returnOffer.targetDepth:falling?Dungeon.fallDepthForLocation(sourceDepth,sourceBranch):transition.destDepth;
+        final int nextBranch=returning?sourceBranch:falling?0:transition.destBranch;
         final int nextKey=floorKey(nextDepth,nextBranch);
         Level destination = visitedFloors.get(nextKey);
+        int[] returnArrival=returning?wondrousReturnArrival(destination):null;
+        if(returning&&returnArrival==null)throw new IllegalStateException("Missing retained native return entrance");
         com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass shopGlass=
                 destination==null?party.shopHourglass():null;
         try {
@@ -298,10 +359,12 @@ public final class CoopGeneratedRun implements AutoCloseable {
             if(falling){
                 if(weakFloor)com.shatteredpixel.shatteredpixeldungeon.journal.Notes.remove(com.shatteredpixel.shatteredpixeldungeon.journal.Notes.Landmark.DISTANT_WELL);
                 party.leaveForFall(fallCell);
-            }else party.leaveForTransition(transition);
+            }else if(returning)party.leaveForWondrousReturn(returnOffer,returnChoice);
+            else party.leaveForTransition(transition);
             Dungeon.depth = nextDepth;
             Dungeon.branch = nextBranch;
             if (destination == null){
+                if(returning)throw new IllegalStateException("Curse return cannot generate a new floor");
                 destination=CoopResourceBudget.generate(party.resourceBudgetVersion(),shopGlass,Dungeon::newLevel);
                 requireAddress(destination,nextKey,ordinaryTowerDiagnostic,chaosTowerDiagnostic,false);
                 // Count only stock actually present on the accepted generated
@@ -317,7 +380,17 @@ public final class CoopGeneratedRun implements AutoCloseable {
             }
             requireAddress(destination,nextKey,ordinaryTowerDiagnostic,chaosTowerDiagnostic,false);
             int pos=-1,companionCell=-1;
-            if(falling){
+            if(returning){
+                int[] confirmed=wondrousReturnArrival(destination);
+                if(!Arrays.equals(returnArrival,confirmed))throw new IllegalStateException("Retained native return arrival changed");
+                // Native returnPos=-1 places the true caster at the entrance,
+                // even when authority's legacy Dungeon.hero is the other seat.
+                pos=returnOffer.ownerSlot==0?returnArrival[0]:returnArrival[1];
+                companionCell=returnOffer.ownerSlot==0?returnArrival[1]:returnArrival[0];
+                Dungeon.installCoopLevel(destination,pos);
+                if(Actor.findChar(companionCell)!=null||destination.invalidHeroPos(companionCell))
+                    throw new IllegalStateException("Native return peer arrival changed");
+            }else if(falling){
                 // Use the original random landing, including PitRoom for a
                 // WeakFloor jump. Resample until both have safe adjacent ground.
                 for(int tries=0;tries<256;tries++){
@@ -346,7 +419,8 @@ public final class CoopGeneratedRun implements AutoCloseable {
                         com.shatteredpixel.shatteredpixeldungeon.levels.features.Chasm.Falling.class);
             floor = destination;
             visitedFloors.put(nextKey, destination);
-            driver = new CoopFloorDriver(party, this::transitionTo,this::fallTo,null);
+            if(returning)party.finishWondrousReturn(returnOffer,returnChoice);
+            driver = new CoopFloorDriver(party, this::transitionTo,this::fallTo,this::wondrousReturnTo,null);
         } catch (RuntimeException | Error failure) {
             failed = true;
             throw failure; // no retry of a partially completed native transition

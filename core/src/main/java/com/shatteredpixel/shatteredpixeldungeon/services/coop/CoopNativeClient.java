@@ -159,6 +159,43 @@ public final class CoopNativeClient implements AutoCloseable {
         }
         return null;
     }
+    private static long requiredLong(JsonValue p,String key,long low,long high){
+        JsonValue v=p.get(key);
+        if(v==null||!v.isLong()||v.asLong()<low||v.asLong()>high)throw new IllegalArgumentException("Invalid "+key);
+        return v.asLong();
+    }
+    private static void validateWondrousReturn(JsonValue p,int slot){
+        long token=requiredLong(p,"wondrousReturnToken",0,Integer.MAX_VALUE),
+                owner=requiredLong(p,"wondrousReturnOwnerSlot",-1,1),
+                target=requiredLong(p,"wondrousReturnTargetDepth",-1,Integer.MAX_VALUE);
+        JsonValue remaining=p.get("wondrousReturnRemaining");
+        if(remaining==null||!remaining.isNumber()||!Float.isFinite(remaining.asFloat())
+                ||remaining.asFloat()<0||remaining.asFloat()>6
+                ||(token==0?(owner!=-1||target!=-1||remaining.asFloat()!=0):
+                    (owner<0||p.getInt("depth")>25||target<Math.max(1,p.getInt("depth")-10)||target>=p.getInt("depth")||p.getBoolean("partyFailed")||p.getBoolean("partyWon"))))
+            throw new IllegalArgumentException("Invalid shared earlier-floor offer");
+        JsonValue result=p.get("wondrousReturnResolution");
+        if(result==null||!result.isString())throw new IllegalArgumentException("Invalid earlier-floor resolution");
+        String state=result.asString();
+        long resolved=requiredLong(p,"wondrousReturnResolvedToken",0,Integer.MAX_VALUE),
+                resolvedOwner=requiredLong(p,"wondrousReturnResolvedOwnerSlot",-1,1),
+                source=requiredLong(p,"wondrousReturnResolvedSourceDepth",-1,Integer.MAX_VALUE),
+                resolvedTarget=requiredLong(p,"wondrousReturnResolvedTargetDepth",-1,Integer.MAX_VALUE),
+                sourceGeneration=requiredLong(p,"wondrousReturnResolvedSourceGeneration",-1,p.getLong("floorGeneration")),
+                decider=requiredLong(p,"wondrousReturnResolvedDecisionSlot",-1,1),
+                sequence=requiredLong(p,"wondrousReturnResolvedDecisionSequence",-1,Long.MAX_VALUE-1);
+        if("NONE".equals(state)){
+            if(resolved!=0||resolvedOwner!=-1||source!=-1||resolvedTarget!=-1||sourceGeneration!=-1||decider!=-1||sequence!=-1)
+                throw new IllegalArgumentException("Invalid empty earlier-floor resolution");
+        }else{
+            if(!state.matches("DECLINED|EXPIRED|INVALIDATED|RETURNED")||resolved<=0||resolved==token
+                    ||resolvedOwner<0||source<=1||source>25||resolvedTarget<Math.max(1,source-10)||resolvedTarget>=source||sourceGeneration<0
+                    ||decider!=slot&&sequence!=-1||decider==slot&&sequence<0
+                    ||("RETURNED".equals(state)&&(decider!=1-resolvedOwner||sourceGeneration>=p.getLong("floorGeneration")))
+                    ||("DECLINED".equals(state)&&decider<0)||(("EXPIRED".equals(state)||"INVALIDATED".equals(state))&&decider!=-1))
+                throw new IllegalArgumentException("Invalid committed earlier-floor resolution");
+        }
+    }
     /** The actual receiver validation, also reused by native authority wire regressions. */
     public static void validateFrame(JsonValue p,int slot){
         if(p.getInt("protocol")!=CoopNativeProtocol.VERSION||p.getInt("slot")!=slot
@@ -200,6 +237,7 @@ public final class CoopNativeClient implements AutoCloseable {
                     ||!available.contains(handle.asInt())||!seen.add(handle.asInt()))
                 throw new IllegalArgumentException("Invalid private Ankh keeper");
         }
+        validateWondrousReturn(p,slot);
         JsonValue token=p.get("pendingScrollToken"),pendingType=p.get("pendingScrollType"),pendingName=p.get("pendingScrollName");
         if(token==null||!token.isLong()||token.asLong()<0||token.asLong()>Integer.MAX_VALUE||pendingType==null||pendingName==null
                 ||(token.asLong()==0?(!pendingType.isNull()||!pendingName.isNull()):

@@ -367,7 +367,10 @@ public class CursedWand {
         if(effect instanceof GravityChaos)return GravityChaosTracker.coopCanArm(owner,positive);
         if(effect instanceof SuperNova)return SuperNovaTracker.coopCanArm(owner,bolt.collisionPos,positive);
         if(effect instanceof Petrify)return owner.buff(TimeStasis.class)==null&&!owner.isImmune(TimeStasis.class);
-        if(effect instanceof InterFloorTeleport)return elementalLocalInterFloor(owner,positive);
+        if(effect instanceof InterFloorTeleport)return Random.previewCoopBase(()->{
+            int target=elementalInterFloorDepth(owner,positive);
+            return target<0||CoopParty.active().canOpenWondrousReturn(owner,target);
+        });
         if(effect instanceof SummonMonsters)return positive?ScrollOfMirrorImage.coopCurseImagesAllowed(bolt.collisionPos)
                 :SummoningTrap.coopCastAllowed(bolt.collisionPos);
         if(effect instanceof LightningBolt||effect instanceof HeroShapeShift||effect instanceof AbortRetryFail)return true;
@@ -420,16 +423,17 @@ public class CursedWand {
         return com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.duelist.ElementalStrike.coopForestDomainAllowed(owner,seeds);
     }
 
-    /** Preserve the original actual-caster distinction. Only the native
-     * same-floor branch is reviewed. Never silently replace a genuine
-     * weighted earlier-floor transition with a room teleport. */
-    private static boolean elementalLocalInterFloor(Hero owner,boolean positive){
+    /** The exact native weighted earlier-floor draw, owner-explicit. -1
+     * preserves genuine same-floor branches. Never narrow the draw by
+     * cooperative destination safety or visited-floor status. */
+    private static int elementalInterFloorDepth(Hero owner,boolean positive){
         if(positive||Dungeon.depth<=1||!Dungeon.returnTeleportLocationAllowed(Dungeon.depth,Dungeon.branch)
-                ||!Dungeon.interfloorTeleportAllowed()||!Dungeon.returnTeleportPositionAllowed(owner.pos))return true;
-        for(int depth=Math.max(1,Dungeon.depth-10);depth<Dungeon.depth;depth++)
-            if(Dungeon.returnTeleportLocationAllowed(depth,Dungeon.branch))return false;
-        // Native Random.chances returns -1 without consuming a draw when all weights are zero.
-        return true;
+                ||!Dungeon.interfloorTeleportAllowed()||!Dungeon.returnTeleportPositionAllowed(owner.pos))return -1;
+        float[] depths=new float[Dungeon.depth-1];
+        int start=Math.max(1,Dungeon.depth-10);
+        for(int i=start;i<Dungeon.depth;i++)if(Dungeon.returnTeleportLocationAllowed(i,Dungeon.branch))depths[i-1]=i-start+1;
+        int index=Random.chances(depths);
+        return index<0?-1:index+1;
     }
 
     private static boolean elementalTrapAreaAllowed(Hero owner,int center,int kind){
@@ -647,9 +651,9 @@ public class CursedWand {
             // Crown action before the single attack-delay debit.
             ((Petrify)effect).cooperativeEffect(owner);
         }else if(effect instanceof InterFloorTeleport){
-            if(!elementalLocalInterFloor(owner,positive))
-                throw new IllegalStateException("Unsettled native cross-floor teleport");
-            ScrollOfTeleportation.teleportBeaconForCoop(owner,owner);
+            int target=elementalInterFloorDepth(owner,positive);
+            if(target<0)ScrollOfTeleportation.teleportBeaconForCoop(owner,owner);
+            else CoopParty.active().openWondrousReturn(owner,target);
         }else if(effect instanceof RandomPlant){
             // The native default seed roll, real couching and grass
             // conversion. Later ground pressure is environmental, not

@@ -29,6 +29,7 @@ public final class CoopFloorDriver {
     private final int sourceBranch,sourceDepth;
     private final java.util.function.Consumer<com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition> transitionHandler;
     private final java.util.function.IntConsumer fallHandler;
+    private final java.util.function.BiConsumer<CoopWondrousReturn.Offer,Intent> wondrousReturnHandler;
     private boolean currentFloor() {
         return party == CoopParty.active() && floor == Dungeon.level && generation == party.floorGeneration()
                 && sourceBranch==Dungeon.branch
@@ -77,6 +78,10 @@ public final class CoopFloorDriver {
     }
     public CoopFloorDriver(CoopParty party, java.util.function.Consumer<com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition> transitionHandler,
                            java.util.function.IntConsumer fallHandler,Bundle saved) {
+        this(party,transitionHandler,fallHandler,null,saved);
+    }
+    public CoopFloorDriver(CoopParty party, java.util.function.Consumer<com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition> transitionHandler,
+                           java.util.function.IntConsumer fallHandler,java.util.function.BiConsumer<CoopWondrousReturn.Offer,Intent> wondrousReturnHandler,Bundle saved) {
         if (party == null || party != CoopParty.active()) throw new IllegalArgumentException("party");
         for (Hero hero : party.heroes()) {
             if (hero.sprite != null) throw new IllegalArgumentException("Headless authority only");
@@ -88,6 +93,7 @@ public final class CoopFloorDriver {
         this.sourceDepth=Dungeon.depth;
         this.transitionHandler = transitionHandler;
         this.fallHandler = fallHandler;
+        this.wondrousReturnHandler=wondrousReturnHandler;
         this.precedingMode = party.inputs().mode();
         if(saved!=null)for(int i=0;i<2;i++)if(saved.contains("recovery_"+i)){
             Bundle r=saved.getBundle("recovery_"+i);long action=r.getLong("action");float started=r.getFloat("started");
@@ -148,6 +154,38 @@ public final class CoopFloorDriver {
             return Result.ADVANCED;
         }
         if(party.awaitingAnkhDecision())return Result.NEED_INPUT;
+        // Optional native curse return never suspends ordinary actors while
+        // players choose. Cancel expired/invalid offers before new decisions.
+        CoopWondrousReturn.Resolution invalidReturn=party.invalidWondrousReturn();
+        if(invalidReturn!=CoopWondrousReturn.Resolution.NONE){
+            CoopWondrousReturn.Offer offer=party.wondrousReturnOffer();
+            party.settleInvalidWondrousReturn(invalidReturn);
+            Hero owner=party.heroes()[offer.ownerSlot];
+            journal.commit(CoopWorldJournal.EventType.WORLD,owner,null,journal.nextRevision(),-1,owner.pos,owner.pos,-1);
+            return Result.ADVANCED;
+        }
+        int returnDecisionSeat=party.inputs().nextWondrousReturnDecisionSlot();
+        Intent returnDecision=returnDecisionSeat<0?null:party.inputs().takeWondrousReturnDecision(returnDecisionSeat);
+        if(returnDecision!=null){
+            int seat=returnDecisionSeat;Intent choice=returnDecision;
+            Hero decider=party.heroes()[seat];
+            if(!party.validWondrousReturnDecision(seat,choice)
+                    ||choice.kind==Kind.WONDROUS_RETURN_AGREE&&wondrousReturnHandler==null){
+                journal.commit(CoopWorldJournal.EventType.REJECTED_BOUNDARY,decider,choice.kind,journal.nextRevision(),choice.sequence,decider.pos,decider.pos,-1);
+                return Result.ADVANCED;
+            }
+            if(choice.kind==Kind.WONDROUS_RETURN_DECLINE){
+                party.declineWondrousReturn(seat,choice);
+                journal.commit(CoopWorldJournal.EventType.HERO,decider,choice.kind,journal.nextRevision(),choice.sequence,decider.pos,decider.pos,-1);
+                return Result.ADVANCED;
+            }
+            try{
+                // No actor clock enters, no second action or debit. New
+                // driver/frame projects exact receipt after actual migration.
+                wondrousReturnHandler.accept(party.wondrousReturnOffer(),choice);
+                return Result.TRANSITIONED;
+            }catch(RuntimeException|Error failure){failed=true;party.inputs().invalidateWorldInput();throw failure;}
+        }
         for (int slot = 0; slot < 2; slot++) {
             if (party.inputs().consumeCancelRequest(slot)) {
                 CoopParty.Rescue action = party.rescue();
@@ -409,6 +447,7 @@ public final class CoopFloorDriver {
                     event = timer.succeeded ? CoopWorldJournal.EventType.RESCUE_COMPLETE : CoopWorldJournal.EventType.RESCUE_CANCELLED;
                 } else event = CoopWorldJournal.EventType.BLEEDOUT;
             }
+            party.commitWondrousReturnCast(hero,effective,actionId,hero==null?0:hero.actionSpendCount()-spendCount);
             journal.commit(event, scheduled, effective, actionId, intent == null ? -1 : intent.sequence,
                     from, hero == null ? -1 : hero.pos, target);
             return Result.ADVANCED;

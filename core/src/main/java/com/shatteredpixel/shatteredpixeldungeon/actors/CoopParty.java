@@ -146,6 +146,77 @@ public final class CoopParty implements AutoCloseable {
     }
     void noteCoopMapping(){mappingRevealed=true;}
     boolean takeCoopMapping(){boolean value=mappingRevealed;mappingRevealed=false;return value;}
+    private final CoopWondrousReturn wondrousReturn=new CoopWondrousReturn();
+    private java.util.function.IntPredicate wondrousReturnDestinations;
+
+    /** Only the generated room may bind a retained-floor eligibility query. */
+    public void bindWondrousReturnDestinations(java.util.function.IntPredicate destinations){
+        if(destinations==null||wondrousReturnDestinations!=null)throw new IllegalStateException("Duplicate curse return authority");
+        wondrousReturnDestinations=destinations;
+    }
+    boolean wondrousReturnSourceAllowed(Hero owner){
+        if(active()!=this||owner==null||!contains(owner)||won||!bothActive()||ascending()||amuletHolder>=0
+                ||activeAnkhRecoveryOutstanding()||rescue!=null||Dungeon.branch!=0||Dungeon.depth<2||Dungeon.depth>25
+                ||floor!=Dungeon.level||!Dungeon.interfloorTeleportAllowed()||!Dungeon.returnTeleportPositionAllowed(owner.pos)
+                ||com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb.hasCoopFuse(floor))return false;
+        for(Hero h:heroes())if(!h.isAlive()||frozen(h)||h.rooted||h.flying||hasPendingRead(h)||!legalCell(h.pos)
+                ||h.buff(com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.Stasis.StasisBuff.class)!=null)return false;
+        for(Actor a:Actor.all())if(a instanceof com.shatteredpixel.shatteredpixeldungeon.levels.traps.PitfallTrap.DelayedPit){
+            com.shatteredpixel.shatteredpixeldungeon.levels.traps.PitfallTrap.DelayedPit pit=(com.shatteredpixel.shatteredpixeldungeon.levels.traps.PitfallTrap.DelayedPit)a;
+            if(pit.depth==Dungeon.depth&&pit.branch==Dungeon.branch)return false;
+        }
+        return true;
+    }
+    public boolean canOpenWondrousReturn(Hero owner,int target){
+        float now=Actor.absoluteTime();
+        return wondrousReturn.canOpen()&&wondrousReturnDestinations!=null&&target>=Math.max(1,Dungeon.depth-10)&&target<Dungeon.depth
+                &&!inputs.paused()&&Float.isFinite(now)&&now>=0&&now+CoopWondrousReturn.LIFETIME-now==CoopWondrousReturn.LIFETIME
+                &&wondrousReturnSourceAllowed(owner)&&wondrousReturnDestinations.test(target);
+    }
+    public void openWondrousReturn(Hero owner,int target){
+        if(!Actor.isCurrentActor(owner)||!canOpenWondrousReturn(owner,target))throw new IllegalStateException("Unadmitted native curse return");
+        wondrousReturn.open(this,owner,target);
+    }
+    void commitWondrousReturnCast(Hero owner,CoopActorInputs.Kind kind,long actionId,long spends){
+        wondrousReturn.commitCast(this,owner,kind,actionId,spends);
+    }
+    public void validateWondrousReturnJournal(long revision){wondrousReturn.validateJournal(revision);}
+    public int wondrousReturnToken(){return wondrousReturn.offer()==null?0:wondrousReturn.offer().token;}
+    public int wondrousReturnOwnerSlot(){return wondrousReturn.offer()==null?-1:wondrousReturn.offer().ownerSlot;}
+    public int wondrousReturnTargetDepth(){return wondrousReturn.offer()==null?-1:wondrousReturn.offer().targetDepth;}
+    public float wondrousReturnRemaining(){return wondrousReturn.remaining();}
+    public CoopWondrousReturn.Resolution wondrousReturnResolution(){return wondrousReturn.receipt()==null?CoopWondrousReturn.Resolution.NONE:wondrousReturn.receipt().resolution;}
+    public int wondrousReturnResolvedToken(){return wondrousReturn.receipt()==null?0:wondrousReturn.receipt().offer.token;}
+    public int wondrousReturnResolvedOwnerSlot(){return wondrousReturn.receipt()==null?-1:wondrousReturn.receipt().offer.ownerSlot;}
+    public int wondrousReturnResolvedSourceDepth(){return wondrousReturn.receipt()==null?-1:wondrousReturn.receipt().offer.sourceDepth;}
+    public int wondrousReturnResolvedTargetDepth(){return wondrousReturn.receipt()==null?-1:wondrousReturn.receipt().offer.targetDepth;}
+    public long wondrousReturnResolvedSourceGeneration(){return wondrousReturn.receipt()==null?-1:wondrousReturn.receipt().offer.sourceGeneration;}
+    public int wondrousReturnResolvedDecisionSlot(){return wondrousReturn.receipt()==null?-1:wondrousReturn.receipt().decisionSlot;}
+    public long wondrousReturnResolvedDecisionSequence(int viewer){return wondrousReturn.receipt()==null||viewer!=wondrousReturn.receipt().decisionSlot?-1:wondrousReturn.receipt().decisionSequence;}
+    public CoopWondrousReturn.Offer wondrousReturnOffer(){return wondrousReturn.offer();}
+    CoopWondrousReturn.Resolution invalidWondrousReturn(){return wondrousReturn.invalid(this,wondrousReturnDestinations);}
+    void settleInvalidWondrousReturn(CoopWondrousReturn.Resolution result){
+        if(result!=CoopWondrousReturn.Resolution.EXPIRED&&result!=CoopWondrousReturn.Resolution.INVALIDATED)throw new IllegalArgumentException("curse return cancellation");
+        if(wondrousReturn.offer()!=null)wondrousReturn.settle(this,wondrousReturn.offer(),result,-1,-1);
+    }
+    boolean validWondrousReturnDecision(int seat,CoopActorInputs.Intent choice){
+        return !Actor.processing()&&!inputs.paused()&&wondrousReturn.decision(this,seat,choice,wondrousReturnDestinations);
+    }
+    void declineWondrousReturn(int seat,CoopActorInputs.Intent choice){
+        if(choice.kind!=CoopActorInputs.Kind.WONDROUS_RETURN_DECLINE||!validWondrousReturnDecision(seat,choice))throw new IllegalStateException("Invalid curse return decline");
+        wondrousReturn.settle(this,wondrousReturn.offer(),CoopWondrousReturn.Resolution.DECLINED,seat,choice.sequence);
+    }
+    public void leaveForWondrousReturn(CoopWondrousReturn.Offer offer,CoopActorInputs.Intent choice){
+        if(offer==null||offer!=wondrousReturn.offer()||choice.kind!=CoopActorInputs.Kind.WONDROUS_RETURN_AGREE
+                ||!validWondrousReturnDecision(1-offer.ownerSlot,choice))throw new IllegalStateException("Invalid curse return departure");
+        leaveFloor(true);
+    }
+    public void finishWondrousReturn(CoopWondrousReturn.Offer offer,CoopActorInputs.Intent choice){
+        if(offer!=wondrousReturn.offer()||choice.kind!=CoopActorInputs.Kind.WONDROUS_RETURN_AGREE
+                ||Dungeon.depth!=offer.targetDepth||Dungeon.branch!=offer.sourceBranch||floorGeneration!=offer.sourceGeneration+1
+                ||!bothActive()||active()!=this)throw new IllegalStateException("Invalid curse return arrival receipt");
+        wondrousReturn.settle(this,offer,CoopWondrousReturn.Resolution.RETURNED,1-offer.ownerSlot,choice.sequence);
+    }
     private long floorGeneration;
     public long floorGeneration() { return floorGeneration; }
     private final CoopActorInputs inputs;
@@ -1393,6 +1464,7 @@ public final class CoopParty implements AutoCloseable {
         SpiritHawk.validateRestored(visited.values(),primary,companion);
         validateEndgame();
         Bundle b=new Bundle();b.put("generation",floorGeneration);b.put("inputs",inputs.checkpoint());
+        b.put("wondrous_return",wondrousReturn.checkpoint());
         b.put("mastery_unlocked",masteryUnlocked);
         b.put("crown_unlocked",crownUnlocked);
         b.put("resource_budget",resourceBudgetVersion);b.put("strength_sources",sharedStrengthSources);
@@ -1647,6 +1719,8 @@ public final class CoopParty implements AutoCloseable {
                 floor.onBeforeActorInit();
             Actor.restoreCoopClock(schedule);
             Actor.validateCoopSchedule(schedule);
+            if(b.contains("wondrous_return"))p.wondrousReturn.restore(p,b.getBundle("wondrous_return"),generation,visited::containsKey,
+                    target->com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopGeneratedRun.wondrousReturnArrival(visited.get(target))!=null);
             if(p.won&&Math.abs(p.victoryTime-Actor.absoluteTime())>.0001f)throw new IllegalArgumentException("Victory clock changed");
             p.refreshVision();
             return p;
@@ -1889,7 +1963,9 @@ public final class CoopParty implements AutoCloseable {
         return -1;
     }
 
-    private void leaveFloor(){
+    private void leaveFloor(){leaveFloor(false);}
+    private void leaveFloor(boolean returning){
+        if(!returning)settleInvalidWondrousReturn(CoopWondrousReturn.Resolution.INVALIDATED);
         ChaosMagicFury.cancelForCoopFloorDeparture();
         for(Hero h:heroes())Challenge.finishForCoop(h,true);
         for (Hero h : heroes()) {
@@ -2038,6 +2114,7 @@ public final class CoopParty implements AutoCloseable {
         hero.HP = 0;
         hero.interrupt();
         life[slot] = Life.DOWNED;
+        settleInvalidWondrousReturn(CoopWondrousReturn.Resolution.INVALIDATED);
         Challenge.finishForCoop(hero,false);
         if(pendingReadTokens[slot]>0)clearPendingRead(slot); // already consumed or source-only, never recreated
         guardUntil[slot] = -1;

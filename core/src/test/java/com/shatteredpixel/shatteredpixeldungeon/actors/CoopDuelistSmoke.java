@@ -4913,12 +4913,19 @@ public final class CoopDuelistSmoke {
         static int hunger(Hero h){return h.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Hunger.class).hunger();}
         public static int fixture(CoopGeneratedRun r,int seat,String k)throws Exception{
             if(d2(k)){
+                Level prior=r.floor;
                 CoopTransitionSmoke.clearThreats(r);
                 com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition exit=CoopTransitionSmoke.stair(r.floor,
                         com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition.Type.REGULAR_EXIT);
                 CoopTransitionSmoke.place(r,exit);CoopTransitionSmoke.untilHero(r);CoopTransitionSmoke.vote(r,exit);
                 check(r.party.votedTransition()==exit&&r.driver.advanceOne()==CoopFloorDriver.Result.TRANSITIONED&&Dungeon.depth==2,
                         "real prior transition to a genuinely generated depth 2");
+                // Actual earlier-floor refusal requires an unsafe retained
+                // destination, rather than an arbitrary ban on prior floors.
+                if(unsafe(k)){
+                    int entrance=prior.getTransition((com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition.Type)null).cell();
+                    prior.traps.put(entrance,new com.shatteredpixel.shatteredpixeldungeon.levels.traps.AlarmTrap().set(entrance));
+                }
                 // The existing Wondrous single ordinary-recipient gate
                 // excludes unrelated special generated actors (e.g. D2
                 // Sentry). Isolate the actual floor without changing gate.

@@ -5278,3 +5278,47 @@ tasks.register('runCoopWondrousGlyphSmoke') {
         }
     }
 }
+
+// Actual native earlier-floor weighted draw, independent seat decisions,
+// fresh JVM token renewal, round trip and real TCP stream migration.
+tasks.register('runCoopWondrousReturnSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        def run={String clazz,List arguments ->
+            javaexec {
+                classpath=sourceSets.test.runtimeClasspath
+                mainClass='com.shatteredpixel.shatteredpixeldungeon.'+clazz
+                workingDir=rootProject.projectDir
+                systemProperty 'file.encoding','UTF-8'
+                args arguments
+            }
+        }
+        ['0','1'].each { seat ->
+            ['1','2'].each { target ->
+                ['accept','owner-decline','peer-decline'].each { mode ->
+                    def room=java.nio.file.Files.createTempDirectory('tpd-wondrous-return-').toFile()
+                    try {
+                        ['write','read','after'].each { phase ->
+                            run('actors.CoopWondrousReturnSmoke',[seat,target,mode,phase,new File(room,'checkpoint').absolutePath])
+                        }
+                    } finally { room.deleteDir() }
+                }
+                ['agree','reconnect','owner-decline','peer-decline'].each { mode ->
+                    run('services.coop.CoopWondrousReturnNetworkSmoke',[seat,target,mode])
+                }
+            }
+            def malformed=java.nio.file.Files.createTempDirectory('tpd-wondrous-return-validation-').toFile()
+            try {
+                ['write','legacy','token','owner','target','generation','branch','expiry','unpaid','journal','partial'].each { mode ->
+                    run('actors.CoopWondrousReturnSaveRejectSmoke',[seat,mode,new File(malformed,'checkpoint').absolutePath])
+                }
+            } finally { malformed.deleteDir() }
+            ['expiry','death-owner','death-peer','reconnect','conflict','roundtrip','unsafe'].each { mode ->
+                def room=java.nio.file.Files.createTempDirectory('tpd-wondrous-return-local-').toFile()
+                try { run('actors.CoopWondrousReturnSmoke',[seat,(Integer.parseInt(seat)+1).toString(),mode,'local',room.absolutePath]) }
+                finally { room.deleteDir() }
+            }
+        }
+    }
+}

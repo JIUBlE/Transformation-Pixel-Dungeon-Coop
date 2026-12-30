@@ -158,6 +158,9 @@ public class RipperDemon extends Mob {
 		leapPos = -1;
 	}
 
+    /** Retained-floor inspection must not use the active global map or mutate its pathfinder. */
+    public boolean coopHasPendingLeap(){return isAlive()&&leapPos>=0;}
+
 	protected final int pendingLeapCell() {
 		return leapPos;
 	}
