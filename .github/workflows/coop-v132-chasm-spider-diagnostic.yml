@@ -1,0 +1,51 @@
+name: v132 native chasm SpiderJar diagnostic (not a release)
+on:
+  push:
+    branches: [coop/v132-chasm-spider-ci]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  actual:
+    name: Native SpiderJar fall seat ${{ matrix.seat }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        seat: [0, 1]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: python3 scripts/privacy_guard.py --revision HEAD
+      - run: bash ./gradlew :core:verifyMessageEncoding :desktop:writeCoopGraphicsClasspath --no-problems-report --console=plain --no-daemon
+      - name: Actual original crown, falls, physical owner fuse, fresh JVM and TCP
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp=$(cat desktop/build/coop-graphics/classpath.txt)
+          actor='com.shatteredpixel.shatteredpixeldungeon.actors.CoopEquipmentSmoke$ChasmSpiderSmoke'
+          wire='com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke$ChasmSpiderNetworkSmoke'
+          old='com.shatteredpixel.shatteredpixeldungeon.actors.CoopChainsSmoke$SpiderJarSmoke'
+          seat='${{ matrix.seat }}'
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          for family in direct main child; do
+            java -Xmx512m -cp "$cp" "$actor" "$seat" "$family" normal
+            for sample in queue arrival; do
+              for mode in write read; do
+                java -Xmx512m -cp "$cp" "$actor" "$seat" "$family" "$mode-$sample" "$tmp/$family-$sample"
+              done
+            done
+          done
+          java -Xmx512m -cp "$cp" "$actor" "$seat" unsafe normal
+          for consent in friendly revoke; do
+            java -Xmx512m -cp "$cp" "$actor" "$seat" direct "$consent"
+          done
+          java -Xmx512m -cp "$cp" "$wire" "$seat"
+          java -Xmx512m -cp "$cp" "$old" "$seat" actual unused actual

@@ -6082,4 +6082,61 @@ public final class CoopNativeNetworkSmoke {
         }
     }
 
+
+    /** Actual authenticated original crown cast into visible chasm and both
+     * stair votes. Destination visibility is native; the server separately
+     * verifies physical owner/fuse, not a leaked fog coordinate. */
+    public static final class ChasmSpiderNetworkSmoke {
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);AtomicReference<Throwable> failure=new AtomicReference<>();
+            java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);int[][] cells={null};
+            Thread auth=new Thread(()->{try{
+                CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-native-spider-chasm-wire-"),"0.3.2fix1",1006);
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke.CoopNinjaSmoke.seed(),
+                        seat==0?HeroClass.NINJA:HeroClass.WARRIOR,seat==1?HeroClass.NINJA:HeroClass.WARRIOR)){
+                    cells[0]=com.shatteredpixel.shatteredpixeldungeon.actors.CoopEquipmentSmoke.ChasmSpiderSmoke.prepare(r,seat,"wire");
+                    ready.countDown();server.serve(r);
+                    com.shatteredpixel.shatteredpixeldungeon.actors.CoopEquipmentSmoke.ChasmSpiderSmoke.inspect(r,seat,
+                            com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.SpiderJar.Spider.class,null);
+                }
+            }catch(Throwable e){failure.set(e);server.close();ready.countDown();}},"native-spider-chasm-authority");auth.start();
+            try{
+                check(ready.await(120,java.util.concurrent.TimeUnit.SECONDS)&&failure.get()==null,"actual original D20 crown and D21 chasm fixture "+failure.get());
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                    Remote owner=seat==0?a:b,peer=seat==0?b:a;
+                    await(()->stable(a,b)&&a.client.ready()&&b.client.ready(),a,b);
+                    int n0=a.f().get("inventory").size,n1=b.f().get("inventory").size;
+                    reachTurn(a,b,1-seat);
+                    long bad=peer.client.submit(Kind.TARGET_ARMOR_ABILITY,cells[0][0],0);
+                    await(()->peer.rejected(bad)||peer.ack(bad,false),a,b);
+                    reachTurn(a,b,seat);
+                    check(owner.f().getInt("armorAbility")==2&&owner.f().getBoolean("armorActionAllowed")
+                            &&peer.f().getInt("armorAbility")==0,"actual private owner crown choice");
+                    int id=player(owner.f(),seat).getInt("id");long rev=owner.f().getLong("revision");
+                    float expected=owner.f().getFloat("armorCharge")-owner.f().getFloat("armorChargeUse");
+                    long seq=owner.client.submit(Kind.TARGET_ARMOR_ABILITY,cells[0][0],0);
+                    await(()->owner.event(id,"TARGET_ARMOR_ABILITY",rev)!=null&&peer.event(id,"TARGET_ARMOR_ABILITY",rev)!=null,a,b);
+                    boolean paid=false;
+                    for(JsonValue frame:owner.packets)if("frame".equals(frame.getString("type"))
+                            &&frame.get("event").getInt("actorId")==id&&frame.get("event").getLong("inputSequence")==seq
+                            &&"TARGET_ARMOR_ABILITY".equals(frame.get("event").getString("kind","")))
+                        paid|=Math.abs(frame.getFloat("armorCharge")-expected)<.01f;
+                    check(paid,"actual original single crown cast cost via native input");
+                    for(int i=0;;i++){
+                        await(()->stable(a,b),a,b);
+                        if(player(owner.f(),0).get("recoveryKind").isNull()&&player(owner.f(),1).get("recoveryKind").isNull())break;
+                        check(i<20,"actual cast recovery before votes");
+                        Remote due=a.f().getInt("dueSlot")==0?a:b;
+                        long wait=due.client.submit(Kind.WAIT,-1,0);await(()->due.ack(wait,true),a,b);
+                    }
+                    UnblessedCustodyNetworkSmoke.travel(a,b,cells[0][1],22);
+                    FractionalClockNetworkSmoke.checkViews(a.f(),b.f());
+                    check(a.f().get("inventory").size==n0&&b.f().get("inventory").size==n1,
+                            "no private inventory transfer or duplicate native conjured Spider");
+                    System.out.println("PASS actual authenticated native Spider chasm cast and destination seat="+seat);
+                }
+            }finally{server.close();auth.join(10000);check(!auth.isAlive(),"native authority terminated");if(failure.get()!=null)throw new AssertionError("native Spider destination verification",failure.get());}
+        }
+    }
 }

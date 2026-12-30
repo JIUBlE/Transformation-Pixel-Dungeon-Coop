@@ -222,11 +222,14 @@ public final class CoopGeneratedRun implements AutoCloseable {
                     item instanceof com.shatteredpixel.shatteredpixeldungeon.plants.Plant.Seed
                     &&!Dungeon.isChallenged(com.shatteredpixel.shatteredpixeldungeon.Challenges.NO_HERBALISM)
                     ?(com.shatteredpixel.shatteredpixeldungeon.plants.Plant.Seed)item:null;
+            com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb spider=
+                    item instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.SpiderJar.Spider
+                    ?(com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb)item:null;
             boolean special=bottle!=null&&!bottle.coopChasmShatterAllowed()
                     ||seed!=null&&!seed.coopChasmPlantAllowed()
                     ||item instanceof com.shatteredpixel.shatteredpixeldungeon.items.Honeypot
                         &&item.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.Honeypot.class
-                    ||item instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.SpiderJar.Spider
+                    ||spider!=null&&!spider.coopPendingChasmSpider()
                     ||com.shatteredpixel.shatteredpixeldungeon.items.LostBackpack.isCoopMarker(item);
             if(special){deferred.add(item);continue;}
             // Native original random destination, Huntress arena exception,
@@ -236,6 +239,7 @@ public final class CoopGeneratedRun implements AutoCloseable {
             if(pos==-1)pos=destination.entrance();
             if(bottle!=null)bottle.shatterForCoopChasmArrival(pos);
             else if(seed!=null)destination.plant(seed,pos);
+            else if(spider!=null){if(!spider.deliverCoopChasmSpider(pos))deferred.add(item);}
             else if(item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.Honeypot.class)
                 ((com.shatteredpixel.shatteredpixeldungeon.items.Honeypot)item).shatterForCoopChasmArrival(pos);
             else destination.drop(item,pos);
