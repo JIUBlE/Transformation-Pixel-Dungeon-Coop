@@ -143,7 +143,14 @@ jobs:
           adb start-server
           "$emulator_bin" -version
           "$emulator_bin" -accel-check
-          echo no | avdmanager create avd --force -n tpd-diagnostic -k 'system-images;android-33;google_apis;x86_64' --device 'pixel_2'
+          # Both avdmanager and the emulator must discover the same private AVD home.
+          export ANDROID_USER_HOME="$RUNNER_TEMP/tpd-android-user"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd --force -n tpd-diagnostic --path "$ANDROID_AVD_HOME/tpd-diagnostic.avd" -k 'system-images;android-33;google_apis;x86_64' --device 'pixel_2'
+          test -s "$ANDROID_AVD_HOME/tpd-diagnostic.ini"
+          test -s "$ANDROID_AVD_HOME/tpd-diagnostic.avd/config.ini"
+          "$emulator_bin" -list-avds | grep -Fx tpd-diagnostic
           "$emulator_bin" -avd tpd-diagnostic -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim -no-snapshot -memory 2048 -port 5554 > "$RUNNER_TEMP/emulator.log" 2>&1 &
           emulator_pid=$!
           device=emulator-5554

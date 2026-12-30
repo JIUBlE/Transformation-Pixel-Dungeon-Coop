@@ -60,6 +60,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ArmorAbility;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Monk;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Warlock;
 import com.shatteredpixel.shatteredpixeldungeon.effects.CellEmitter;
@@ -302,7 +303,7 @@ public class ElementalStrike extends ArmorAbility {
                 ||ench.getClass()==Lucky.class||ench.getClass()==Corrupting.class
                 ||ench.getClass()==Eldritch.class||ench.getClass()==Dazzling.class||ench.getClass()==Annoying.class
                 ||ench.getClass()==Elastic.class||ench.getClass()==Pressurized.class
-                ||ench.getClass()==Explosive.class||ench.getClass()==Displacing.class||ench.getClass()==Sweeping.class;
+                ||ench.getClass()==Explosive.class||ench.getClass()==Displacing.class||ench.getClass()==Sweeping.class||ench.getClass()==Unstable.class||ench.getClass()==Wondrous.class;
     }
     private static boolean safeCoopVictim(Hero owner,Char ch){
         CoopParty party=CoopParty.active();
@@ -336,6 +337,8 @@ public class ElementalStrike extends ArmorAbility {
         if(weapon.enchantment instanceof Pressurized&&!safeCoopPressurized(owner,dst,cone))return null;
         if(weapon.enchantment instanceof Explosive&&!safeCoopExplosive(owner,dst,cone))return null;
         if(weapon.enchantment instanceof Sweeping&&!safeCoopSweeping(owner,dst))return null;
+        if(weapon.enchantment instanceof Unstable&&!safeCoopSingleUnstable(owner,dst,cone))return null;
+        if(weapon.enchantment instanceof Wondrous&&!safeCoopWondrousArea(owner,dst,cone))return null;
         return cone;
     }
 
@@ -456,16 +459,85 @@ public class ElementalStrike extends ArmorAbility {
         return true;
     }
 
+    /** Wondrous can alter the caster, terrain and other actors. Until
+     * primary procs and interacting cone selections are audited, only
+     * the empty or one-recipient area diagnostic may enter. */
+    private static boolean safeCoopWondrousArea(Hero owner,int dst,ConeAOE cone){
+        Char primary=Actor.findChar(dst);
+        if(safeCoopVictim(owner,primary)&&!owner.isCharmedBy(primary)&&owner.canAttackWithAbility(primary))return false;
+        if(owner.hasTalent(Talent.SUMMON_FOLLOWER))return false; // RNG before the native selection.
+        Char victim=null;
+        for(Char ch:Actor.chars())if(ch.isAlive()){
+            if(unsafeCoopBlastChar(ch)||ch instanceof Mob&&ch.getClass()!=Rat.class)return false;
+            if(safeCoopVictim(owner,ch)&&cone.cells.contains(ch.pos)){
+                if(victim!=null)return false;victim=ch;
+            }
+        }
+        if(victim!=null){
+            Level floor=Dungeon.level;int cell=victim.pos;
+            if(!floor.insideMap(cell)||floor.pit[cell]||floor.getTransition(cell)!=null||floor.plants.get(cell)!=null)return false;
+            Trap trap=floor.traps.get(cell);if(trap!=null&&trap.active)return false;
+        }
+        float power=1f+.30f*owner.pointsInTalent(Talent.STRIKING_FORCE);
+        return CursedWand.canPreviewElementalWondrous(owner,victim,power);
+    }
+
+    /** Unstable's complete native pool is not replaced or rerolled.
+     * For this closed-gate diagnostic, admit only a single actual native
+     * proc destination: the multi-proc interaction domain (new grass in
+     * a later throw trajectory, dead/new victims after arcs) must be
+     * audited separately. Reject before any roll, charge or physical hit.
+     * Both primary and secondary procs need a reviewed no-spawn death domain. */
+    private static boolean safeCoopSingleUnstable(Hero owner,int dst,ConeAOE cone){
+        // The original armour hook may create new actors before this
+        // single-recipient domain executes. It has not been audited here.
+        if(owner.hasTalent(Talent.SUMMON_FOLLOWER))return false;
+        Char primary=Actor.findChar(dst);
+        if(!safeCoopVictim(owner,primary)||owner.isCharmedBy(primary)||!owner.canAttackWithAbility(primary))primary=null;
+        Char victim=primary;
+        for(Char ch:Actor.chars())if(safeCoopVictim(owner,ch)&&cone.cells.contains(ch.pos)&&ch!=primary){
+            if(victim!=null)return false;victim=ch;
+        }
+        if(victim==null)return true;
+        for(Char ch:Actor.chars()){
+            if(ch.isAlive()&&unsafeCoopBlastChar(ch))return false;
+            // Native Sweep/Lightning can kill witnesses even outside the
+            // cone. Until spawn-on-death actors have an interaction audit,
+            // both paths admit only the plain native Rat domain.
+            if(ch.isAlive()&&ch instanceof Mob&&ch.getClass()!=Rat.class)return false;
+        }
+        if(primary!=null&&primary.getClass()!=Rat.class)return false;
+        if(!safeCoopLootEffects(owner,dst,cone))return false;
+        if(!safeCoopCellEffects(owner,victim.pos,Collections.singleton(victim.pos),new Blazing()))return false;
+        boolean[] grass=new boolean[Dungeon.level.length()];
+        for(int offset:PathFinder.NEIGHBOURS9){
+            int cell=victim.pos+offset;
+            if(cell<0||cell>=grass.length)return false;
+            int t=Dungeon.level.map[cell];
+            if(t==Terrain.EMPTY||t==Terrain.EMPTY_DECO||t==Terrain.EMBERS||t==Terrain.GRASS||t==Terrain.FURROWED_GRASS)grass[cell]=true;
+        }
+        if(!safeCoopBloomingDomain(grass))return false;
+        if(!victim.rooted&&!Char.hasProp(victim,Char.Property.IMMOVABLE)){
+            Ballistica aim=new Ballistica(owner.pos,victim.pos,Ballistica.STOP_TARGET);
+            if(!WandOfBlastWave.coopElementalPathAllowed(victim,new Ballistica(victim.pos,aim.path.get(aim.path.size()-1),
+                    Ballistica.STOP_TARGET|Ballistica.STOP_SOLID),Integer.MAX_VALUE))return false;
+        }
+        return true;
+    }
+
     // Native Fire can propagate to flammable neighbours and Electricity
     // floods connected water. Validate their whole reachable domain before
     // the physical attack and charge debit, not just visible cone cells.
     private static boolean safeCoopCellEffects(Hero owner,int dst,ConeAOE cone,Weapon.Enchantment ench){
+        return safeCoopCellEffects(owner,dst,cone.cells,ench);
+    }
+    private static boolean safeCoopCellEffects(Hero owner,int dst,Iterable<Integer> cells,Weapon.Enchantment ench){
         boolean fire=ench instanceof Blazing,cold=ench instanceof Chilling,electric=ench instanceof Shocking;
         if(!fire&&!cold&&!electric)return true;
         Level floor=Dungeon.level;
         boolean[] seen=new boolean[floor.length()];
         ArrayDeque<Integer> pending=new ArrayDeque<>();
-        for(int cell:cone.cells)if(floor.insideMap(cell)&&!seen[cell]){seen[cell]=true;pending.add(cell);}
+        for(int cell:cells)if(floor.insideMap(cell)&&!seen[cell]){seen[cell]=true;pending.add(cell);}
         while(!pending.isEmpty()){
             int cell=pending.remove();
             if(floor.pit[cell]||floor.map[cell]==Terrain.WELL||floor.getTransition(cell)!=null
@@ -559,6 +631,10 @@ public class ElementalStrike extends ArmorAbility {
                     possible[cell]=true;
             }
         }
+        return safeCoopBloomingDomain(possible);
+    }
+    private static boolean safeCoopBloomingDomain(boolean[] possible){
+        Level floor=Dungeon.level;
         ArrayDeque<Integer> pending=new ArrayDeque<>();
         boolean[] seen=new boolean[floor.length()];
         for(int cell=0;cell<possible.length;cell++)if(possible[cell]){
@@ -929,6 +1005,7 @@ public class ElementalStrike extends ArmorAbility {
 			if (w instanceof Weapon) {
 				for (Char ch : affected){
 					if (ch != primaryTarget) {
+                        if(CoopParty.active()!=null)CoopParty.active().noteFriendlyAction(hero,ch);
 						ench.proc((Weapon) w, hero, ch, w.damageRoll(hero));
 					}
 				}
@@ -980,9 +1057,13 @@ public class ElementalStrike extends ArmorAbility {
 
 		//*** Wondrous ***
 		} else if (ench instanceof Wondrous){
-			boolean positiveOnly = Random.Float() < WondrousResin.positiveCurseEffectChance();
+			boolean positiveOnly = Random.Float() < (CoopParty.active()==null?WondrousResin.positiveCurseEffectChance():WondrousResin.positiveCurseEffectChance(hero));
 			for (Char ch : affected){
 				if (Random.Float() < powerMulti / 2f){
+                    if(CoopParty.active()!=null){
+                        CursedWand.applyElementalWondrous(hero,ch,positiveOnly);
+                        continue;
+                    }
 					Ballistica aim = new Ballistica(hero.pos, ch.pos, Ballistica.STOP_TARGET);
 					if (ch.sprite != null){
 						ch.sprite.emitter().burst(RainbowParticle.BURST, 25);

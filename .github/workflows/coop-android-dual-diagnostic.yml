@@ -71,6 +71,10 @@ jobs:
           adb start-server
           "$emulator_bin" -version
           "$emulator_bin" -accel-check
+          # Both avdmanager and the emulator must discover the same private AVD home.
+          export ANDROID_USER_HOME="$RUNNER_TEMP/tpd-android-user"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
           pids=()
           cleanup() {
             result=$?
@@ -89,7 +93,10 @@ jobs:
           boot() {
             port="$1"
             avd="tpd-pair-$port"
-            echo no | avdmanager create avd --force -n "$avd" -k 'system-images;android-33;google_apis;x86_64' --device 'pixel_2'
+            echo no | avdmanager create avd --force -n "$avd" --path "$ANDROID_AVD_HOME/$avd.avd" -k 'system-images;android-33;google_apis;x86_64' --device 'pixel_2'
+            test -s "$ANDROID_AVD_HOME/$avd.ini"
+            test -s "$ANDROID_AVD_HOME/$avd.avd/config.ini"
+            "$emulator_bin" -list-avds | grep -Fx -- "$avd"
             "$emulator_bin" -avd "$avd" -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim -no-snapshot -memory 1536 -cores 2 -port "$port" > "$RUNNER_TEMP/tpd-pair-emulator-$port.log" 2>&1 &
             pid=$!
             pids+=("$pid")

@@ -146,6 +146,12 @@ jobs:
             tasks: ":core:runCoopElementalElasticSmoke"
           - scope: elemental-pressure
             tasks: ":core:runCoopElementalPressureSmoke"
+          - scope: unblessed-city
+            tasks: ":core:runCoopUnblessedCitySmoke"
+          - scope: elemental-unstable-pool
+            tasks: ":core:runCoopElementalUnstablePoolSmoke"
+          - scope: elemental-wondrous-area
+            tasks: ":core:runCoopElementalWondrousAreaSmoke :core:runCoopElementalWondrousPoolAuditSmoke"
           - scope: invitation
             tasks: ":core:runCoopConnectionCodeSmoke"
     steps:

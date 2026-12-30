@@ -1,0 +1,62 @@
+name: Unassisted native two-player graphical journey (not release)
+on:
+  push:
+    branches: [coop/natural-journey-ci]
+  workflow_dispatch:
+    inputs:
+      expected_commit:
+        description: Exact 40-character source commit to examine
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  natural-journey:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - depth: 6
+            allow_recall: 'false'
+          - depth: 11
+            allow_recall: 'true'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify pinned source and privacy
+        env:
+          REQUESTED_COMMIT: ${{ inputs.expected_commit }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            test "$REQUESTED_COMMIT" = "$GITHUB_SHA"
+          fi
+          python3 scripts/privacy_guard.py --revision HEAD
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Real native authority and two desktop graphics clients
+        run: bash ./gradlew :core:verifyMessageEncoding :core:coopNativeServerDist :desktop:writeCoopGraphicsClasspath --no-problems-report --console=plain --no-daemon
+      - name: Natural route from D1 through the actual stair and boss gates
+        env:
+          JOURNEY_DEPTH: ${{ matrix.depth }}
+          ALLOW_RECALL: ${{ matrix.allow_recall }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          args=(--journey --seed 123456789 --journey-depth "$JOURNEY_DEPTH" --screenshots natural-receipt)
+          if [ "$ALLOW_RECALL" = true ]; then args+=(--allow-recall); fi
+          xvfb-run -a --server-args="-screen 0 1920x1080x24" python3 scripts/coop_graphical_smoke.py "${args[@]}" --server core/build/distributions/tpd-coop-native-*.zip --classpath desktop/build/coop-graphics/classpath.txt
+          test -n "$(find natural-receipt -maxdepth 1 -type f -name 'game-*.png' -size +0c -print -quit)"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: natural-journey-D${{ matrix.depth }}-${{ github.sha }}
+          path: natural-receipt/game-*.png
+          if-no-files-found: warn
+          retention-days: 14
