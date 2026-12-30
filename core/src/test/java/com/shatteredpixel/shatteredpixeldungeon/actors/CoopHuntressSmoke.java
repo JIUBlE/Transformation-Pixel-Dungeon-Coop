@@ -3397,6 +3397,522 @@ public final class CoopHuntressSmoke {
         }
     }
 
+    /** Actual native phase-one GoldBoss subject. The ordinary ascended D20
+     * floor, actors, physical weapons and owned Wraith are retained; only the
+     * diagnostic subject placement/lock and talents are fixtures while the
+     * optional GreatShoper entry remains unavailable. */
+    public static final class GoldMonkSmoke {
+        static com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GoldBoss.MonkMaster monk(CoopGeneratedRun r){
+            for(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob m:r.floor.mobs)
+                if(m.getClass()==com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GoldBoss.MonkMaster.class)
+                    return (com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GoldBoss.MonkMaster)m;
+            throw new AssertionError("actual registered native MonkMaster");
+        }
+        static int center(CoopGeneratedRun r){
+            com.shatteredpixel.shatteredpixeldungeon.levels.CityBossLevel l=(com.shatteredpixel.shatteredpixeldungeon.levels.CityBossLevel)r.floor;
+            int w=l.width();
+            for(int c=0;c<l.length();c++){
+                boolean ok=true;
+                for(int x=-2;x<=2;x++)for(int y=-1;y<=1;y++){
+                    int at=c+x+y*w;
+                    if(!l.coopArenaCell(at)||!l.passable[at]||l.solid[at]||l.pit[at]||l.traps.get(at)!=null
+                            ||l.heaps.get(at)!=null||Actor.findChar(at)!=null)ok=false;
+                }
+                if(ok)return c;
+            }
+            throw new AssertionError("native return arena geometry");
+        }
+        static void reducePressure(CoopGeneratedRun r){
+            // Native actual ascent kill receipts, no direct pressure write.
+            for(int i=0;r.party.ascentPressure()>=4;i++){
+                check(i<12,"real native pressure reduction");
+                Rat rat=new Rat();rat.pos=CoopTransitionSmoke.adjacent(r.floor,r.party.heroes()[0].pos);
+                float before=r.party.ascentPressure();
+                CoopDM300Smoke.event(r,()->{r.floor.mobs.add(rat);Actor.add(rat);rat.destroy();});
+                check(r.party.ascentPressure()==before-1,"actual native eligible enemy receipt");
+            }
+        }
+        static void setup(CoopGeneratedRun r,int seat){
+            GoldCurseSmoke.reachCity(r,seat);reducePressure(r);CoopTransitionSmoke.clearThreats(r);
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfHaste ring=
+                    new com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfHaste();
+            ring.level(4);ring.identify(false);check(ring.collect(h.belongings.backpack),"physical native fast owner ring");
+            CoopEquipmentSmoke.equip(r,h,ring,CoopEquipment.RING);
+            check(h.speed()>peer.speed()&&h.speed()>1,"actual owner speed difference after native ascent kills");
+            // Actual ascent kill experience can legitimately update native HT.
+            // Keep this later combat fixture nonlethal without changing any strike.
+            h.HP=h.HT=peer.HP=peer.HT=2000;
+            int c=center(r);
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GoldBoss.MonkMaster m=
+                    new com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GoldBoss.MonkMaster();
+            ((com.shatteredpixel.shatteredpixeldungeon.levels.CityBossLevel)r.floor).coopRegisterSubject(m,c,1000);
+            check(Actor.findById(m.id())==m&&m.EXP==0&&!CoopParty.isRewardBoss(m),"real registered native phase subject, no independent encounter ash");
+            CoopFirstShopSmoke.moveFixture(r,h,c-2);CoopFirstShopSmoke.moveFixture(r,peer,c+r.floor.width());
+            m.aggro(h);r.party.refreshVision();
+        }
+        static float factor(Hero h){return h.speed()>1?h.speed()+1:1;}
+        static com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Wraith owned(CoopGeneratedRun r,int seat){
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Wraith w=
+                    com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Wraith.spawnAt(
+                            CoopTransitionSmoke.adjacent(r.floor,monk(r).pos),
+                            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Wraith.class,Char.Alignment.ALLY);
+            check(w!=null,"native spell ally spawn");w.bindCoopSummonOwner(r.party.heroes()[seat]);
+            Actor.rebaseCoopActor(w,1000);
+            check(CoopParty.summonOwner(w)==r.party.heroes()[seat]&&Actor.findById(w.id())==w,"actual persisted summon owner");
+            return w;
+        }
+        static void speeds(CoopGeneratedRun r,int seat,boolean restored){
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GoldBoss.MonkMaster m=monk(r);
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Wraith w=null;
+            if(restored){
+                for(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob a:r.floor.mobs)
+                    if(a instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Wraith&&CoopParty.summonOwner(a)==h)
+                        w=(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Wraith)a;
+                check(w!=null&&m.enemy()==w,"fresh JVM restores exact native summoned prey and owner");
+            }else w=owned(r,seat);
+            m.aggro(peer);float base=m.speed()/factor(peer);
+            m.aggro(h);check(Math.abs(m.speed()-base*factor(h))<.001f&&m.speed()>base*factor(peer),"native pursuit reacts to actual fast hero");
+            m.aggro(w);check(Math.abs(m.speed()-base*factor(h))<.001f,"native pursuit reacts to owned summon actual caster");
+            Rat independent=new Rat();independent.alignment=Char.Alignment.ALLY;independent.pos=CoopTransitionSmoke.adjacent(r.floor,m.pos);
+            r.floor.mobs.add(independent);Actor.addDelayed(independent,1000);
+            m.aggro(independent);check(Math.abs(m.speed()-base)<.001f,"ownerless actor gets original base rather than primary haste");
+            check(m.attackProc(independent,10,DamageTag.PHYSICAL)==20,"ownerless victim gets native untalented double attack");
+            independent.destroyWithoutRewards();m.aggro(w);
+            check(Math.abs(m.attackDelay()-.5f)<.001f,"native base half-turn attack time");
+        }
+        static void installBorrowed(Hero h,int rank){
+            // A native serializable original metamorph fixture, not an opened
+            // talent gate or an added arbitrary tier.
+            java.util.LinkedHashMap<Talent,Integer> tier=h.talents.get(0);
+            Talent original=tier.keySet().iterator().next();
+            check(original!=Talent.PROVOKED_ANGER&&rank<=Talent.PROVOKED_ANGER.maxPoints(),"native talent fixture rank");
+            h.metamorphedTalents.put(original,Talent.PROVOKED_ANGER);tier.remove(original);
+            tier.put(Talent.PROVOKED_ANGER,rank);
+            check(h.pointsInTalent(Talent.PROVOKED_ANGER)==rank,"actual native copied talent");
+        }
+        static void trackers(CoopGeneratedRun r,int seat){
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GoldBoss.MonkMaster m=monk(r);
+            installBorrowed(h,1);installBorrowed(peer,2);
+            Buff.affect(h,Talent.ProvokedAngerTracker.class,20f);Buff.affect(peer,Talent.ProvokedAngerTracker.class,20f);
+            h.talents.get(0).put(Talent.BAT_SERUM,1);
+            check(h.pointsNegative(Talent.BAT_SERUM)==1&&peer.pointsNegative(Talent.BAT_SERUM)==0,"native actual negative curse ranks");
+            m.HP=400;
+            CoopDM300Smoke.event(r,()->{
+                check(m.attackProc(h,10,DamageTag.PHYSICAL)==23&&m.HP==402
+                        &&h.buff(Talent.ProvokedAngerTracker.class)==null&&peer.buff(Talent.ProvokedAngerTracker.class)!=null,
+                        "actual first target's native talent/negative-curse proc only");
+                check(m.attackProc(peer,10,DamageTag.PHYSICAL)==25&&m.HP==402
+                        &&peer.buff(Talent.ProvokedAngerTracker.class)==null,"second target's actual native rank and no Cross-hero healing");
+                Char summon=m.enemy();
+                check(CoopParty.summonOwner(summon)==h,"actual previously selected owned summon");
+                Buff.affect(h,Talent.ProvokedAngerTracker.class,20f);Buff.affect(peer,Talent.ProvokedAngerTracker.class,20f);
+                check(m.attackProc(summon,10,DamageTag.PHYSICAL)==23&&m.HP==404
+                        &&h.buff(Talent.ProvokedAngerTracker.class)==null&&peer.buff(Talent.ProvokedAngerTracker.class)!=null,
+                        "native owned summon uses only its actual caster's talent and curse");
+                h.talents.get(0).remove(Talent.BAT_SERUM);
+            });
+        }
+        static void combat(CoopGeneratedRun r,int seat){
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GoldBoss.MonkMaster m=monk(r);
+            // Actual scheduled hostile strike, personal target and original
+            // half-turn cost, not a scripted damage replacement.
+            CoopFirstShopSmoke.moveFixture(r,h,CoopTransitionSmoke.adjacent(r.floor,m.pos));
+            Buff.affect(h,Talent.ProvokedAngerTracker.class,20f);
+            Buff.affect(h,Paralysis.class,5f);
+            m.aggro(h);Actor.rebaseCoopActor(m,0f);
+            for(int i=0;h.buff(Talent.ProvokedAngerTracker.class)!=null;i++){
+                check(i<6,"native actual MonkMaster hit");
+                GoldCurseSmoke.waitDue(r,m);
+                int before=h.HP+h.shielding(),other=peer.HP+peer.shielding();
+                float when=Actor.absoluteTime()+m.cooldown();
+                check(r.driver.advanceOne()==CoopFloorDriver.Result.ADVANCED&&m.enemy()==h&&Math.abs(Actor.absoluteTime()-when)<.001f
+                        &&Math.abs(m.cooldown()-.5f)<.001f&&peer.HP+peer.shielding()==other,"actual native half-turn strike and independent peer");
+                if(h.buff(Talent.ProvokedAngerTracker.class)==null)check(h.HP+h.shielding()<before&&r.party.bothActive(),"actual native hit damage to a living owner");
+            }
+            check(peer.buff(Talent.ProvokedAngerTracker.class)!=null,"native strike did not consume peer tracker");
+            Buff.detach(h,Paralysis.class);Actor.rebaseCoopActor(m,1000f);
+            // Physical equipment and real missile receipts, including peer
+            // rejection. No mocked attack weapon is assigned.
+            com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.ThrowingStone item=
+                    new com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.ThrowingStone();
+            item.quantity(8);item.identify(false);check(item.collect(h.belongings.backpack),"physical native owned projectile stack");
+            CoopFirstShopSmoke.moveFixture(r,h,m.pos-2);
+            Buff.affect(h,Bless.class,20f);int hp=m.HP;
+            CoopEquipmentSmoke.act(r,peer,Kind.THROW_MISSILE,handle(r,h,item),m.pos,false);
+            for(int i=0;m.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Adrenaline.class)==null;i++){
+                check(i<8,"actual native projectile lands on MonkMaster");
+                try{CoopMissileSmoke.fire(r,h,item,m.pos,true);}
+                catch(AssertionError e){throw new AssertionError("native missile state life="+r.party.life(seat)+" hp="+h.HP+" paralysis="+h.paralysed
+                        +" now="+Actor.absoluteTime()+" cooldown="+h.cooldown()+" recovery="+r.driver.recovery(seat)
+                        +" peer="+peer.cooldown()+" due="+r.driver.due()+" mode="+r.party.inputs().mode(),e);}
+                check(m.HP==hp,"actual immune native missile never damages MonkMaster");
+            }
+            check(m.HP==hp&&Math.abs(m.attackDelay()-1f/3f)<.001f,"native counter Adrenaline and one-third turn strike");
+            // Native melee remains effective against the same real boss.
+            CoopFirstShopSmoke.moveFixture(r,h,CoopTransitionSmoke.adjacent(r.floor,m.pos));
+            for(int i=0;m.HP==hp;i++){
+                check(i<12,"actual ordinary physical melee hits");
+                CoopEquipmentSmoke.act(r,h,Kind.ATTACK,m.id(),0,true);
+            }
+            check(m.HP<hp,"actual native non-missile melee damage");
+            r.checkpoint();
+        }
+        static float left(Hero h){
+            com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LockedFloor b=h.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LockedFloor.class);
+            check(b!=null,"native LockedFloor fixture");Bundle state=new Bundle();b.storeInBundle(state);return state.getFloat("left");
+        }
+        static void reward(CoopGeneratedRun r,int seat){
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GoldBoss.MonkMaster m=monk(r);
+            Actor.rebaseCoopActor(m,1000f);
+            int before=CoopTenguSmoke.countAsh(r),id=m.id();
+            CoopDM300Smoke.event(r,()->{
+                // Diagnostic owner lock only; no optional encounter start.
+                r.floor.locked=true;r.party.lockMembers(true);
+                h.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LockedFloor.class).removeTime(50);
+                peer.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LockedFloor.class).removeTime(50);
+                float a=left(h),b=left(peer);m.HP=m.HT;
+                m.damage(220,h,DamageTag.PHYSICAL);
+                check(m.HP==m.HT-100&&Math.abs(left(h)-a-33f)<.001f&&Math.abs(left(peer)-b-33f)<.001f,
+                        "native 100 per-hit cap and 0.33 lock allowance for both active avatars");
+                int he=h.exp,pe=peer.exp,hl=h.lvl,pl=peer.lvl;
+                for(int i=0;m.isAlive();i++){check(i<8,"native repeated capped damage");m.damage(100,h,DamageTag.PHYSICAL);}
+                check(Actor.findById(id)==null&&!r.floor.mobs.contains(m)&&CoopTenguSmoke.countAsh(r)==before
+                        &&h.exp==he&&peer.exp==pe&&h.lvl==hl&&peer.lvl==pl,"native phase subject retires, no independent XP or encounter ash");
+                r.floor.reunseal();
+            });
+            check(!r.floor.locked,"diagnostic floor lock cleared");
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String mode=args[1];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-gold-monk-"),"0.3.2fix1",1006);
+            try(CoopGeneratedRun r=CoopYogBossSmoke.restore(Paths.get(args[2]))){
+                if("read".equals(mode)){speeds(r,seat,true);trackers(r,seat);combat(r,seat);reward(r,seat);}
+                else{
+                    setup(r,seat);speeds(r,seat,false);
+                    if("write".equals(mode)){
+                        try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[3]))){store.write(r.checkpoint());}
+                    }else{trackers(r,seat);combat(r,seat);reward(r,seat);}
+                }
+            }
+            System.out.println("PASS actual native cooperative Gold MonkMaster seat="+seat+" "+mode);
+        }
+    }
+
+    /** Exercise actual native GoldElemental scheduled attacks and four-mob spawn.
+     * The optional full merchant encounter remains unavailable. */
+    public static final class GoldElementalSmoke {
+        static com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GoldBoss.GoldElemental subject(CoopGeneratedRun r){
+            for(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob m:r.floor.mobs)
+                if(m.getClass()==com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GoldBoss.GoldElemental.class)
+                    return (com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GoldBoss.GoldElemental)m;
+            throw new AssertionError("actual native GoldElemental");
+        }
+        static void setup(CoopGeneratedRun r,int seat){
+            GoldCurseSmoke.reachCity(r,seat);GoldMonkSmoke.reducePressure(r);CoopTransitionSmoke.clearThreats(r);
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];h.HP=h.HT=p.HP=p.HT=2000;
+            int c=GoldMonkSmoke.center(r);
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GoldBoss.GoldElemental m=
+                    new com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GoldBoss.GoldElemental();
+            ((com.shatteredpixel.shatteredpixeldungeon.levels.CityBossLevel)r.floor).coopRegisterSubject(m,c,1000);
+            CoopFirstShopSmoke.moveFixture(r,h,c-2);CoopFirstShopSmoke.moveFixture(r,p,c+2);
+            m.aggro(h);r.party.refreshVision();
+            check(Actor.findById(m.id())==m&&!CoopParty.isRewardBoss(m)&&m.EXP==0,"actual native phase subject");
+        }
+        public static int networkFixture(CoopGeneratedRun r,int seat){
+            setup(r,seat);
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GoldBoss.GoldElemental m=subject(r);
+            Dungeon.gold=500;
+            m.aggro(h);Actor.rebaseCoopActor(m,Math.max(h.cooldown(),p.cooldown())+1.5f);
+            return m.id();
+        }
+        static long seed(boolean spawn,int index){
+            for(long l=401L+index*113;l<401L+index*113+10000;l++)if(q(l)==spawn)return l;
+            throw new AssertionError("native seed");
+        }
+        static boolean q(long l){
+            Random.pushGenerator(l);
+            try{return Random.Int(20)==1;}finally{Random.popGenerator();}
+        }
+        static int elements(CoopGeneratedRun r){
+            int n=0;java.util.HashSet<Integer> cells=new java.util.HashSet<>();
+            for(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob m:r.floor.mobs)
+                if(m instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Elemental){
+                    n++;check(Actor.findById(m.id())==m&&r.floor.insideMap(m.pos)&&!r.floor.pit[m.pos]
+                            &&cells.add(m.pos),"actual registered distinct native spawned elements");
+                    check(m.getClass()==com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Elemental.FireElemental.class
+                            ||m.getClass()==com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Elemental.FrostElemental.class
+                            ||m.getClass()==com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Elemental.ShockElemental.class,
+                            "one of original three spawned types");
+                }
+            return n;
+        }
+        static void attack(CoopGeneratedRun r,int seat,int initial,int finalGold){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GoldBoss.GoldElemental m=subject(r);
+            Dungeon.gold=initial;m.aggro(h);Actor.rebaseCoopActor(m,0);
+            int hp=h.HP+h.shielding(),pp=p.HP+p.shielding();
+            // Native target paralysis raises original hit odds. Still execute
+            // actual ranged-hit RNG; never synthesize a successful hit.
+            Buff.affect(h,Paralysis.class,15f);
+            for(int i=0;Dungeon.gold==initial;i++){
+                check(i<12,"actual native ranged hit");
+                GoldCurseSmoke.waitDue(r,m);float t=Actor.absoluteTime()+m.cooldown();
+                Random.pushGenerator(seed(false,i));
+                try{
+                    check(r.driver.advanceOne()==CoopFloorDriver.Result.ADVANCED
+                            &&m.enemy()==h&&Math.abs(Actor.absoluteTime()-t)<.001f
+                            &&Math.abs(m.cooldown()-1f)<.001f,
+                            "actual original one-tick ranged zap");
+                }finally{Random.popGenerator();}
+                check(h.HP+h.shielding()==hp&&p.HP+p.shielding()==pp&&elements(r)==0,
+                        "original zap does not directly apply HP damage or spawn without native roll");
+            }
+            check(Dungeon.gold==finalGold,"actual original Hero-only gold effect at "+initial+" got="+Dungeon.gold);
+            if(initial>300)check(m.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Barrier.class)!=null
+                    &&m.shielding()==20,"original +20 barrier after steal");
+            Buff.detach(h,Paralysis.class);Actor.rebaseCoopActor(m,1000);
+        }
+        static void ownedSummon(CoopGeneratedRun r,int seat){
+            Hero h=r.party.heroes()[seat];
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GoldBoss.GoldElemental m=subject(r);
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Wraith w=
+                    com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Wraith.spawnAt(
+                            CoopTransitionSmoke.adjacent(r.floor,m.pos),
+                            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Wraith.class,Char.Alignment.ALLY);
+            check(w!=null,"actual summoned Wraith registered");
+            w.bindCoopSummonOwner(h);Actor.rebaseCoopActor(w,1000);
+            int wallet=Dungeon.gold,shield=m.shielding();
+            CoopDM300Smoke.event(r,()->m.attackProc(w,10,DamageTag.PHYSICAL));
+            check(CoopParty.summonOwner(w)==h&&Dungeon.gold==wallet&&m.shielding()<=shield,
+                    "native summon ally target cannot transact shared wallet just from ownership");
+            w.destroyWithoutRewards();
+        }
+        static void enemyProcs(CoopGeneratedRun r,int seat) {
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GoldBoss.GoldElemental gold=subject(r);
+            int c=gold.pos;
+            // Existing physical native children have the same three original
+            // classes; cover each type irrespective of the native spawn roll.
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Elemental[] types={
+                new com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Elemental.FireElemental(),
+                new com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Elemental.FrostElemental(),
+                new com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Elemental.ShockElemental()};
+            com.shatteredpixel.shatteredpixeldungeon.levels.CityBossLevel level=
+                    (com.shatteredpixel.shatteredpixeldungeon.levels.CityBossLevel)r.floor;
+            CoopFirstShopSmoke.moveFixture(r,h,c-1);CoopFirstShopSmoke.moveFixture(r,p,c-2);
+            for(int i=0;i<types.length;i++){
+                com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Elemental m=types[i];
+                level.coopRegisterSubject(m,c+r.floor.width()-1,1000);
+                m.aggro(h);
+                final int which=i;
+                CoopDM300Smoke.event(r,()->{
+                    if(which==0){
+                        check(!r.floor.water[h.pos],"actual dry native fire victim");
+                        for(int n=0;h.buff(Burning.class)==null;n++){
+                            check(n<40,"native fire elemental melee chance");
+                            m.attackProc(h,10,DamageTag.PHYSICAL);
+                        }
+                        check(p.buff(Burning.class)==null,"actual fire proc targets selected seat only");
+                        Buff.detach(h,Burning.class);
+                    }else if(which==1){
+                        for(int n=0;h.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Chill.class)==null;n++){
+                            check(n<40,"native frost elemental melee chance");
+                            m.attackProc(h,10,DamageTag.PHYSICAL);
+                        }
+                        check(p.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Chill.class)==null,"actual frost proc targets selected seat only");
+                        Buff.detach(h,com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Chill.class);
+                    }else{
+                        int hp=p.HP+p.shielding();
+                        m.attackProc(h,25,DamageTag.PHYSICAL);
+                        check(p.HP+p.shielding()<hp,"actual native shock arc can harm both seats via original cell-chain");
+                        for(int n=0;h.buff(Blindness.class)==null;n++){
+                            check(n<40,"actual native shock ranged hit");
+                            m.doRangedAttack(h);
+                        }
+                        check(p.buff(Blindness.class)==null,"actual lightning zap blinds selected seat only");
+                        Buff.detach(h,Blindness.class);
+                    }
+                });
+                m.destroyWithoutRewards();
+            }
+            CoopFirstShopSmoke.moveFixture(r,h,c-2);CoopFirstShopSmoke.moveFixture(r,p,c+2);
+            check(elements(r)==0&&r.party.bothActive(),"native children retired without replacing original subject");
+        }
+        static void spawn(CoopGeneratedRun r,int seat){
+            Hero h=r.party.heroes()[seat];
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GoldBoss.GoldElemental m=subject(r);
+            Dungeon.gold=1000;Buff.detach(m,com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Barrier.class);
+            Buff.affect(h,Paralysis.class,10f);
+            m.aggro(h);Actor.rebaseCoopActor(m,0);
+            GoldCurseSmoke.waitDue(r,m);float t=Actor.absoluteTime()+m.cooldown();
+            Random.pushGenerator(seed(true,0));
+            try{
+                check(r.driver.advanceOne()==CoopFloorDriver.Result.ADVANCED&&m.enemy()==h
+                        &&Math.abs(Actor.absoluteTime()-t)<.001f&&Math.abs(m.cooldown()-2f)<.001f,
+                        "original native spawn branch spends two successive ranged turns, remaining="+m.cooldown());
+            }finally{Random.popGenerator();}
+            check(elements(r)==4,"native 1/20 spawn creates four live elementals");
+            check((Dungeon.gold==1000||Dungeon.gold==700||Dungeon.gold==400)
+                    &&m.shielding()==(1000-Dungeon.gold)/300*20,"at most two native zap transactions and matching barrier");
+            for(int slot=0;slot<2;slot++){
+                CoopWorldJournal.Frame frame=r.driver.journal().snapshot(slot);
+                check(frame.gold==Dungeon.gold,"actual shared wallet is synchronized");
+            }
+        }
+        static void restored(CoopGeneratedRun r,int seat){
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GoldBoss.GoldElemental m=subject(r);
+            check(elements(r)==4&&Math.abs(m.cooldown()-2f)<.001f
+                    &&m.enemy()==r.party.heroes()[seat]&&m.shielding()==(1000-Dungeon.gold)/300*20,
+                    "fresh JVM retains original four spawned mob actors, owner target, time and physical gold/barrier");
+            int n=elements(r);
+            for(int i=0;i<64;i++){
+                if(r.driver.due() instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Elemental){
+                    int id=r.driver.due().id();
+                    check(r.driver.advanceOne()==CoopFloorDriver.Result.ADVANCED&&Actor.findById(id)!=null,
+                            "native restored element actor actually acts");
+                    check(elements(r)==n&&r.party.bothActive(),"two living seats and no duplicate spawned actors");return;
+                }
+                CoopTenguSmoke.next(r);
+            }
+            throw new AssertionError("spawned native actor must become due");
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String mode=args[1];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-gold-elemental-"),"0.3.2fix1",1006);
+            try(CoopGeneratedRun r=CoopYogBossSmoke.restore(Paths.get(args[2]))){
+                if("read".equals(mode))restored(r,seat);
+                else{
+                    setup(r,seat);attack(r,seat,500,200);attack(r,seat,300,700);ownedSummon(r,seat);enemyProcs(r,seat);spawn(r,seat);
+                    if("write".equals(mode)){
+                        try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[3]))){store.write(r.checkpoint());}
+                    }else r.checkpoint();
+                }
+            }
+            System.out.println("PASS actual native cooperative GoldElemental seat="+seat+" "+mode);
+        }
+    }
+
+    public static final class GoldGolemSmoke {
+        static com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GoldBoss.GoldGolem subject(CoopGeneratedRun r){
+            for(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob m:r.floor.mobs)
+                if(m instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GoldBoss.GoldGolem)
+                    return (com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GoldBoss.GoldGolem)m;
+            throw new AssertionError("actual native GoldGolem");
+        }
+        static com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Electricity electricity(CoopGeneratedRun r){
+            return (com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Electricity)r.floor.blobs.get(
+                    com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Electricity.class);
+        }
+        public static int setup(CoopGeneratedRun r,int seat){
+            GoldCurseSmoke.reachCity(r,seat);GoldMonkSmoke.reducePressure(r);CoopTransitionSmoke.clearThreats(r);
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];h.HP=h.HT=p.HP=p.HT=2000;
+            int c=GoldMonkSmoke.center(r);
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GoldBoss.GoldGolem m=
+                    new com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GoldBoss.GoldGolem();
+            com.shatteredpixel.shatteredpixeldungeon.levels.CityBossLevel level=
+                    (com.shatteredpixel.shatteredpixeldungeon.levels.CityBossLevel)r.floor;
+            level.coopRegisterSubject(m,c,1000);
+            CoopFirstShopSmoke.moveFixture(r,h,c-1);CoopFirstShopSmoke.moveFixture(r,p,c+1);
+            m.aggro(h);r.party.refreshVision();
+            check(Actor.findById(m.id())==m&&!CoopParty.isRewardBoss(m),"actual native golem phase actor");
+            return m.id();
+        }
+        public static int[] networkFixture(CoopGeneratedRun r,int seat){
+            setup(r,seat);
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GoldBoss.GoldGolem m=subject(r);
+            Actor.rebaseCoopActor(m,Math.max(h.cooldown(),p.cooldown())+1.5f);
+            return new int[]{m.id(),m.pos};
+        }
+        static void startField(CoopGeneratedRun r,int seat){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GoldBoss.GoldGolem m=subject(r);
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Sheep sheep=
+                    new com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Sheep();
+            sheep.pos=m.pos+r.floor.width();sheep.initialize(30f);r.floor.mobs.add(sheep);Actor.add(sheep);
+            int id=sheep.id(),ash=CoopTenguSmoke.countAsh(r),c=m.pos;
+            Actor.rebaseCoopActor(m,0);GoldCurseSmoke.waitDue(r,m);
+            check(r.driver.advanceOne()==CoopFloorDriver.Result.ADVANCED&&Actor.findById(id)==null
+                    &&!r.floor.mobs.contains(sheep)&&CoopTenguSmoke.countAsh(r)==ash,
+                    "native scheduled golem immediately removes adjacent original Sheep without separate reward");
+            check(m.buff(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GoldBoss.ElectricityCooldown.class)!=null
+                    &&Math.abs(m.buff(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GoldBoss.ElectricityCooldown.class).cooldown()-10f)<.001f,
+                    "actual native ten-tick electricity cooldown");
+            com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Electricity blob=electricity(r);
+            check(blob!=null&&Actor.findById(blob.id())==blob&&blob.volume==90,"actual registered nine-cell ten-power native field");
+            for(int d:com.watabou.utils.PathFinder.NEIGHBOURS9)check(blob.cur[c+d]==10,"native exact electricity seed footprint");
+            for(int slot=0;slot<2;slot++){
+                CoopWorldJournal.Frame f=r.driver.journal().snapshot(slot);
+                boolean visible=false;int[] hazards=f.hazards();
+                for(int i=0;i<hazards.length;i+=2)if(hazards[i]==c&&(hazards[i+1]&1048576)!=0)visible=true;
+                check(f.renderFov()[c]&&visible,"original electricity hazard visible in both independent projections");
+            }
+        }
+        static void exercise(CoopGeneratedRun r,int seat,boolean restored){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GoldBoss.GoldGolem m=subject(r);
+            com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Electricity blob=electricity(r);
+            int c=m.pos,mhp=m.HP;
+            check(blob!=null&&blob.volume==90&&Actor.findById(blob.id())==blob
+                    &&m.enemy()==h&&m.buff(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GoldBoss.ElectricityCooldown.class)!=null,
+                    (restored?"fresh JVM restores":"native")+" actual live electric field, caster actor and cooldown");
+            boolean harmed=false,peerHarmed=false;
+            // The field is an actual environmental hazard: it affects both
+            // adjacent heroes and instead grants haste to any GoldBoss.
+            Actor.rebaseCoopActor(m,1000);
+            for(int i=0;i<8&&(!harmed||!peerHarmed);i++){
+                GoldCurseSmoke.waitDue(r,blob);
+                int before=h.HP+h.shielding(),other=p.HP+p.shielding(),power=blob.cur[h.pos],otherPower=blob.cur[p.pos];
+                check(r.driver.advanceOne()==CoopFloorDriver.Result.ADVANCED,"actual native timed electricity actor");
+                // Native regeneration may heal between blob ticks. Verify
+                // effective damage immediately around this exact actor action.
+                if(power%2==0)check(h.HP+h.shielding()==before,"even-power tick does not deal native damage");
+                else harmed|=h.HP+h.shielding()<before;
+                if(otherPower%2==0)check(p.HP+p.shielding()==other,"even-power peer tick does not deal native damage");
+                else peerHarmed|=p.HP+p.shielding()<other;
+                check(m.HP==mhp&&m.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Haste.class)!=null,
+                        "original GoldBoss electrical haste, not damage");
+                check(h.buff(Paralysis.class)!=null&&p.buff(Paralysis.class)!=null&&blob.cur[c]<10,
+                        "original environmental paralysis on both actual occupants and countdown");
+            }
+            check(harmed&&peerHarmed&&r.party.bothActive(),
+                    "actual odd-power native electric damage on both independent heroes");
+            // Native cooldown can expire despite not running the golem actor,
+            // allowing the next original pulse after the first is exhausted.
+            Actor cool=m.buff(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GoldBoss.ElectricityCooldown.class);
+            check(cool!=null,"native cooldown remains registered until its deadline");
+            GoldCurseSmoke.waitDue(r,cool);
+            check(r.driver.advanceOne()==CoopFloorDriver.Result.ADVANCED
+                    &&m.buff(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GoldBoss.ElectricityCooldown.class)==null,
+                    "actual native cooldown expires without synthetic reset");
+            Actor.rebaseCoopActor(m,0);GoldCurseSmoke.waitDue(r,m);
+            check(r.driver.advanceOne()==CoopFloorDriver.Result.ADVANCED&&electricity(r).cur[c]>=10
+                    &&m.buff(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GoldBoss.ElectricityCooldown.class)!=null,
+                    "actual second native pulse refreshes original cooldown");
+            r.checkpoint();
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String mode=args[1];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-gold-golem-"),"0.3.2fix1",1006);
+            try(CoopGeneratedRun r=CoopYogBossSmoke.restore(Paths.get(args[2]))){
+                if("read".equals(mode))exercise(r,seat,true);
+                else{
+                    setup(r,seat);startField(r,seat);
+                    if("write".equals(mode)){
+                        try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[3]))){store.write(r.checkpoint());}
+                    }else exercise(r,seat,false);
+                }
+            }
+            System.out.println("PASS actual native cooperative GoldGolem seat="+seat+" "+mode);
+        }
+    }
+
     /** Endgame deliberately cannot acquire the one physical Amulet while an
      * ACTIVE owner still needs to return to a retained floor. A LOST owner can
      * spectate a genuine finish/ascent without forfeiting or moving their pack. */

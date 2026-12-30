@@ -32,6 +32,8 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Fire;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Freezing;
@@ -158,7 +160,7 @@ public abstract class Elemental extends Mob implements MagicalRangedAttack {
 	
 	@Override
 	public boolean doRangedAttack(Char enemy) {
-		if (sprite != null && (sprite.visible || enemy.sprite.visible)) {
+		if (sprite != null && (sprite.visible || enemy.sprite != null && enemy.sprite.visible)) {
 			sprite.zap( enemy.pos );
 			return false;
 		} else {
@@ -206,6 +208,27 @@ public abstract class Elemental extends Mob implements MagicalRangedAttack {
 		}
 	}
 	
+    private Hero coopOwner(){
+        CoopParty p=CoopParty.active();
+        Char owner=CoopParty.summonOwner(this);
+        return p!=null&&owner instanceof Hero&&p.contains(owner)?(Hero)owner:null;
+    }
+    protected boolean coopEffectAllowed(Char victim){
+        CoopParty p=CoopParty.active();
+        return p==null||victim.isAlive()&&!p.incapacitated(victim)&&!p.blocksFriendlyEffect(coopOwner(),victim);
+    }
+    protected void igniteNative(Char enemy){
+        if(coopEffectAllowed(enemy))Buff.affect(enemy,Burning.class).reigniteFrom(enemy,coopOwner());
+    }
+    protected void igniteNative(Char enemy,float duration){
+        if(coopEffectAllowed(enemy)){
+            Buff.affect(enemy,Burning.class).reigniteFrom(enemy,duration,coopOwner());
+        }
+    }
+    protected void freezeNative(Char enemy){
+        if(coopEffectAllowed(enemy))Freezing.freeze(enemy.pos,coopOwner());
+    }
+
 	protected abstract void meleeProc( Char enemy, int damage );
 	protected abstract void rangedProc( Char enemy );
 	
@@ -258,17 +281,17 @@ public abstract class Elemental extends Mob implements MagicalRangedAttack {
 		@Override
 		protected void meleeProc( Char enemy, int damage ) {
 			if (Random.Int( 2 ) == 0 && !Dungeon.level.water[enemy.pos]) {
-				Buff.affect( enemy, Burning.class ).reignite( enemy );
-				if (enemy.sprite.visible) Splash.at( enemy.sprite.center(), sprite.blood(), 5);
+				igniteNative(enemy);
+				if (sprite!=null && enemy.sprite!=null && enemy.sprite.visible) Splash.at( enemy.sprite.center(), sprite.blood(), 5);
 			}
 		}
 		
 		@Override
 		protected void rangedProc( Char enemy ) {
 			if (!Dungeon.level.water[enemy.pos]) {
-				Buff.affect( enemy, Burning.class ).reignite( enemy, 4f );
+				igniteNative(enemy,4f);
 			}
-			if (enemy.sprite.visible) Splash.at( enemy.sprite.center(), sprite.blood(), 5);
+			if (sprite!=null && enemy.sprite!=null && enemy.sprite.visible) Splash.at( enemy.sprite.center(), sprite.blood(), 5);
 		}
 	}
 	
@@ -529,15 +552,15 @@ public abstract class Elemental extends Mob implements MagicalRangedAttack {
 		@Override
 		protected void meleeProc( Char enemy, int damage ) {
 			if (Random.Int( 3 ) == 0 || Dungeon.level.water[enemy.pos]) {
-				Freezing.freeze( enemy.pos );
-				if (enemy.sprite.visible) Splash.at( enemy.sprite.center(), sprite.blood(), 5);
+				freezeNative(enemy);
+				if (sprite!=null && enemy.sprite!=null && enemy.sprite.visible) Splash.at( enemy.sprite.center(), sprite.blood(), 5);
 			}
 		}
 		
 		@Override
 		protected void rangedProc( Char enemy ) {
-			Freezing.freeze( enemy.pos );
-			if (enemy.sprite.visible) Splash.at( enemy.sprite.center(), sprite.blood(), 5);
+			freezeNative(enemy);
+			if (sprite!=null && enemy.sprite!=null && enemy.sprite.visible) Splash.at( enemy.sprite.center(), sprite.blood(), 5);
 		}
 	}
 	
@@ -570,20 +593,26 @@ public abstract class Elemental extends Mob implements MagicalRangedAttack {
 				affected.remove( enemy );
 			}
 			
+            CoopParty party=CoopParty.active();
 			for (Char ch : affected) {
-				ch.damage( Math.round( damage * 0.4f ), new Shocking() , DamageTag.MAGICAL);
-				if (ch == Dungeon.hero && !ch.isAlive()){
+                if(!coopEffectAllowed(ch))continue;
+                int splash=Math.round(damage*0.4f);
+                Shocking lightning=new Shocking();
+                if(party!=null)party.combatStats().withActorEffect(this,ch,lightning,
+                        ()->ch.damage(splash,lightning,DamageTag.MAGICAL));
+				else ch.damage(splash,lightning,DamageTag.MAGICAL);
+				if (party==null && ch == Dungeon.hero && !ch.isAlive()){
 					Dungeon.fail(this);
 					GLog.n( Messages.capitalize(Messages.get(Char.class, "kill", name())) );
 				}
 			}
 
-			boolean visible = sprite.visible || enemy.sprite.visible;
+			boolean visible = sprite!=null&&sprite.visible || enemy.sprite!=null&&enemy.sprite.visible;
 			for (Char ch : affected){
-				if (ch.sprite.visible) visible = true;
+				if (ch.sprite!=null&&ch.sprite.visible) visible = true;
 			}
 
-			if (visible) {
+			if (visible && sprite!=null && sprite.parent!=null) {
 				sprite.parent.addToFront(new Lightning(arcs, null));
 				Sample.INSTANCE.play(Assets.Sounds.LIGHTNING);
 			}
@@ -591,8 +620,8 @@ public abstract class Elemental extends Mob implements MagicalRangedAttack {
 		
 		@Override
 		protected void rangedProc( Char enemy ) {
-			Buff.affect( enemy, Blindness.class, Blindness.DURATION/2f );
-			if (enemy == Dungeon.hero) {
+			if(coopEffectAllowed(enemy))Buff.affect( enemy, Blindness.class, Blindness.DURATION/2f );
+			if (CoopParty.active()==null && enemy == Dungeon.hero) {
 				GameScene.flash(0x80FFFFFF);
 			}
 		}

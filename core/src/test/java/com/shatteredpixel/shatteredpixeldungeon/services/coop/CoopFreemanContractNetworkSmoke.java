@@ -80,4 +80,202 @@ public final class CoopFreemanContractNetworkSmoke {
             check(!authority.isAlive(),"authority stopped");
         }
     }
+
+    /** Actual original Rat King initial class through a test-only admission
+     * compilation layer. Shipping class availability remains closed. */
+    public static final class RatkingStarterNetworkSmoke {
+        private static JsonValue item(Remote r,String type){
+            for(JsonValue row:r.f().get("inventory"))if(type.equals(row.getString("knownType","")))return row;
+            return null;
+        }
+        private static JsonValue talent(Remote r,int id){
+            for(JsonValue row:r.f().get("talents"))if(row.getInt("id")==id)return row;
+            return null;
+        }
+        private static boolean buff(Remote r,int slot,String type){
+            return CoopMissileNetworkSmoke.hasBuff(player(r.f(),slot),type);
+        }
+        private static void commit(Remote a,Remote b,int slot,Kind kind,int source,int value)throws Exception{
+            CoopMissileNetworkSmoke.due(a,b,slot);Remote h=slot==0?a:b,p=slot==0?b:a;
+            int id=player(h.f(),slot).getInt("id");long rev=h.f().getLong("revision"),seq=h.client.submit(kind,source,value);
+            await(()->h.event(id,kind.name(),rev)!=null&&p.event(id,kind.name(),rev)!=null,a,b);
+            JsonValue own=h.event(id,kind.name(),rev),other=p.event(id,kind.name(),rev);
+            check(own.getLong("actionId")==other.getLong("actionId")&&own.getLong("inputSequence")==seq
+                    &&other.getLong("inputSequence")==-1,"one actual shared native action and private input sequence "+kind);
+            await(()->stable(a,b),a,b);
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);boolean dual=Boolean.parseBoolean(args[1]);
+            int group=com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.ROYAL_PRIVILEGE.ordinal()+1;
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();CountDownLatch ready=new CountDownLatch(1);
+            AtomicInteger enemyId=new AtomicInteger();
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-ratking-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,
+                            com.shatteredpixel.shatteredpixeldungeon.actors.CoopGeneratedRunSmoke.RatkingStarterSmoke.selected(0,seat,dual),
+                            com.shatteredpixel.shatteredpixeldungeon.actors.CoopGeneratedRunSmoke.RatkingStarterSmoke.selected(1,seat,dual))){
+                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopGeneratedRunSmoke.RatkingStarterSmoke.prepare(r,seat,dual);
+                        Rat m=CoopFreemanContractSmoke.target(r,r.party.heroes()[seat]);m.HP=m.HT=120;m.defenseSkill=0;
+                        enemyId.set(m.id());r.party.refreshVision();ready.countDown();server.serve(r);
+                    }
+                }catch(Throwable t){failure.set(t);ready.countDown();server.close();}
+            },"ratking-starter-authority");
+            authority.start();
+            if(!ready.await(60,TimeUnit.SECONDS)||failure.get()!=null){
+                server.close();authority.join(5000);throw new AssertionError("real native Rat King fixture did not initialize",failure.get());
+            }
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                Remote h=seat==0?a:b,p=seat==0?b:a;CoopMissileNetworkSmoke.due(a,b,seat);
+                JsonValue staff=item(h,"MagesStaff"),bow=item(h,"SpiritBow"),cloak=item(h,"CloakOfShadows"),mateCloak=item(p,"CloakOfShadows");
+                check(staff!=null&&bow!=null&&cloak!=null&&mateCloak!=null&&staff.getBoolean("zapAllowed")&&bow.getBoolean("bowAllowed")
+                        &&cloak.getBoolean("cloakAllowed")&&staff.getInt("quickSlot")==2&&bow.getInt("quickSlot")==0&&cloak.getInt("quickSlot")==1
+                        &&cloak.getInt("handle")!=mateCloak.getInt("handle"),"private native starter handles and quick slots");
+                check(dual?item(p,"MagesStaff")!=null&&item(p,"SpiritBow")!=null&&item(p,"MagesStaff").getInt("handle")!=staff.getInt("handle")
+                        &&item(p,"SpiritBow").getInt("handle")!=bow.getInt("handle"):item(p,"MagesStaff")==null&&item(p,"SpiritBow")==null,
+                        "two truly independent starter kits or no peer kit disclosure");
+                check(talent(h,group)!=null&&talent(h,group).getInt("rank")==0
+                        &&(dual?talent(p,group).getInt("rank")==0:talent(p,group)==null),"private native group at initial rank");
+                for(int n=0;n<2;n++){
+                    check(talent(h,group).getBoolean("upgradeAllowed")&&talent(h,group).getInt("rank")==n,"native lawful earned rank");
+                    commit(a,b,seat,Kind.UPGRADE_TALENT,group,n);
+                }
+                check(talent(h,group).getInt("rank")==2&&!talent(h,group).getBoolean("upgradeAllowed")
+                        &&(dual?talent(p,group).getInt("rank")==0:talent(p,group)==null),"only own group actually upgrades");
+                CoopMissileNetworkSmoke.due(a,b,seat);
+                final long rejectedCloak=h.client.submit(Kind.TOGGLE_CLOAK,mateCloak.getInt("handle"),0);
+                await(()->h.rejected(rejectedCloak),a,b);
+                int hp=player(h.f(),seat).getInt("hp"),peerHP=player(p.f(),1-seat).getInt("hp");
+                JsonValue ration=item(h,"Food"),otherFood=item(p,"Food");
+                check(ration!=null&&otherFood!=null&&ration.getBoolean("eatAllowed"),"two original physical starting rations");
+                final long rejectedFood=h.client.submit(Kind.EAT_RATION,otherFood.getInt("handle"),0);await(()->h.rejected(rejectedFood),a,b);
+                commit(a,b,seat,Kind.EAT_RATION,ration.getInt("handle"),0);
+                check(player(h.f(),seat).getInt("hp")==hp+6&&player(p.f(),seat).getInt("hp")==hp+6
+                        &&player(p.f(),1-seat).getInt("hp")==peerHP
+                        &&buff(h,seat,"WandEmpower")&&buff(p,seat,"WandEmpower")&&buff(h,seat,"PhysicalEmpower")&&buff(p,seat,"PhysicalEmpower")
+                        &&!buff(h,1-seat,"WandEmpower")&&!buff(p,1-seat,"PhysicalEmpower"),"two native views, only caster gets three original meal effects");
+                check(item(h,"Food")==null&&item(p,"Food")!=null,"one exact personal food spent");
+                h.close();await(()->p.f().getBoolean("paused"),p);
+                try(Remote back=new Remote(server.port(),seat,seat==0?t0:t1)){
+                    await(()->stable(back,p),back,p);
+                    check(talent(back,group).getInt("rank")==2&&item(back,"MagesStaff").getInt("quickSlot")==2
+                            &&item(back,"SpiritBow").getInt("quickSlot")==0&&item(back,"CloakOfShadows").getInt("quickSlot")==1
+                            &&item(back,"Food")==null&&buff(back,seat,"WandEmpower")&&buff(back,seat,"PhysicalEmpower")
+                            &&player(back.f(),seat).getInt("hp")==hp+6,"actual reconnect retains private native starter/rank/meal");
+                    Remote left=seat==0?back:p,right=seat==1?back:p;
+                    JsonValue m=entity(back.f(),enemyId.get());check(m!=null&&m.getBoolean("hostile"),"actual native target visible");
+                    int cell=m.getInt("cell"),before=m.getInt("hp"),charge=item(back,"MagesStaff").getInt("wandCharges");
+                    commit(left,right,seat,Kind.ZAP_WAND,item(back,"MagesStaff").getInt("handle"),cell);
+                    int damaged=entity(back.f(),enemyId.get()).getInt("hp");
+                    check(damaged<before&&entity(p.f(),enemyId.get()).getInt("hp")==damaged
+                            &&item(back,"MagesStaff").getInt("wandCharges")==charge-1,"one physical original staff zap and shared native damage");
+                    commit(left,right,seat,Kind.SHOOT_BOW,item(back,"SpiritBow").getInt("handle"),cell);
+                    check(entity(back.f(),enemyId.get()).getInt("hp")<damaged
+                            &&entity(back.f(),enemyId.get()).getInt("hp")==entity(p.f(),enemyId.get()).getInt("hp"),"actual original Rat King bow");
+                }
+                System.out.println("PASS real dual TCP native Rat King starter and Royal Privilege seat="+seat+" dual="+dual);
+            }finally{
+                server.close();authority.join(5000);
+                if(failure.get()!=null)throw new AssertionError("authority",failure.get());check(!authority.isAlive(),"authority stopped");
+            }
+        }
+    }
+
+    /** The wire exposes neither a hidden item level nor the other seat's
+     * personal identification; only native committed use reveals its own. */
+    public static final class RatkingIntuitionNetworkSmoke {
+        static JsonValue image(Remote r,int image){
+            for(JsonValue row:r.f().get("inventory"))if(row.getInt("image")==image)return row;
+            throw new AssertionError("missing actual private image "+image);
+        }
+        static JsonValue ring(Remote r){
+            for(JsonValue row:r.f().get("inventory"))if(row.getInt("equippedSlot")==4||(row.getInt("equipSlotMask")&8)!=0)return row;
+            throw new AssertionError("missing actual physical ring row");
+        }
+        static boolean hidden(JsonValue item){
+            return item!=null&&item.get("knownType").isNull()&&!item.getBoolean("levelKnown")&&item.getInt("displayedLevel")==0;
+        }
+        static boolean known(JsonValue item,String type,int level){
+            return type.equals(item.getString("knownType",""))&&item.getBoolean("levelKnown")&&item.getInt("displayedLevel")==level;
+        }
+        static void commit(Remote a,Remote b,int slot,Kind kind,int source,int value)throws Exception{
+            RatkingStarterNetworkSmoke.commit(a,b,slot,kind,source,value);
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]),group=com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.ROYAL_INTUITION.ordinal()+1;
+            int sword=com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet.SHORTSWORD,
+                armor=com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet.ARMOR_LEATHER,
+                wand=com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet.WAND_MAGIC_MISSILE;
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);AtomicReference<Throwable> failure=new AtomicReference<>();
+            CountDownLatch ready=new CountDownLatch(1);AtomicInteger enemyId=new AtomicInteger();
+            Thread auth=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-ratking-intuition-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.RATKING,HeroClass.RATKING)){
+                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopGeneratedRunSmoke.RatkingIntuitionSmoke.prepare(r,seat);
+                        for(int i=0;i<2;i++){
+                            com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero h=r.party.heroes()[i];
+                            com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Shortsword blade=new com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Shortsword();
+                            com.shatteredpixel.shatteredpixeldungeon.items.armor.LeatherArmor mail=new com.shatteredpixel.shatteredpixeldungeon.items.armor.LeatherArmor();
+                            com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfAccuracy ring=new com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfAccuracy();
+                            com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfMagicMissile rod=new com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfMagicMissile();
+                            blade.level(2);mail.level(2);ring.level(2);rod.level(2);rod.cursed=true;
+                            check(blade.collect(h.belongings.backpack)&&mail.collect(h.belongings.backpack)
+                                    &&ring.collect(h.belongings.backpack)&&rod.collect(h.belongings.backpack),"actual independent unknown physical fixtures");
+                            com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfRemoveCurse scroll=new com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfRemoveCurse();
+                            check(scroll.identify(false).collect(h.belongings.backpack),"actual personal remove curse scroll");
+                        }
+                        Rat rat=CoopFreemanContractSmoke.target(r,r.party.heroes()[seat]);rat.HP=rat.HT=200;rat.defenseSkill=0;
+                        enemyId.set(rat.id());r.party.refreshVision();ready.countDown();server.serve(r);
+                    }
+                }catch(Throwable t){failure.set(t);ready.countDown();server.close();}
+            },"ratking-intuition-authority");auth.start();
+            if(!ready.await(60,TimeUnit.SECONDS)||failure.get()!=null){
+                server.close();auth.join(5000);throw new AssertionError("actual Rat King intuition fixture",failure.get());
+            }
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                Remote h=seat==0?a:b,p=seat==0?b:a;CoopMissileNetworkSmoke.due(a,b,seat);
+                for(int type:new int[]{sword,armor,wand})check(hidden(image(h,type))&&hidden(image(p,type))
+                        &&image(h,type).getInt("handle")!=image(p,type).getInt("handle"),"private unknown physical gear without hidden level leak");
+                check(hidden(ring(h))&&hidden(ring(p))&&!image(h,wand).getBoolean("zapAllowed"),"unknown ring/wand and original safe aim gate");
+                for(int n=0;n<2;n++)commit(a,b,seat,Kind.UPGRADE_TALENT,group,n);
+                check(RatkingStarterNetworkSmoke.talent(h,group).getInt("rank")==2&&RatkingStarterNetworkSmoke.talent(p,group).getInt("rank")==0,
+                        "native private grouped rank lawfully obtained");
+                for(int type:new int[]{sword,armor,wand})check(hidden(image(h,type))&&hidden(image(p,type)),"group rank alone must not fabricate retroactive identification");
+                CoopMissileNetworkSmoke.due(a,b,seat);
+                long forged=h.client.submit(Kind.EQUIP_ITEM,image(p,sword).getInt("handle"),1);await(()->h.rejected(forged),a,b);
+                commit(a,b,seat,Kind.EQUIP_ITEM,image(h,sword).getInt("handle"),1);
+                commit(a,b,seat,Kind.EQUIP_ITEM,image(h,armor).getInt("handle"),3);
+                commit(a,b,seat,Kind.EQUIP_ITEM,ring(h).getInt("handle"),4);
+                check(known(image(h,sword),"Shortsword",2)&&known(image(h,armor),"LeatherArmor",2)&&known(ring(h),"RingOfAccuracy",2),
+                        "owner actual equip identifies exact native physical equipment");
+                check(hidden(image(p,sword))&&hidden(image(p,armor))&&hidden(ring(p)),"other seat unknown even though same actual item types");
+                JsonValue scroll=RatkingStarterNetworkSmoke.item(h,"ScrollOfRemoveCurse");
+                commit(a,b,seat,Kind.READ_TARGET_SCROLL,scroll.getInt("handle"),image(h,wand).getInt("handle"));
+                check(hidden(image(h,wand))&&image(h,wand).getBoolean("curseKnown")&&image(h,wand).getBoolean("zapAllowed")
+                        &&!image(h,wand).getBoolean("wandChargesKnown")&&!image(p,wand).getBoolean("curseKnown")&&!image(p,wand).getBoolean("zapAllowed"),
+                        "actual remove curse reveals only own known curse, level and charge remain private");
+                JsonValue rat=entity(h.f(),enemyId.get());int before=rat.getInt("hp"),cell=rat.getInt("cell");
+                commit(a,b,seat,Kind.ZAP_WAND,image(h,wand).getInt("handle"),cell);
+                int hp=entity(h.f(),enemyId.get()).getInt("hp");
+                check(hp<before&&entity(p.f(),enemyId.get()).getInt("hp")==hp&&known(image(h,wand),"WandOfMagicMissile",2)
+                        &&image(h,wand).getBoolean("wandChargesKnown")&&hidden(image(p,wand)),
+                        "one actual native original zap identifies only owner, both see actual damage");
+                h.close();await(()->p.f().getBoolean("paused"),p);
+                try(Remote back=new Remote(server.port(),seat,seat==0?t0:t1)){
+                    await(()->stable(back,p),back,p);
+                    check(RatkingStarterNetworkSmoke.talent(back,group).getInt("rank")==2&&known(image(back,sword),"Shortsword",2)
+                            &&known(image(back,armor),"LeatherArmor",2)&&known(ring(back),"RingOfAccuracy",2)&&known(image(back,wand),"WandOfMagicMissile",2)
+                            &&hidden(image(p,sword))&&hidden(image(p,armor))&&hidden(ring(p))&&hidden(image(p,wand)),
+                            "actual reconnect preserves native rank and exact owner knowledge");
+                }
+                System.out.println("PASS real TCP original Royal Intuition private knowledge seat="+seat);
+            }finally{
+                server.close();auth.join(5000);if(failure.get()!=null)throw new AssertionError("authority",failure.get());check(!auth.isAlive(),"authority stopped");
+            }
+        }
+    }
 }

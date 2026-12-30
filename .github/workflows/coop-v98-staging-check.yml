@@ -1,0 +1,36 @@
+name: Integrated v98 native tower, return phases and Rat King diagnostic (not release)
+on:
+  push:
+    branches:
+      - coop/v98-integrated-staging
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  actual-native:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - scope: native-tower-thief-and-fist
+            tasks: ":core:runCoopTowerChainShadowThiefSmoke :core:runCoopTowerMechanicalFistSmoke"
+          - scope: real-return-merchant-phases
+            tasks: ":core:runCoopGoldMonkSmoke :core:runCoopGoldElementalSmoke :core:runCoopGoldGolemSmoke"
+          - scope: ratking-closed-diagnostic
+            tasks: ":core:runCoopRatkingStarterSmoke"
+          - scope: earlier-native-war-and-protection
+            tasks: ":core:runCoopNativeWarEntrySmoke :core:runCoopWarBurningProtectionSmoke"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Exact candidate privacy
+        run: python3 scripts/privacy_guard.py --revision HEAD
+      - name: Original engine fixtures, independent JVM and authenticated TCP
+        run: bash ./gradlew :core:verifyMessageEncoding ${{ matrix.tasks }} --configure-on-demand --no-problems-report --console=plain --no-daemon

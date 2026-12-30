@@ -5,6 +5,8 @@ import java.util.ArrayList;
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Thief;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Effects;
@@ -84,7 +86,7 @@ public class ChainShadowThief extends Thief {
 	@Override
 	protected boolean steal(Hero hero) {
 		if (hero == null || hero.belongings == null || hero.belongings.backpack == null
-				|| item != null) {
+				|| item != null || !coopTheftTarget(hero)) {
 			return false;
 		}
 
@@ -128,14 +130,17 @@ public class ChainShadowThief extends Thief {
 	private boolean stealItem(Hero hero, Item toSteal, boolean byChain) {
 		if (hero == null || hero.belongings == null || hero.belongings.backpack == null
 				|| toSteal == null || item != null
-				|| !hero.belongings.backpack.contains(toSteal)) {
+				|| !hero.belongings.backpack.contains(toSteal) || !coopTheftTarget(hero)) {
 			return false;
 		}
+
+		CoopParty party = CoopParty.active();
+		if (party != null && party.ownerOf(toSteal) != hero) return false;
 
 		Class<?> messageClass = byChain ? theftMessageClass() : Thief.class;
 		GLog.w(Messages.get(messageClass, "stole", toSteal.name()));
 		if (!toSteal.stackable) {
-			Dungeon.quickslot.convertToPlaceholder(toSteal);
+			(party == null ? Dungeon.quickslot : hero.quickSlots()).convertToPlaceholder(toSteal);
 		}
 		Item.updateQuickslot();
 
@@ -164,14 +169,52 @@ public class ChainShadowThief extends Thief {
 		chainUsed = bundle.getBoolean(CHAIN_USED);
 	}
 
-	private ChainResult tryChainSteal() {
-		Hero hero = Dungeon.hero;
-		if (chainUsed || alignment != Alignment.ENEMY || hero == null
-				|| !hero.isAlive() || hero.invisible > 0 || isCharmedBy(hero)
-				|| fieldOfView == null || hero.pos < 0 || hero.pos >= fieldOfView.length
-				|| !fieldOfView[hero.pos] || Dungeon.level.distance(pos, hero.pos) >= 4) {
-			return ChainResult.NONE;
+	private boolean coopTheftTarget(Hero hero) {
+		CoopParty party = CoopParty.active();
+		return party == null || party.contains(hero) && hero.isAlive()
+				&& !party.incapacitated(hero) && !WarCommander.protects(hero);
+	}
+
+	private boolean visibleChainTarget(Hero hero) {
+		return hero != null && hero.isAlive() && hero.invisible <= 0 && !isCharmedBy(hero)
+				&& fieldOfView != null && hero.pos >= 0 && hero.pos < fieldOfView.length
+				&& fieldOfView[hero.pos] && Dungeon.level.distance(pos, hero.pos) < 4
+				&& coopTheftTarget(hero);
+	}
+
+	private boolean legalChainPath(Hero hero) {
+		Ballistica chain = new Ballistica(pos, hero.pos, Ballistica.PROJECTILE);
+		return chain.collisionPos == hero.pos && chain.path.size() >= 2
+				&& !Dungeon.level.pit[chain.path.get(1)];
+	}
+
+	private Hero chainTarget() {
+		CoopParty party = CoopParty.active();
+		if (party == null) return Dungeon.hero;
+		// Prefer the actual native hostile target. The original opportunistic
+		// chain can still target a nearby visible hero when the mob's current
+		// target is elsewhere. Decide from geometry, never inventory contents.
+		if (enemy() instanceof Hero) {
+			Hero target = (Hero) enemy();
+			if (visibleChainTarget(target) && legalChainPath(target)) return target;
 		}
+		Hero target = null;
+		int best = Integer.MAX_VALUE;
+		for (Hero candidate : party.heroes()) {
+			if (!visibleChainTarget(candidate) || !legalChainPath(candidate)) continue;
+			int distance = Dungeon.level.distance(pos, candidate.pos);
+			if (target == null || distance < best || distance == best && candidate.id() < target.id()) {
+				target = candidate;
+				best = distance;
+			}
+		}
+		return target;
+	}
+
+	private ChainResult tryChainSteal() {
+		if (chainUsed || alignment != Alignment.ENEMY) return ChainResult.NONE;
+		Hero hero = chainTarget();
+		if (!visibleChainTarget(hero)) return ChainResult.NONE;
 
 		Item toSteal = chooseStealableItem(hero);
 		if (toSteal == null) {
@@ -187,7 +230,7 @@ public class ChainShadowThief extends Thief {
 		}
 
 		spend(TICK);
-		boolean animate = sprite != null && sprite.parent != null
+		boolean animate = sprite != null && sprite.parent != null && hero.sprite != null
 				&& (sprite.visible || hero.sprite.visible);
 		if (!animate) {
 			return stealByChain(hero, toSteal) ? ChainResult.COMPLETE : ChainResult.NONE;

@@ -201,7 +201,7 @@ public final class CoopGeneratedRun implements AutoCloseable {
             Dungeon.depth = nextDepth;
             Dungeon.branch = falling?0:transition.destBranch;
             if (destination == null){
-                destination=CoopResourceBudget.generate(party.resourceBudgetVersion(),shopGlass,Dungeon::newLevel);
+                destination=CoopResourceBudget.generate(party.resourceBudgetVersion(),shopGlass,party,Dungeon::newLevel);
                 // Count only stock actually present on the accepted generated
                 // floor. Failed layout attempts never alter the real quota.
                 int bags=0;

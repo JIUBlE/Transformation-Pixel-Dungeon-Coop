@@ -726,19 +726,11 @@ public abstract class RegularLevel extends Level {
 		//cached rations try to drop in a special room on floors 2/4/7, to a max of 2/3
 		//we incremented dropped by 2 for compatibility with pre-v2.4 saves (when the talent dropped 4/6 items)
 		Random.pushGenerator( Random.Long() );
-			if (Dungeon.hero.hasTalent(Talent.CACHED_RATIONS)){
-				Talent.CachedRationsDropped dropped = Buff.affect(Dungeon.hero, Talent.CachedRationsDropped.class);
-				int targetFloor = (int)(2 + dropped.count());
-				if (dropped.count() > 4) targetFloor++;
-				if (Dungeon.depth >= targetFloor && dropped.count() < 2 + 2*Dungeon.hero.pointsInTalent(Talent.CACHED_RATIONS)){
-					int cell = cachedRationCell();
-					if (cell >= 0) {
-						clearDropCellGrass(cell);
-						drop(new SupplyRation(), cell).type = Heap.Type.CHEST;
-						dropped.countUp(2);
-					}
-				}
-			}
+            if(!com.shatteredpixel.shatteredpixeldungeon.items.CoopResourceBudget.generatingCoop())
+                generateCachedRation(Dungeon.hero);
+            else for(com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero owner:
+                    com.shatteredpixel.shatteredpixeldungeon.items.CoopResourceBudget.cachedRationOwners())
+                generateCachedRation(owner);
 		Random.popGenerator();
 
 		//guide pages
@@ -1129,6 +1121,24 @@ public abstract class RegularLevel extends Level {
 	protected int randomDropCell( Class<?extends Room> roomType ) {
 		return randomDropCell(roomType, null);
 	}
+
+    /** Original native cache cadence and physical chest with the talent
+     * holder's persisted counter. Each generated floor has one native
+     * createItems pass, retained on revisits rather than regenerating it. */
+    private void generateCachedRation(com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero owner){
+        if(owner==null||!owner.hasTalent(Talent.CACHED_RATIONS))return;
+        Talent.CachedRationsDropped dropped=Buff.affect(owner,Talent.CachedRationsDropped.class);
+        int targetFloor=(int)(2+dropped.count());
+        if(dropped.count()>4)targetFloor++;
+        if(Dungeon.depth>=targetFloor&&dropped.count()<2+2*owner.pointsInTalent(Talent.CACHED_RATIONS)){
+            int cell=cachedRationCell();
+            if(cell>=0){
+                clearDropCellGrass(cell);
+                drop(new SupplyRation(),cell).type=Heap.Type.CHEST;
+                dropped.countUp(2);
+            }
+        }
+    }
 
 	private int cachedRationCell() {
 		IntPredicate validTerrain = cell -> map[cell] != Terrain.EMPTY_SP

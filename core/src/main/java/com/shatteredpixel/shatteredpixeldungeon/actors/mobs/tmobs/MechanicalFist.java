@@ -12,6 +12,9 @@ package com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander;
 import com.shatteredpixel.shatteredpixeldungeon.actors.DamageTag;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.items.quest.MetalShard;
@@ -75,8 +78,16 @@ public class MechanicalFist extends Mob {
 		return target.pos + KNOCKBACK_DISTANCE * (target.pos - pos);
 	}
 
+	/** Specialized secondary effects must obey the same known-owner and
+	 * genuine active-target policy even when the base damage is rejected. */
+	protected boolean coopMechanicalTarget(Char target) {
+		CoopParty party = CoopParty.active();
+		return party == null || target != null && target.isAlive() && !party.incapacitated(target)
+				&& !WarCommander.protects(target) && !party.blocksFriendlyEffect(CoopParty.summonOwner(this), target);
+	}
+
 	protected void knockBack(Char target) {
-		if (target == null || Dungeon.level == null) {
+		if (target == null || Dungeon.level == null || !coopMechanicalTarget(target)) {
 			return;
 		}
 		Ballistica trajectory = new Ballistica(
@@ -89,8 +100,10 @@ public class MechanicalFist extends Mob {
 				KNOCKBACK_DISTANCE,
 				false,
 				false);
-		if (target == Dungeon.hero) {
-			Dungeon.hero.interrupt();
+		CoopParty party = CoopParty.active();
+		if (party != null) party.noteFriendlyAction(CoopParty.summonOwner(this), target);
+		if (party == null ? target == Dungeon.hero : party.contains(target)) {
+			((Hero) target).interrupt();
 		}
 	}
 
@@ -100,6 +113,13 @@ public class MechanicalFist extends Mob {
 			int distance,
 			boolean closeDoors,
 			boolean collideDamage) {
+		// The native Pushing animation callback has no sprite in the
+		// authoritative room. Resolve the same original no-collision
+		// placement/occupancy path synchronously; keep solo animation.
+		if (CoopParty.active() != null && !closeDoors && !collideDamage) {
+			WandOfBlastWave.placeKnockbackImmediately(target, trajectory, distance, this, null);
+			return;
+		}
 		WandOfBlastWave.throwChar(
 				target,
 				trajectory,

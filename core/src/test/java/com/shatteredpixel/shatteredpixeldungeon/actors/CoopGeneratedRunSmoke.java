@@ -7,6 +7,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.Food;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.VelvetPouch;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
+import com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.features.HighGrass;
 import com.watabou.utils.Random;
@@ -104,5 +105,347 @@ public final class CoopGeneratedRunSmoke {
                     run.floor.mobs.size(), run.floor.heaps.valueList().size(), events, npcEvents);
         }
         require(Dungeon.hero == null && CoopParty.active() == null, "room teardown");
+    }
+    /**
+     * Real native class startup through a test-only admission classpath
+     * overlay. The shipping CoopGeneratedRun is tested separately to
+     * ensure that neither this incomplete class nor KING is exposed.
+     */
+    public static final class RatkingStarterSmoke {
+        private static final com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent GROUP=
+                com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.ROYAL_PRIVILEGE;
+        private static final com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent[] MAPPED={
+                com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.HEARTY_MEAL,
+                com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.EMPOWERING_MEAL,
+                com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.CACHED_RATIONS,
+                com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.NATURES_BOUNTY,
+                com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.STRENGTHENING_MEAL};
+        public static HeroClass selected(int slot,int seat,boolean dual){return dual||slot==seat?HeroClass.RATKING:HeroClass.ROGUE;}
+        static com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff staff(Hero h){
+            return (com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff)h.belongings.weapon;
+        }
+        static com.shatteredpixel.shatteredpixeldungeon.items.weapon.SpiritBow bow(Hero h){
+            return h.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.weapon.SpiritBow.class);
+        }
+        static com.shatteredpixel.shatteredpixeldungeon.items.artifacts.CloakOfShadows cloak(Hero h){
+            return h.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.artifacts.CloakOfShadows.class);
+        }
+        static int handle(CoopGeneratedRun r,Hero h,Item item){return CoopItemTransferSmoke.handle(r,h,item);}
+        static void act(CoopGeneratedRun r,Hero h,Kind k,int id,int value,boolean ok){CoopEquipmentSmoke.act(r,h,k,id,value,ok);}
+        static int cache(Hero h){
+            com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.CachedRationsDropped b=h.buff(com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.CachedRationsDropped.class);
+            return b==null?0:(int)b.count();
+        }
+        static int berries(Hero h){
+            com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.NatureBerriesDropped b=h.buff(com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.NatureBerriesDropped.class);
+            return b==null?0:(int)b.count();
+        }
+        static int items(Level f,Class<?> cls){
+            int n=0;
+            for(com.shatteredpixel.shatteredpixeldungeon.items.Heap heap:f.heaps.valueList())
+                for(Item i:heap.items)if(i.getClass()==cls)n+=i.quantity();
+            return n;
+        }
+        static int rationChests(Level f){
+            int n=0;
+            for(com.shatteredpixel.shatteredpixeldungeon.items.Heap heap:f.heaps.valueList())
+                if(heap.type==com.shatteredpixel.shatteredpixeldungeon.items.Heap.Type.CHEST)
+                    for(Item i:heap.items)if(i instanceof com.shatteredpixel.shatteredpixeldungeon.items.food.SupplyRation)n+=i.quantity();
+            return n;
+        }
+        public static void verifyStarter(CoopGeneratedRun r,int seat,boolean dual){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            require(Dungeon.hero==r.party.heroes()[0]&&h.heroClass==HeroClass.RATKING
+                    &&h.subClass==com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass.NONE,
+                    "true native starter class and closed KING specialization");
+            require(!CoopParty.portedSubclass(com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass.KING)
+                    &&!r.party.canChooseSubclass(h,com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass.KING),"native KING remains gated");
+            for(Hero a:dual?r.party.heroes():new Hero[]{h}){
+                require(a.belongings.weapon instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff
+                        &&staff(a).wand() instanceof com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfMagicMissile
+                        &&bow(a)!=null&&cloak(a)!=null&&a.belongings.artifact==cloak(a)
+                        &&a.belongings.armor instanceof com.shatteredpixel.shatteredpixeldungeon.items.armor.ClothArmor
+                        &&a.belongings.armor.checkSeal()!=null,"native seal/staff/cloak/bow original physical starter");
+                require(a.quickSlots().getItem(0)==bow(a)&&a.quickSlots().getItem(1)==cloak(a)&&a.quickSlots().getItem(2)==staff(a),
+                        "exact native Rat King personal quickslot ordering");
+                require(r.party.ownerOf(staff(a))==a&&r.party.ownerOf(cloak(a))==a&&r.party.ownerOf(bow(a))==a,"actual physical personal custody");
+                require(a.buffs(com.shatteredpixel.shatteredpixeldungeon.items.artifacts.CloakOfShadows.cloakRecharge.class).size()==1
+                        &&a.buff(com.shatteredpixel.shatteredpixeldungeon.items.artifacts.CloakOfShadows.cloakRecharge.class).target==a
+                        &&a.buff(com.shatteredpixel.shatteredpixeldungeon.items.BrokenSeal.WarriorShield.class)!=null,
+                        "native independent artifact and seal actors");
+                int chargers=0;
+                for(com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand.Charger ch:a.buffs(com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand.Charger.class))
+                    if(ch.wand()==staff(a).wand()&&ch.target==a)chargers++;
+                require(chargers==1,"native independently scheduled embedded staff charger");
+            }
+            require(cloak(h)!=cloak(p)&&h.quickSlots()!=p.quickSlots()&&h.belongings.armor!=p.belongings.armor,
+                    "two actual independent gear instances, including duplicated original starter artifact");
+            if(dual)require(staff(h)!=staff(p)&&bow(h)!=bow(p)&&h.belongings.armor.checkSeal()!=p.belongings.armor.checkSeal(),
+                    "two complete independent original Rat King packages");
+            require(Dungeon.LimitedDrops.VELVET_POUCH.count==1
+                    &&!com.shatteredpixel.shatteredpixeldungeon.items.Generator.claimArtifact(com.shatteredpixel.shatteredpixeldungeon.items.artifacts.CloakOfShadows.class),
+                    "single shared original bag/artifact generation quota");
+        }
+        public static void prepare(CoopGeneratedRun r,int seat,boolean dual){
+            verifyStarter(r,seat,dual);CoopTransitionSmoke.clearThreats(r);
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            while(h.lvl<4)h.earnExp(h.maxExp(),null);
+            if(dual)while(p.lvl<4)p.earnExp(p.maxExp(),null);
+            h.HP=Math.max(1,h.HT/4);p.HP=Math.max(1,p.HT/4);
+            r.party.refreshVision();
+        }
+        static void train(CoopGeneratedRun r,Hero h,int ranks){
+            int id=GROUP.ordinal()+1,budget=h.talentPointsAvailable(1);
+            require(budget>=ranks,"real earned base talent budget");
+            for(int n=0;n<ranks;n++)act(r,h,Kind.UPGRADE_TALENT,id,n,true);
+            require(h.rawTalentPoints(GROUP)==ranks&&h.talentPointsAvailable(1)==budget-ranks,"native grouped lawful rank and point spending");
+            for(com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent t:MAPPED)
+                require(h.pointsInTalent(t)==ranks&&h.rawTalentPoints(t)==0,"native grouped derivation, not fabricated individually invested ranks "+t);
+            act(r,h,Kind.UPGRADE_TALENT,id,0,false);
+            act(r,h,Kind.UPGRADE_TALENT,com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.HEARTY_MEAL.ordinal()+1,0,false);
+        }
+        static void meal(CoopGeneratedRun r,Hero h,Hero p,int rank){
+            int before=h.HP,other=p.HP;
+            Food ration=h.belongings.getItem(Food.class);
+            require(ration!=null,"actual own starting ration");
+            act(r,h,Kind.EAT_RATION,handle(r,h,ration),0,true);
+            com.shatteredpixel.shatteredpixeldungeon.actors.buffs.WandEmpower w=h.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.WandEmpower.class);
+            com.shatteredpixel.shatteredpixeldungeon.actors.buffs.PhysicalEmpower m=h.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.PhysicalEmpower.class);
+            require(h.HP==before+2+2*rank&&p.HP==other&&w!=null&&w.dmgBoost==1+rank&&w.left==3
+                    &&m!=null&&m.dmgBoost==3&&m.left==1+rank,"three original personal native meal effects from one actual food consumption");
+        }
+        static void traverse(CoopGeneratedRun r,LevelTransition.Type type,int depth){
+            CoopTransitionSmoke.clearThreats(r);
+            LevelTransition t=CoopTransitionSmoke.stair(r.floor,type);
+            CoopTransitionSmoke.place(r,t);CoopTransitionSmoke.untilHero(r);CoopTransitionSmoke.vote(r,t);
+            require(r.driver.advanceOne()==CoopFloorDriver.Result.TRANSITIONED&&Dungeon.depth==depth,"actual shared native floor transition");
+        }
+        static void berry(CoopGeneratedRun r,Hero h,Hero p){
+            int before=berries(h),other=berries(p),count=items(r.floor,com.shatteredpixel.shatteredpixeldungeon.items.food.Berry.class);
+            Random.pushGenerator(91723L);
+            try{
+                for(int n=0;berries(h)==before&&n<600;n++){
+                    Level.set(h.pos,Terrain.HIGH_GRASS);
+                    HighGrass.trample(r.floor,h.pos);
+                }
+            }finally{Random.popGenerator();}
+            require(berries(h)==before+1&&berries(p)==other
+                    &&items(r.floor,com.shatteredpixel.shatteredpixeldungeon.items.food.Berry.class)==count+1,
+                    "native personal Nature's Bounty RNG/physical berry and own counter");
+        }
+        static com.watabou.utils.Bundle exercise(CoopGeneratedRun r,int seat,boolean dual){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];prepare(r,seat,dual);
+            if(!dual)act(r,p,Kind.UPGRADE_TALENT,GROUP.ordinal()+1,0,false);
+            train(r,h,2);require(p.rawTalentPoints(GROUP)==0,"private group cannot affect other seat");
+            meal(r,h,p,2);
+            require(p.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.WandEmpower.class)==null
+                    &&p.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.PhysicalEmpower.class)==null,"peer gets no free meal buffs");
+            if(dual){train(r,p,1);meal(r,p,h,1);}
+            // The original staff, bow and cloak independently use real authority actions.
+            int ownC=cloak(h).coopCharge(),peerC=cloak(p).coopCharge();
+            act(r,h,Kind.TOGGLE_CLOAK,handle(r,p,cloak(p)),0,false);
+            act(r,h,Kind.TOGGLE_CLOAK,handle(r,h,cloak(h)),0,true);
+            require(h.invisible>0&&p.invisible==0&&cloak(h).coopCloaked()&&!cloak(p).coopCloaked()&&cloak(p).coopCharge()==peerC,
+                    "actual personal native cloak activation and foreign denial");
+            act(r,h,Kind.TOGGLE_CLOAK,handle(r,h,cloak(h)),0,true);
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat rat=CoopFreemanContractSmoke.target(r,h);rat.HP=rat.HT=120;rat.defenseSkill=0;
+            int charge=staff(h).wand().curCharges;
+            act(r,h,Kind.ZAP_WAND,handle(r,h,staff(h)),rat.pos,true);
+            require(staff(h).wand().curCharges==charge-1&&rat.HP<120
+                    &&h.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.WandEmpower.class).left==1,
+                    "real original embedded staff uses personal native two-roll empowered zap charge "+charge+"→"+staff(h).wand().curCharges+" hp="+rat.HP+" empower="+
+                            h.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.WandEmpower.class).left);
+            int old=rat.HP;CoopHuntressSmoke.shoot(r,h,bow(h),rat.pos,true);
+            require(rat.HP<old,"actual original Rat King personal Spirit Bow");
+            traverse(r,LevelTransition.Type.REGULAR_EXIT,2);
+            int expected=dual?2:1;
+            require(cache(h)==2&&cache(p)==(dual?2:0)&&rationChests(r.floor)==expected,
+                    "native original depth-two personal supply ration cadence and independent shared chests "+rationChests(r.floor));
+            berry(r,h,p);if(dual)berry(r,p,h);
+            int cb=cache(h),cp=cache(p),bh=berries(h),bp=berries(p);
+            Level original=r.floor;traverse(r,LevelTransition.Type.REGULAR_ENTRANCE,1);traverse(r,LevelTransition.Type.REGULAR_EXIT,2);
+            require(r.floor==original&&rationChests(r.floor)==expected&&cache(h)==cb&&cache(p)==cp&&berries(h)==bh&&berries(p)==bp,
+                    "actual retained floor revisit never repeats generation");
+            verifyStarter(r,seat,dual);
+            com.watabou.utils.Bundle b=new com.watabou.utils.Bundle();b.put("rank",h.rawTalentPoints(GROUP));b.put("peerRank",p.rawTalentPoints(GROUP));b.put("cache",cb);b.put("peerCache",cp);
+            b.put("berry",bh);b.put("peerBerry",bp);b.put("chests",expected);b.put("ownCharge",staff(h).wand().curCharges);b.put("cloakCharge",cloak(h).coopCharge());b.put("ownerId",h.id());
+            return b;
+        }
+        static void read(CoopGeneratedRun r,int seat,boolean dual,com.watabou.utils.Bundle b){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            verifyStarter(r,seat,dual);
+            require(h.id()==b.getInt("ownerId")&&h.rawTalentPoints(GROUP)==b.getInt("rank")&&p.rawTalentPoints(GROUP)==b.getInt("peerRank")
+                    &&cache(h)==b.getInt("cache")&&cache(p)==b.getInt("peerCache")
+                    &&berries(h)==b.getInt("berry")&&berries(p)==b.getInt("peerBerry")
+                    &&rationChests(r.floor)==b.getInt("chests")&&staff(h).wand().curCharges==b.getInt("ownCharge")&&cloak(h).coopCharge()==b.getInt("cloakCharge"),
+                    "fresh JVM exact original starter custody, personal rank/counters/charge and chest persistence");
+            for(int slot=0;slot<2;slot++)r.party.inputs().setConnected(slot,true);
+            CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+            traverse(r,LevelTransition.Type.REGULAR_EXIT,3);
+            require(cache(h)==2&&cache(p)==(dual?2:0),"native cache cadence no extra early drop");
+            traverse(r,LevelTransition.Type.REGULAR_EXIT,4);
+            require(cache(h)==4&&cache(p)==(dual?4:0)&&rationChests(r.floor)==(dual?2:1),"native next exact depth-four ration cadence after independent restart");
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);boolean dual=Boolean.parseBoolean(args[1]);String mode=args[2],path=args[3];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-ratking-native-"),"0.3.2fix1",1006);
+            if(mode.equals("gate")){
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,selected(0,seat,dual),selected(1,seat,dual))){
+                    throw new AssertionError("incomplete Rat King must not enter production");
+                }catch(IllegalArgumentException expected){require(Dungeon.hero==null&&CoopParty.active()==null,"shipping class gate unchanged");}
+            }else if(mode.equals("read")){
+                try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore st=new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(Paths.get(path));
+                    CoopGeneratedRun r=CoopGeneratedRun.restore(st.read())){
+                    read(r,seat,dual,st.read().getBundle("ratking"));
+                }
+            }else{
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,selected(0,seat,dual),selected(1,seat,dual))){
+                    com.watabou.utils.Bundle b=exercise(r,seat,dual);com.watabou.utils.Bundle root=r.checkpoint();root.put("ratking",b);
+                    try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore st=new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(Paths.get(path))){st.write(root);}
+                }
+            }
+            System.out.println("PASS native Rat King starter and Royal Privilege "+mode+" seat "+seat+" dual "+dual);
+        }
+    }
+
+
+    /** All five naturally mapped identification talents. The group itself
+     * does not invoke an artificial retroactive onTalentUpgraded individual
+     * effect: only the original physical collect/equip/use hooks trigger. */
+    public static final class RatkingIntuitionSmoke {
+        static final com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent INTUITION=
+                com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.ROYAL_INTUITION;
+        static final com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent[] MAPPED={
+                com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.VETERANS_INTUITION,
+                com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.SCHOLARS_INTUITION,
+                com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.THIEFS_INTUITION,
+                com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.SURVIVALISTS_INTUITION,
+                com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.ADVENTURERS_INTUITION};
+        static float uses(Item item,String key){
+            com.watabou.utils.Bundle b=new com.watabou.utils.Bundle();item.storeInBundle(b);return b.getFloat(key);
+        }
+        static void equip(CoopGeneratedRun r,Hero h,Item item,int slot){CoopEquipmentSmoke.equip(r,h,item,slot);}
+        static void own(Hero h,Item item){
+            require(!item.isIdentified()&&item.collect(h.belongings.backpack),"actual unknown physical equipment "+item.getClass());
+        }
+        static void near(float a,float b,String label){require(Math.abs(a-b)<.001,label+" "+a+" expected "+b);}
+        static void revealSafeCurse(CoopGeneratedRun r,Hero h,Item wand){
+            // Existing authority wand gate requires native cursedKnown. Use
+            // the true original Remove Curse action without level/charge ID.
+            com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfRemoveCurse scroll=new com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfRemoveCurse();
+            scroll.identify(false);require(scroll.collect(h.belongings.backpack),"actual remove curse scroll");
+            scroll=h.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfRemoveCurse.class);
+            RatkingStarterSmoke.act(r,h,Kind.READ_TARGET_SCROLL,RatkingStarterSmoke.handle(r,h,scroll),RatkingStarterSmoke.handle(r,h,wand),true);
+            require(wand.cursedKnown&&!wand.cursed&&!wand.isIdentified(),"known curse, still original unidentified wand");
+        }
+        public static void prepare(CoopGeneratedRun r,int seat){
+            RatkingStarterSmoke.prepare(r,seat,true);
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            require(h.rawTalentPoints(INTUITION)==0&&p.rawTalentPoints(INTUITION)==0,"actual rank zero");
+        }
+        static void train(CoopGeneratedRun r,Hero h,int rank){
+            for(int n=0;n<rank;n++)RatkingStarterSmoke.act(r,h,Kind.UPGRADE_TALENT,INTUITION.ordinal()+1,n,true);
+            for(com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent t:MAPPED)
+                require(h.pointsInTalent(t)==rank&&h.rawTalentPoints(t)==0,"native grouped derivation "+t);
+        }
+        static int ground(CoopGeneratedRun r,Hero h,Item item){
+            require(r.floor.heaps.get(h.pos)==null,"clear physical item fixture cell");
+            r.floor.drop(item,h.pos);r.party.refreshVision();
+            for(CoopWorldJournal.HeapView heap:r.driver.journal().snapshot(r.party.slotOf(h)).visibleHeaps)
+                if(heap.cell==h.pos)return heap.itemHandle;
+            throw new AssertionError("own actual heap not visible");
+        }
+        public static void exercise(CoopGeneratedRun r,int seat){
+            prepare(r,seat);Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Shortsword blade=new com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Shortsword();
+            com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Shortsword mateBlade=new com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Shortsword();
+            com.shatteredpixel.shatteredpixeldungeon.items.armor.LeatherArmor armor=new com.shatteredpixel.shatteredpixeldungeon.items.armor.LeatherArmor();
+            com.shatteredpixel.shatteredpixeldungeon.items.armor.LeatherArmor mateArmor=new com.shatteredpixel.shatteredpixeldungeon.items.armor.LeatherArmor();
+            com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfAccuracy ring=new com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfAccuracy();
+            com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfAccuracy mateRing=new com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfAccuracy();
+            com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfMagicMissile wand=new com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfMagicMissile();
+            com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfMagicMissile mateWand=new com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfMagicMissile();
+            com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.ThrowingKnife missile=new com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.ThrowingKnife();
+            missile.quantity(2);
+            own(h,blade);own(p,mateBlade);own(h,armor);own(p,mateArmor);own(h,wand);own(p,mateWand);own(h,missile);
+            RatkingStarterSmoke.act(r,h,Kind.UPGRADE_TALENT,INTUITION.ordinal()+1,0,true);
+            near(com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.itemIDSpeedFactor(h,blade),7.65625f,"three native melee factors at lawful rank1");
+            near(com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.itemIDSpeedFactor(h,armor),6.125f,"three native armor factors at lawful rank1");
+            near(com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.itemIDSpeedFactor(h,wand),5.25f,"native wand intuition rank1");
+            near(com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.itemIDSpeedFactor(h,missile),5.25f,"native missile intuition rank1");
+            require(!blade.isIdentified()&&!armor.isIdentified()&&!wand.isIdentified(),"group investment alone does not synthesize native individual immediate trigger");
+            RatkingStarterSmoke.act(r,h,Kind.UPGRADE_TALENT,INTUITION.ordinal()+1,1,true);
+            for(com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent t:MAPPED)
+                require(h.pointsInTalent(t)==2&&h.rawTalentPoints(t)==0&&p.pointsInTalent(t)==0,"actual private grouped rank");
+            near(com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.itemIDSpeedFactor(h,missile),12.5f,"native rank2 missile factor");
+            require(!blade.isIdentified()&&!armor.isIdentified()&&!wand.isIdentified(),"original grouped rank2 does not retroactively fabricate ID");
+            equip(r,p,mateBlade,CoopEquipment.PRIMARY);equip(r,p,mateArmor,CoopEquipment.ARMOR);
+            equip(r,h,blade,CoopEquipment.PRIMARY);equip(r,h,armor,CoopEquipment.ARMOR);
+            require(blade.isIdentified()&&armor.isIdentified()&&!mateBlade.isIdentified()&&!mateArmor.isIdentified(),"actual owner rank2 equipment callbacks only identify physical own items");
+            require(!ring.isKnown()&&!mateRing.isKnown(),"unknown original ring type");
+            RatkingStarterSmoke.act(r,p,Kind.PICKUP_ITEM,ground(r,p,mateRing),0,true);
+            require(!mateRing.isKnown(),"unranked actual physical ring pickup stays unknown");
+            RatkingStarterSmoke.act(r,h,Kind.PICKUP_ITEM,ground(r,h,ring),0,true);
+            require(ring.isKnown()&&mateRing.isKnown()&&!ring.isIdentified()&&!mateRing.isIdentified(),"native shared type discovery but not peer item level");
+            equip(r,p,mateRing,CoopEquipment.RING);equip(r,h,ring,CoopEquipment.RING);
+            require(ring.isIdentified()&&!mateRing.isIdentified(),"rank2 only owner physically identifies own ring");
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat rat=CoopFreemanContractSmoke.target(r,h);rat.HT=rat.HP=200;rat.defenseSkill=0;
+            wand.cursed=true;revealSafeCurse(r,h,wand);
+            int charge=wand.curCharges;
+            RatkingStarterSmoke.act(r,h,Kind.ZAP_WAND,RatkingStarterSmoke.handle(r,h,wand),rat.pos,true);
+            require(wand.isIdentified()&&wand.curCharges==charge-1&&!mateWand.isIdentified(),"native one real rank2 Scholars zap identifies own wand");
+            missile.cursed=true;revealSafeCurse(r,h,missile);
+            float left=uses(missile,"uses_left_to_id");
+            RatkingStarterSmoke.act(r,h,Kind.THROW_MISSILE,RatkingStarterSmoke.handle(r,h,missile),rat.pos,true);
+            near(left-uses(missile,"uses_left_to_id"),5f,"native missile capped available identification progress at actual throw");
+            require(!missile.isIdentified(),"native original survival intuition here accelerates, does not fabricate instant ID");
+            // The physical owned Shard prevents passive identification only
+            // on its own bearer. The opposite seat receives ordinary native
+            // passive gear progress, regardless of who is primary.
+            com.shatteredpixel.shatteredpixeldungeon.items.trinkets.ShardOfOblivion shard=new com.shatteredpixel.shatteredpixeldungeon.items.trinkets.ShardOfOblivion();
+            require(shard.collect(h.belongings.backpack)&&com.shatteredpixel.shatteredpixeldungeon.items.trinkets.ShardOfOblivion.passiveIDDisabled(h)
+                    &&!com.shatteredpixel.shatteredpixeldungeon.items.trinkets.ShardOfOblivion.passiveIDDisabled(p),"physical independent shard");
+            com.shatteredpixel.shatteredpixeldungeon.items.armor.LeatherArmor blockedArmor=new com.shatteredpixel.shatteredpixeldungeon.items.armor.LeatherArmor();
+            com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfHaste blockedRing=new com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfHaste();
+            com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfMagicMissile blockedWand=new com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfMagicMissile();
+            own(h,blockedArmor);own(h,blockedRing);own(h,blockedWand);
+            equip(r,h,blockedArmor,CoopEquipment.ARMOR);equip(r,h,blockedRing,CoopEquipment.RING);
+            require(!blockedArmor.isIdentified()&&!blockedRing.isIdentified(),"shard owner prevents native instant gear ID");
+            blockedWand.cursed=true;revealSafeCurse(r,h,blockedWand);
+            RatkingStarterSmoke.act(r,h,Kind.ZAP_WAND,RatkingStarterSmoke.handle(r,h,blockedWand),rat.pos,true);
+            require(blockedWand.readyToIdentify()&&!blockedWand.isIdentified(),"native shard only own wand ready");
+            h.defenseProc(rat,6,com.shatteredpixel.shatteredpixeldungeon.actors.DamageTag.PHYSICAL);
+            for(int n=0;n<5;n++)p.defenseProc(rat,6,com.shatteredpixel.shatteredpixeldungeon.actors.DamageTag.PHYSICAL);
+            require(!blockedArmor.isIdentified()&&!mateArmor.isIdentified(),"actual native armor first available progress");
+            h.earnExp(h.maxExp(),null);p.earnExp(p.maxExp(),null);
+            require(blockedRing.readyToIdentify()&&!blockedRing.isIdentified()&&mateRing.isIdentified(),"actual native experience-based personal ring ID and shard immunity");
+            h.defenseProc(rat,6,com.shatteredpixel.shatteredpixeldungeon.actors.DamageTag.PHYSICAL);
+            for(int n=0;n<5;n++)p.defenseProc(rat,6,com.shatteredpixel.shatteredpixeldungeon.actors.DamageTag.PHYSICAL);
+            require(blockedArmor.readyToIdentify()&&!blockedArmor.isIdentified()&&mateArmor.isIdentified(),"native real defense callback shard personal both seats");
+        }
+        public static void main(String[] args)throws Exception {
+            int seat=Integer.parseInt(args[0]);String mode=args[1],path=args[2];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-ratking-intuition-"),"0.3.2fix1",1006);
+            if(mode.equals("read")){
+                try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore st=new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(Paths.get(path));
+                    CoopGeneratedRun r=CoopGeneratedRun.restore(st.read())){
+                    Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+                    require(h.rawTalentPoints(INTUITION)==2&&p.rawTalentPoints(INTUITION)==0
+                            &&h.belongings.armor.readyToIdentify()&&!h.belongings.armor.isIdentified()
+                            &&((com.shatteredpixel.shatteredpixeldungeon.items.rings.Ring)h.belongings.ring).readyToIdentify()&&!h.belongings.ring.isIdentified()
+                            &&p.belongings.armor.isIdentified()&&p.belongings.ring.isIdentified(),"fresh native private rank/ready/identified state");
+                    int ready=0;
+                    for(Item item:h.belongings)if(item instanceof com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfMagicMissile
+                            &&((com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand)item).readyToIdentify()&&!item.isIdentified())ready++;
+                    require(ready==1,"fresh exact blocked wand readiness");
+                }
+            } else {
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.RATKING,HeroClass.RATKING)){
+                    exercise(r,seat);
+                    try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore st=new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(Paths.get(path))){st.write(r.checkpoint());}
+                }
+            }
+            System.out.println("PASS original Rat King Royal Intuition seat="+seat+" "+mode);
+        }
     }
 }

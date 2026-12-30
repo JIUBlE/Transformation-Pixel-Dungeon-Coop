@@ -482,20 +482,26 @@ public abstract class Mob extends Char {
 	//FIXME this is sort of a band-aid correction for allies needing more intelligent behaviour
 	protected boolean intelligentAlly = false;
 
+    /** Most legacy mobs keep the original single-hero curse rules. A native
+     * cooperative encounter which copies its real target can override the
+     * reference without changing other mobs' or solo behaviour. */
+    protected Hero negativeTalentOwner(Char target) { return hero; }
+
 	@Override
 	public int attackProc( Char enemy, int damage , DamageTag... damageTags) {
 		damage = super.attackProc(enemy, damage, damageTags);
-		if(hero.pointsNegative(Talent.BAT_SERUM)>0 && !(this instanceof NPC)){
-            heal((int)(damage*0.2f*hero.pointsNegative(Talent.BAT_SERUM)));
+        Hero negativeOwner=negativeTalentOwner(enemy);
+		if(negativeOwner!=null && negativeOwner.pointsNegative(Talent.BAT_SERUM)>0 && !(this instanceof NPC)){
+            heal((int)(damage*0.2f*negativeOwner.pointsNegative(Talent.BAT_SERUM)));
 
 		}
-		if(hero.pointsNegative(Talent.DUMP_TRUCK)>0 && properties().contains(Property.LARGE)){
-			damage*=1+0.5f*hero.pointsNegative(Talent.DUMP_TRUCK);
+		if(negativeOwner!=null && negativeOwner.pointsNegative(Talent.DUMP_TRUCK)>0 && properties().contains(Property.LARGE)){
+			damage*=1+0.5f*negativeOwner.pointsNegative(Talent.DUMP_TRUCK);
 		}
-		if(hero.pointsNegative(Talent.PHASECLAW)==2 && Random.Int(10)==1){
+		if(negativeOwner!=null && negativeOwner.pointsNegative(Talent.PHASECLAW)==2 && Random.Int(10)==1){
 			Buff.affect(enemy, Vulnerable.class,3);
 		}
-		if(enemy == hero && hero.pointsNegative(Talent.DISASTER_CURSE)> Random.Int(4)){
+		if(negativeOwner!=null && enemy == negativeOwner && negativeOwner.pointsNegative(Talent.DISASTER_CURSE)> Random.Int(4)){
 			Buff.affect(enemy, Slow.class,1);
 			Buff.affect(enemy, Weakness.class,1);
 		}
@@ -1223,8 +1229,9 @@ public abstract class Mob extends Char {
 	@Override
 	public float speed() {
 		float speed=super.speed();
-		if(hero!=null && hero.pointsNegative(Talent.DUMP_TRUCK)>0 && properties().contains(Property.LARGE)){
-			speed*=1+0.5f*hero.pointsNegative(Talent.DUMP_TRUCK);
+        Hero negativeOwner=negativeTalentOwner(enemy);
+		if(negativeOwner!=null && negativeOwner.pointsNegative(Talent.DUMP_TRUCK)>0 && properties().contains(Property.LARGE)){
+			speed*=1+0.5f*negativeOwner.pointsNegative(Talent.DUMP_TRUCK);
 		}
 		for (ChampionEnemy buff : buffs(ChampionEnemy.class)){
 			speed*= buff.speedFactor();

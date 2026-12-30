@@ -2060,6 +2060,9 @@ public final class CoopParty implements AutoCloseable {
                 && !Char.hasProp(ch, Char.Property.BOSS_MINION)
                 && !(ch instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.RogueBoss.ShadowRogue)
                 && !(ch instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.YogFist)
+                // GreatShoper's four phase subjects have native EXP zero;
+                // the full encounter grants its one ash only on final victory.
+                && !(ch instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GoldBoss)
                 && !(ch instanceof com.shatteredpixel.shatteredpixeldungeon.custom.ch.boss.YogRealFist)
                 && !(ch instanceof com.shatteredpixel.shatteredpixeldungeon.custom.ch.boss.SpellCaster)
                 && !(ch instanceof com.shatteredpixel.shatteredpixeldungeon.custom.ch.boss.HDKSummon.HDKStatue)
@@ -2258,6 +2261,7 @@ public final class CoopParty implements AutoCloseable {
             case OVER_TIME: case DEADLY_GAS: case DISCHARGE_HAPPY:
             case OVER_EXTEND: case TERROR_MACH: case STRONG_PERSERVE:
             case PROCESS_EXTEND: case GLORIOUS_DEAD: case UPON_WAVE:
+            case ROYAL_PRIVILEGE: case ROYAL_INTUITION:
             case HEARTY_MEAL: case VETERANS_INTUITION: case IRON_STOMACH: case LIQUID_WILLPOWER:
             case IRON_WILL: case RUNIC_TRANSFERENCE:
             case EMPOWERING_MEAL: case BACKUP_BARRIER: case ENERGIZING_MEAL: case INSCRIBED_POWER: case WAND_PRESERVATION:
@@ -2293,7 +2297,7 @@ public final class CoopParty implements AutoCloseable {
         if(!canTrade(h)||hasPendingRead(h)||Dungeon.branch!=0||WarCommander.protects(h)
                 ||h.paralysed>0||id<=0||id>NATIVE_TALENTS.length)return false;
         Talent talent=NATIVE_TALENTS[id-1];
-        if(!portedTalent(talent)||talent==Talent.PERFECT_COPY&&(h.heroClass!=HeroClass.ROGUE||!(h.armorAbility instanceof ShadowClone))||freemanPotential(talent)&&h.heroClass!=HeroClass.FREEMAN
+        if(!portedTalent(talent)||(talent==Talent.ROYAL_PRIVILEGE||talent==Talent.ROYAL_INTUITION)&&h.heroClass!=HeroClass.RATKING||talent==Talent.PERFECT_COPY&&(h.heroClass!=HeroClass.ROGUE||!(h.armorAbility instanceof ShadowClone))||freemanPotential(talent)&&h.heroClass!=HeroClass.FREEMAN
                 ||(talent==Talent.VARIED_CHARGE||talent==Talent.TWIN_UPGRADES||talent==Talent.COMBINED_LETHALITY)
                     &&(h.heroClass!=HeroClass.DUELIST||h.subClass!=HeroSubClass.CHAMPION)
                 ||(talent==Talent.ELEMENTAL_REACH||talent==Talent.STRIKING_FORCE||talent==Talent.DIRECTED_POWER)

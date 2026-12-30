@@ -94,6 +94,12 @@ jobs:
             tasks: ":core:runCoopElementalWondrousAreaSmoke"
           - scope: wondrous-effects2
             tasks: ":core:runCoopElementalWondrousEffects2Smoke"
+          - scope: ratking-closed-diagnostic
+            tasks: ":core:runCoopRatkingStarterSmoke"
+          - scope: tower-shared-native
+            tasks: ":core:runCoopTowerChainShadowThiefSmoke :core:runCoopTowerMechanicalFistSmoke"
+          - scope: merchant-actual-phases
+            tasks: ":core:runCoopGoldMonkSmoke :core:runCoopGoldElementalSmoke :core:runCoopGoldGolemSmoke"
           - scope: halls-return-gold
             tasks: ":core:runCoopUnblessedHallsSmoke :core:runCoopReturnBlacksmithGuardSmoke :core:runCoopGoldCurseSmoke"
           - scope: water-and-war

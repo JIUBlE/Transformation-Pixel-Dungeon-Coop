@@ -5,6 +5,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.DamageTag;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Blindness;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Amok;
@@ -38,7 +39,7 @@ public class DarkMechanicalFist extends MechanicalFist {
 	@Override
 	public int attackProc(Char target, int damage, DamageTag... damageTags) {
 		damage = super.attackProc(target, damage, damageTags);
-		if (target != null) {
+		if (target != null && coopMechanicalTarget(target)) {
 			Buff.prolong(target, Blindness.class, 3f);
 		}
 		return damage;
@@ -92,7 +93,7 @@ public class DarkMechanicalFist extends MechanicalFist {
 
 	protected boolean isValidMiniLaserTarget(Char candidate) {
 		if (candidate == null || candidate == this || !Actor.chars().contains(candidate)
-				|| !candidate.isAlive() || !candidate.isActive()
+				|| !coopMechanicalTarget(candidate) || !candidate.isAlive() || !candidate.isActive()
 				|| candidate.invisible > 0 || Dungeon.level == null || fieldOfView == null
 				|| candidate.pos < 0 || candidate.pos >= fieldOfView.length || !fieldOfView[candidate.pos]
 				|| !isMiniLaserHostile(candidate) || isCharmedBy(candidate)) {
@@ -133,10 +134,12 @@ public class DarkMechanicalFist extends MechanicalFist {
 	}
 
 	protected void fireMiniLaser(Char target) {
+		if (!coopMechanicalTarget(target)) return;
 		showMiniLaser(target);
 		if (target.rejectsAttackDelivery(this)) return;
 		target.damage(miniLaserDamageRoll(), this, DamageTag.MAGICAL);
-		if (!target.isAlive() && target == Dungeon.hero) {
+		// A cooperative downing is not the native single-player death badge or ranking.
+		if (CoopParty.active() == null && !target.isAlive() && target == Dungeon.hero) {
 			Badges.validateDeathFromEnemyMagic();
 			Dungeon.fail(this);
 			GLog.n(Messages.get(Char.class, "kill", name()));

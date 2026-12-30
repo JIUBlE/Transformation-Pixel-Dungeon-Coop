@@ -9,6 +9,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.CorrosiveGas;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Electricity;
@@ -114,9 +115,30 @@ public abstract class GoldBoss extends Mob {
         return super.drRoll() + Random.NormalIntRange(5, 25);
     }
 
+    /** A return phase copies the actual target. An unrelated ally or an
+     * ownerless actor cannot lend the primary player's private weapons/talents. */
+    protected Hero targetHero(Char target) {
+        CoopParty party=CoopParty.active();
+        if(party==null)return hero;
+        if(target==null||!target.isAlive()||party.incapacitated(target)
+                ||Actor.findById(target.id())!=target)return null;
+        Char owner=party.contains(target)?target:CoopParty.summonOwner(target);
+        return owner instanceof Hero&&party.contains(owner)&&owner.isAlive()&&!party.incapacitated(owner)
+                &&Actor.findById(owner.id())==owner?(Hero)owner:null;
+    }
+
+    @Override protected Hero negativeTalentOwner(Char target) { return targetHero(target); }
+
     @Override
     public void damage(int dmg, Object src, DamageTag... damageTags) {
         dmg = Math.min(100, dmg);
+        CoopParty party=CoopParty.active();
+        if(party!=null){
+            if(dmg>0&&src!=null&&!isImmune(src.getClass())&&!isInvulnerable(src.getClass()))
+                party.extendBossLock(dmg*.33f);
+            super.damage(dmg,src,damageTags);
+            return;
+        }
         LockedFloor lock = Dungeon.hero.buff(LockedFloor.class);
         if (lock != null && !isImmune(src.getClass()) && !isInvulnerable(src.getClass())){
             lock.addTime(dmg*0.33f);
@@ -149,7 +171,10 @@ public abstract class GoldBoss extends Mob {
 
         @Override
         public void damage(int dmg, Object src, DamageTag... damageTags) {
-            if(src==hero && ((hero.belongings.attackingWeapon() instanceof MissileWeapon) || (hero.belongings.attackingWeapon() instanceof SpiritBow))){
+            CoopParty party=CoopParty.active();
+            Hero striker=party==null?(src==hero?hero:null)
+                    :src instanceof Hero&&party.contains((Hero)src)?(Hero)src:null;
+            if(striker!=null && ((striker.belongings.attackingWeapon() instanceof MissileWeapon) || (striker.belongings.attackingWeapon() instanceof SpiritBow))){
                 yell(Messages.get(this, "missileweapon"));
                 Buff.affect(this, Adrenaline.class,5);
                 //Buff.affect(this, Haste.class,2);
@@ -161,8 +186,9 @@ public abstract class GoldBoss extends Mob {
         @Override
         public float speed() {
             float speed=super.speed();
-            if(hero != null && hero.speed()>1){
-                speed*=(hero.speed()+1);
+            Hero observed=targetHero(enemy());
+            if(observed != null && observed.speed()>1){
+                speed*=(observed.speed()+1);
             }
 
             return speed * AscensionChallenge.enemySpeedModifier(this);
@@ -171,9 +197,13 @@ public abstract class GoldBoss extends Mob {
         @Override
         public int attackProc( Char enemy, int damage , DamageTag... damageTags) {
             damage = super.attackProc(enemy, damage, damageTags);
-            if(hero != null){
-                damage *= (Talent.onAttackProcMult(hero, enemy, 1 )+1);
-                damage += Talent.onAttackProcBonus(hero, enemy);
+            Hero observed=targetHero(enemy);
+            if(observed != null){
+                damage *= (Talent.onAttackProcMult(observed, enemy, 1 )+1);
+                damage += Talent.onAttackProcBonus(observed, enemy);
+            }else if(CoopParty.active()!=null){
+                // The native untalented copy still doubles base damage.
+                damage *= 2;
             }
             return damage;
         }
@@ -186,7 +216,7 @@ public abstract class GoldBoss extends Mob {
         }
 
         public boolean doRangedAttack(Char enemy) {
-            if (sprite != null && (sprite.visible || enemy.sprite.visible)) {
+            if (sprite != null && (sprite.visible || enemy.sprite != null && enemy.sprite.visible)) {
                 sprite.zap( enemy.pos );
                 return false;
             } else {
@@ -215,7 +245,8 @@ public abstract class GoldBoss extends Mob {
             if(Random.Int(4)==0){
                 Buff.affect(enemy, Paralysis.class,1);
             }
-            if(enemy==hero){
+            CoopParty party=CoopParty.active();
+            if(party==null?enemy==hero:party.contains(enemy)&&enemy.isAlive()&&!party.incapacitated(enemy)){
                 if(Dungeon.gold>300){
                     Dungeon.gold-=300;
                     Buff.affect(this, Barrier.class).incShield(20);
@@ -230,11 +261,13 @@ public abstract class GoldBoss extends Mob {
         }
         @Override
         protected boolean act() {
+            CoopParty party=CoopParty.active();
             if(Random.Int(20)==1){
                 ArrayList<Integer> respawnPoints = new ArrayList<>();
                 for (int i = 0; i < PathFinder.NEIGHBOURS9.length; i++) {
                     int p = pos + PathFinder.NEIGHBOURS9[i];
-                    if (Actor.findChar( p ) == null && Dungeon.level.passable[p]) {
+                    if ((party==null||Dungeon.level.insideMap(p)&&!Dungeon.level.pit[p])
+                            &&Actor.findChar( p ) == null && Dungeon.level.passable[p]) {
                         respawnPoints.add( p );
                     }
                 }
@@ -243,6 +276,12 @@ public abstract class GoldBoss extends Mob {
                 int a = respawnPoints.size();
                 while (spawned < 4 && respawnPoints.size() > 0) {
                     int index1 = Random.index( respawnPoints );
+                    // Earlier spawn cell occupation can activate a native trap.
+                    // Never register two actors on one cell in that case.
+                    if(party!=null&&Actor.findChar(respawnPoints.get(index1))!=null){
+                        respawnPoints.remove(index1);
+                        continue;
+                    }
                     Mob mob =  new Elemental.ShockElemental();
                     switch (Random.Int(3)){
                         case 0:
@@ -258,15 +297,33 @@ public abstract class GoldBoss extends Mob {
                     mob.alignment = alignment;
                     mob.updateSpriteState();
                     mob.state= mob.HUNTING;
-                    GameScene.add( mob );
-                    ScrollOfTeleportation.appear( mob, respawnPoints.get( index1 ) );
+                    if(party!=null){
+                        // Native spawn position, actor registration, and cell
+                        // occupation without a nonexistent server sprite.
+                        mob.pos=respawnPoints.get(index1);
+                        GameScene.add(mob);
+                        Dungeon.level.occupyCell(mob);
+                    }else{
+                        GameScene.add( mob );
+                        ScrollOfTeleportation.appear( mob, respawnPoints.get( index1 ) );
+                    }
                     respawnPoints.remove( index1 );
                     spawned++;
                 }
                 super.act();
             }
 
-            if (hero.invisible <= 0 && state == WANDERING){
+            if(party!=null&&state==WANDERING){
+                Hero nearest=null;int distance=Integer.MAX_VALUE;
+                for(Hero candidate:party.heroes()){
+                    if(!candidate.isAlive()||party.incapacitated(candidate)||candidate.invisible>0
+                            ||com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(candidate)
+                            ||!Actor.isHostile(this,candidate))continue;
+                    int d=Dungeon.level.distance(pos,candidate.pos);
+                    if(d<distance){nearest=candidate;distance=d;}
+                }
+                if(nearest!=null){beckon(nearest.pos);state=HUNTING;enemy=nearest;}
+            }else if(party==null && hero.invisible <= 0 && state == WANDERING){
                 beckon(hero.pos);
                 state = HUNTING;
                 enemy = hero;
@@ -301,7 +358,8 @@ public abstract class GoldBoss extends Mob {
         protected boolean act() {
             if(this.buffs(ElectricityCooldown.class).isEmpty()){
                 for( int i : PathFinder.NEIGHBOURS9) {
-                    if (!Dungeon.level.solid[pos + i]) {
+                    if ((CoopParty.active()==null||Dungeon.level.insideMap(pos+i))
+                            && !Dungeon.level.solid[pos + i]) {
                         GameScene.add(Blob.seed(pos + i, 10, Electricity.class));
                     }
                 }
@@ -309,6 +367,7 @@ public abstract class GoldBoss extends Mob {
                 Buff.affect(this,ElectricityCooldown.class,10);
             }
             for (int i : PathFinder.NEIGHBOURS9){
+                if(CoopParty.active()!=null&&!Dungeon.level.insideMap(pos+i))continue;
                 Char ch = Actor.findChar( pos+i );
                 if(ch instanceof Sheep){
                     ch.die(this);

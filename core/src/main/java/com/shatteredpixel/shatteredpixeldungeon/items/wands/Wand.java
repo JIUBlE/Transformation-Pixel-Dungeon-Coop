@@ -1282,7 +1282,7 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
 					}
 					setIDReady();
 				} else {
-					identify();
+					identifyForNativeUse(hero);
 					GLog.p(Messages.get(Wand.class, "identify"));
 					Badges.validateItemLevelAquired(this);
 				}

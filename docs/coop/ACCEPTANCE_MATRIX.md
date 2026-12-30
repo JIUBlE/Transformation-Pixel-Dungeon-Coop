@@ -214,3 +214,11 @@ v63 强制坠坑与便携交接：真实 Hero.move/Level.occupyCell、漂浮自�
 - 合并 GoldCurse 后包含两个真实 D24 起始生成的 14/14 独立进程通过。影分身旧随机 TCP 断言已使用原版 RNG 的固定夹具种子 224/269 复现：两端均正确不显示原生效果后不在任何玩家 FOV 的目标。只修改测试断言/数据保留方式，不修改正式附魔、命中率或随机结果；真实可见时两席仍必须同状态同 HP，隐藏/死亡时按真实原版投影不应泄漏目标。五个真实 actor 结果（移位/死亡/遮蔽）、两个可见 TCP、三个隐藏 TCP、两个原版不固定随机 TCP、一个固定种子随机分支 TCP，合并 13/13 通过，并加入正式 Gradle 回归入口。旧用例全量复跑仍为后续门槛。
 - Wondrous 原版元素效果分两组独立验收（160 + 88 + 18 个实际 JVM/TCP），累计 [真实云端矩阵](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52680962680)成功。合入完整原版效果抽取、作用目标及归属；当前候选仍需在精确整合源码上全部复跑，皇冠入口不提前开放。与此前 CursedWand 合并时唯一冲突为同一 if(randomMode) 的空格缩进，保留此前实现语义。
 - 下一项已独立推进：Ratking 原生初始套装、皇家特权、真实生成/存读档/TCP [隔离官方验证](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52683611849) 16 个 PASS 日志，尚未并入本候选，职业仍关闭；返程 MonkMaster、ChainShadowThief 等仍单独保留待整合。进度不是正式发行完成率。
+
+### v98 下一整合检查点（不等于正式发行）
+
+- v97 确切公开提交 `66db8abf8a4ade4a1c4643db3e364b0e39d7b63d` 的 [7 组官方真实原版专项](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52684973146) 全部成功；精确整合三组 Wondrous 266/266、Shadow 旧及新增 21/21 本地真实 JVM/TCP 亦通过。完整联合回归、候选构建、图形流程已在同一 SHA 的专用测试分支重新触发，不提前晋升开发分支。全仓历史隐私检查看到旧测试夹具未审查路径，在当前 HEAD 精确隐私扫描未发现凭证；发布门槛保留。
+- ChainShadowThief / Mechanical 与 DarkMechanicalFist 使用实际敌人及物理库存、已知 owner 的伤害授权，保留原版追击、偷取、3 格位移、致盲、真实受击/根缚中断、原生回合及 War 双角色保护；两组独立与合并各 22/22。俩主人允许友伤时真实生效，任一方撤回后不继续伤害；未完成其他 War 敌人和 UI 不开启 War 随机正式入口。
+- Ratking 初始套装、Royal Privilege 和 Royal Intuition 保留真实原始物品及组天赋机制；各席独立物品鉴定、未知等级与实际诅咒边界，不泄漏同伴未知属性；[独立 Starter+Intuition 22 项](https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/52685063914)及当前合并 22/22 实际 JVM/TCP 均绿。临时 class admission 只在测试编译目录，正式 gate 仍拒绝 RATKING/KING。
+- 返程隐藏商人 Boss 的三个实际原版阶段分步验证，非正式开放：MonkMaster 本人原版装备速度、实际物理/Ring/负面原天赋、owned Wraith、0.5 回合和攻击；GoldElemental 实际一回合原版 zap，原版共享 300 金扣款或低余额发 400，原版 20 分之一召唤分支两次真实原生动作、真实 Fire/Frost/Shock 及鲜活 Actor 恢复，修复 headless sprite 路径；GoldGolem 原版真实 9 格电、每 10 回合周期、奇偶 tick 伤害/瘫痪、双方真实承伤与持久化和 TCP。完整商人/返程可选入口仍关闭。前两阶段在初版 v98 组合 14/14 绿并实际生成独立 D24；第三阶段独立 8/8；加入 GoldGolem 后全量 Java8 主源及测试源重新编译、精确最终组合 89/89（44 War、22 Ratking、22 商人阶段、1 次原生 D24 生成）全部通过。测试中按需使用受控血量、位置、背包和种子，正式平衡不改。
+- 下一批：已独立验证 Prismatic / Myriad 原版可见对象与真实装备副本、首见和5回合分裂、真实攻防小数回合、独立 JVM/TCP 28/28；Kings Wisdom 原版一次/每持有人标记及其它真实 Buff，单独诊断待合并。仍需特殊装备/诅咒、完整职业与原版可选流程、最终 Android 双真机及正式交付；不访问 VPS，不将凭证写入公开仓库。

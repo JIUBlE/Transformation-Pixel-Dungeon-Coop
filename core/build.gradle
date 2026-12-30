@@ -5521,3 +5521,259 @@ tasks.register('runCoopElementalWondrousEffects2Smoke') {
 
 
 tasks.named('runCoopDuelistSmoke') { dependsOn tasks.named('runCoopElementalWondrousAreaSmoke'), tasks.named('runCoopElementalWondrousEffects2Smoke') }
+
+
+tasks.register('runCoopTowerChainShadowThiefSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        ['0','1'].each { seat ->
+            ['true','false'].each { stack ->
+                def room=java.nio.file.Files.createTempDirectory('tpd-chain-thief-').toFile()
+                try {
+                    ['write','read','melee'].each { mode ->
+                        javaexec {
+                            classpath = sourceSets.test.runtimeClasspath
+                            mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke$TowerChainShadowThiefSmoke'
+                            workingDir = rootProject.projectDir
+                            args mode, seat, stack, room.absolutePath
+                            systemProperty 'file.encoding','UTF-8'
+                        }
+                    }
+                } finally { delete room }
+                javaexec {
+                    classpath = sourceSets.test.runtimeClasspath
+                    mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke$TowerChainShadowThiefNetworkSmoke'
+                    workingDir = rootProject.projectDir
+                    args seat, stack
+                    systemProperty 'file.encoding','UTF-8'
+                }
+            }
+            ['downed','empty'].each { mode ->
+                def room=java.nio.file.Files.createTempDirectory('tpd-chain-no-target-').toFile()
+                try {
+                    javaexec {
+                        classpath = sourceSets.test.runtimeClasspath
+                        mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke$TowerChainShadowThiefSmoke'
+                        workingDir = rootProject.projectDir
+                        args mode, seat, 'true', room.absolutePath
+                        systemProperty 'file.encoding','UTF-8'
+                    }
+                } finally { delete room }
+            }
+        }
+    }
+}
+tasks.named('runCoopTowerChainShadowThiefSmoke') {
+    doLast {
+        def room=java.nio.file.Files.createTempDirectory('tpd-chain-protected-solo-').toFile()
+        try {
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke$NativeWarEntrySmoke'
+                workingDir = rootProject.projectDir
+                args 'chain-protection', room.absolutePath
+                systemProperty 'file.encoding','UTF-8'
+            }
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke$TowerChainShadowThiefSmoke'
+                workingDir = rootProject.projectDir
+                args 'solo','0','false',room.absolutePath
+                systemProperty 'file.encoding','UTF-8'
+            }
+        } finally { delete room }
+    }
+}
+tasks.named('runCoopNativeWarEntrySmoke') { dependsOn tasks.named('runCoopTowerChainShadowThiefSmoke') }
+
+tasks.register('runCoopTowerMechanicalFistSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        def actor = { String mode, String seat, String dark ->
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke$TowerMechanicalFistSmoke'
+                workingDir = rootProject.projectDir
+                args mode, seat, dark
+                systemProperty 'file.encoding','UTF-8'
+            }
+        }
+        ['0','1'].each { seat ->
+            ['false','true'].each { dark ->
+                ['knock','rooted','friendly'].each { mode -> actor(mode,seat,dark) }
+                javaexec {
+                    classpath = sourceSets.test.runtimeClasspath
+                    mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke$TowerMechanicalFistNetworkSmoke'
+                    workingDir = rootProject.projectDir
+                    args seat,dark
+                    systemProperty 'file.encoding','UTF-8'
+                }
+            }
+            ['laser','downed'].each { mode -> actor(mode,seat,'true') }
+        }
+        def room=java.nio.file.Files.createTempDirectory('tpd-fist-protected-').toFile()
+        try {
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke$NativeWarEntrySmoke'
+                workingDir = rootProject.projectDir
+                args 'fist-protection', room.absolutePath
+                systemProperty 'file.encoding','UTF-8'
+            }
+        } finally { delete room }
+        actor('solo','0','false')
+    }
+}
+tasks.named('runCoopNativeWarEntrySmoke') { dependsOn tasks.named('runCoopTowerMechanicalFistSmoke') }
+
+// Native D20 merchant phase subject while the full optional trial stays closed.
+tasks.register('runCoopGoldMonkSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        def actor = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopHuntressSmoke$GoldMonkSmoke'
+        def run = { String main, List argv ->
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = main
+                workingDir = rootProject.projectDir
+                args argv
+                systemProperty 'file.encoding','UTF-8'
+            }
+        }
+        def root = java.nio.file.Files.createTempDirectory('tpd-gold-monk-').toFile()
+        try {
+            def d24=new File(root,'actual-d24')
+            d24.mkdirs()
+            run('com.shatteredpixel.shatteredpixeldungeon.actors.CoopDwarfKingRecoverySmoke',['write-d24',d24.absolutePath])
+            ['0','1'].each { seat ->
+                run(actor,[seat,'direct',d24.absolutePath])
+                def room=new File(root,seat)
+                room.mkdirs()
+                run(actor,[seat,'write',d24.absolutePath,room.absolutePath])
+                run(actor,[seat,'read',room.absolutePath])
+            }
+        } finally { delete root }
+    }
+}
+tasks.named('runCoopLostPackSmoke') { dependsOn tasks.named('runCoopGoldMonkSmoke') }
+
+// Actual original Rat King starter; test-only class admission and production
+// refusal are separate fresh JVMs. No diagnostic class enters main/Android.
+tasks.register('runCoopRatkingStarterSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        def scratch = java.nio.file.Files.createTempDirectory('tpd-ratking-diagnostic-').toFile()
+        try {
+            def source = file('src/main/java/com/shatteredpixel/shatteredpixeldungeon/services/coop/CoopGeneratedRun.java')
+            String original = source.getText('UTF-8')
+            String needle = '|| type==HeroClass.DM400;'
+            if (original.count(needle) != 1) throw new GradleException('Expected exact closed Rat King gate')
+            def diagnostic = new File(scratch, 'CoopGeneratedRun.java')
+            diagnostic.setText(original.replace(needle, '|| type==HeroClass.DM400 || type==HeroClass.RATKING;'), 'UTF-8')
+            def overlay = new File(scratch, 'classes')
+            overlay.mkdirs()
+            def compiler = javax.tools.ToolProvider.systemJavaCompiler
+            if (compiler == null || compiler.run(null, null, null, '-encoding','UTF-8','-source','8','-target','8',
+                    '-classpath', sourceSets.test.runtimeClasspath.asPath, '-d',overlay.absolutePath,diagnostic.absolutePath) != 0)
+                throw new GradleException('Test-only native Rat King compilation failed')
+            def run = { boolean actual, String smoke, List arguments ->
+                javaexec {
+                    classpath = actual ? files(overlay) + sourceSets.test.runtimeClasspath : sourceSets.test.runtimeClasspath
+                    mainClass = "com.shatteredpixel.shatteredpixeldungeon.${smoke}"
+                    workingDir = rootProject.projectDir
+                    args arguments
+                    systemProperty 'file.encoding','UTF-8'
+                }
+            }
+            ['0','1'].each { seat ->
+                ['false','true'].each { dual ->
+                    def room = new File(scratch, "room-${seat}-${dual}")
+                    room.mkdirs()
+                    run(false,'actors.CoopGeneratedRunSmoke$RatkingStarterSmoke',[seat,dual,'gate',room.absolutePath])
+                    ['write','read'].each { mode ->
+                        run(true,'actors.CoopGeneratedRunSmoke$RatkingStarterSmoke',[seat,dual,mode,room.absolutePath])
+                    }
+                    run(true,'services.coop.CoopFreemanContractNetworkSmoke$RatkingStarterNetworkSmoke',[seat,dual])
+                }
+                def intuition = new File(scratch, "intuition-${seat}")
+                intuition.mkdirs()
+                ['write','read'].each { mode ->
+                    run(true,'actors.CoopGeneratedRunSmoke$RatkingIntuitionSmoke',[seat,mode,intuition.absolutePath])
+                }
+                run(true,'services.coop.CoopFreemanContractNetworkSmoke$RatkingIntuitionNetworkSmoke',[seat])
+            }
+        } finally { scratch.deleteDir() }
+    }
+}
+
+// Native merchant elementals, both seats and fresh process restoration.
+tasks.register('runCoopGoldElementalSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        def actor = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopHuntressSmoke$GoldElementalSmoke'
+        def network = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke$GoldElementalNetworkSmoke'
+        def run = { String main, List argv ->
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = main
+                workingDir = rootProject.projectDir
+                args argv
+                systemProperty 'file.encoding','UTF-8'
+            }
+        }
+        def root = java.nio.file.Files.createTempDirectory('tpd-gold-elemental-').toFile()
+        try {
+            def d24=new File(root,'actual-d24')
+            d24.mkdirs()
+            run('com.shatteredpixel.shatteredpixeldungeon.actors.CoopDwarfKingRecoverySmoke',['write-d24',d24.absolutePath])
+            ['0','1'].each { seat ->
+                run(actor,[seat,'direct',d24.absolutePath])
+                def room=new File(root,seat)
+                room.mkdirs()
+                run(actor,[seat,'write',d24.absolutePath,room.absolutePath])
+                run(actor,[seat,'read',room.absolutePath])
+                run(network,[seat,d24.absolutePath])
+            }
+        } finally { delete root }
+    }
+}
+tasks.named('runCoopLostPackSmoke') { dependsOn tasks.named('runCoopGoldElementalSmoke') }
+
+// Original GoldGolem electrical hazard, real two-seat native actor and sockets.
+tasks.register('runCoopGoldGolemSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        def actor = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopHuntressSmoke$GoldGolemSmoke'
+        def network = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke$GoldGolemNetworkSmoke'
+        def run = { String main, List argv ->
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = main
+                workingDir = rootProject.projectDir
+                args argv
+                systemProperty 'file.encoding','UTF-8'
+            }
+        }
+        def root = java.nio.file.Files.createTempDirectory('tpd-gold-golem-').toFile()
+        try {
+            def d24=new File(root,'actual-d24')
+            d24.mkdirs()
+            run('com.shatteredpixel.shatteredpixeldungeon.actors.CoopDwarfKingRecoverySmoke',['write-d24',d24.absolutePath])
+            ['0','1'].each { seat ->
+                run(actor,[seat,'direct',d24.absolutePath])
+                def room=new File(root,seat)
+                room.mkdirs()
+                run(actor,[seat,'write',d24.absolutePath,room.absolutePath])
+                run(actor,[seat,'read',room.absolutePath])
+                run(network,[seat,d24.absolutePath])
+            }
+        } finally { delete root }
+    }
+}
+tasks.named('runCoopLostPackSmoke') { dependsOn tasks.named('runCoopGoldGolemSmoke') }
