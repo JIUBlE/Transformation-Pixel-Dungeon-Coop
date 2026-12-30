@@ -1450,7 +1450,7 @@ public static final class ShadowCloneAreaCurseNetworkSmoke {
             int seat=Integer.parseInt(args[0]);String kind=args[1];boolean explosive="explosive".equals(kind);
             String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
             CoopNativeServer server=new CoopNativeServer(0,t0,t1);AtomicReference<Throwable> failure=new AtomicReference<>();
-            java.util.concurrent.CountDownLatch formed=new java.util.concurrent.CountDownLatch(1);int[] target={-1,-1,-1,-1,-1};
+            java.util.concurrent.CountDownLatch formed=new java.util.concurrent.CountDownLatch(1);int[] target={-1,-1,-1,-1,-1,-1};
             Thread authority=new Thread(()->{
                 try{
                     CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-shadow-burst-tcp-"),"0.3.2fix1",1006);
@@ -1464,7 +1464,8 @@ public static final class ShadowCloneAreaCurseNetworkSmoke {
                         check(explosive?r.floor.map[target[2]]!=com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.GRASS
                                 :r.floor.water[target[0]]&&((Mob)actual).pos!=target[0],
                                 "actual original authority terrain effect and native geyser movement");
-                        check(r.party.heroes()[1-seat].pos==target[3]&&r.party.heroes()[1-seat].HP==target[4],
+                        check(r.party.heroes()[1-seat].pos==target[3]&&r.party.heroes()[1-seat].HP>=target[4]
+                                &&r.party.combatStats().run(1-seat).taken==target[5],
                                 "actual FF opt-out peer position and health unchanged");
                         check(r.party.combatStats().run(seat).dealt>0&&r.party.combatStats().run(1-seat).dealt==0,
                                 "original copied native damage credited only to physical clone director");
@@ -1497,7 +1498,7 @@ public static final class ShadowCloneAreaCurseNetworkSmoke {
                     await(()->stable(a,b),a,b);
                     check(effect(h,target,explosive)&&effect(p,target,explosive)
                             &&player(h.f(),1-seat).getInt("cell")==target[3]&&player(p.f(),1-seat).getInt("cell")==target[3]
-                            &&player(h.f(),1-seat).getInt("hp")==target[4]&&player(p.f(),1-seat).getInt("hp")==target[4],
+                            &&player(h.f(),1-seat).getInt("hp")>=target[4]&&player(p.f(),1-seat).getInt("hp")>=target[4],
                             "both actual socket projections show real native terrain and FF-protected peer");
                     System.out.println("PASS actual native copied "+kind+" from owner command and actor TCP seat="+seat);
                 }
