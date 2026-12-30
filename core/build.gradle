@@ -7367,3 +7367,24 @@ registerPrivateDiagnostic('runCoopPrivateConeBeamSmoke') { root, run ->
         }
     }
 }
+
+registerPrivateDiagnostic('runCoopPrivateMissilePathSmoke') { root, run ->
+    ['0','1'].each { seat ->
+        def cls = 'services.coop.CoopWandNetworkSmoke$PrivateMissilePathSmoke'
+        ['true','false'].each { hard ->
+            ['empty','hidden-hostile','visible-hostile','hidden-ward','visible-ward','hidden-invalid-mark','wall'].each { mode ->
+                run(cls, [seat,hard,'false',mode])
+            }
+            ['empty','hidden-hostile','hidden-ward'].each { mode ->
+                run(cls, [seat,hard,'true',mode])
+            }
+        }
+        ['true','false'].each { staff ->
+            def room = new File(root, "private-intercepted-missile-${seat}-${staff}").absolutePath
+            run(cls,[seat,'true',staff,'hidden-hostile',room])
+            run('services.coop.CoopWandNetworkSmoke$PrivateMissileRestoreSmoke',[room])
+        }
+        run('actors.CoopWandAreaSmoke$BattlemageSmoke', [seat,'missile'])
+        ['ward','earth'].each { mode -> run('services.coop.CoopWandNetworkSmoke$PrivateGroundSelectiveSmoke',[seat,mode]) }
+    }
+}

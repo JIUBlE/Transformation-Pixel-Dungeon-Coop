@@ -632,6 +632,8 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
         if (this instanceof WandOfDisintegration) return ((WandOfDisintegration)this).coopReaches(shot,target);
         if (this instanceof WandOfFireblast || this instanceof WandOfRegrowth) return shot.path.indexOf(target)>0;
         if(this instanceof WandOfBlastWave)return shot.collisionPos==target&&((WandOfBlastWave)this).coopBlastAllowed(owner,shot);
+        if(party.privateVision()&&getClass()==WandOfMagicMissile.class)
+            return ((WandOfMagicMissile)this).coopPrivateShotAllowed(owner,target,shot);
         return shot.collisionPos == target;
     }
 
