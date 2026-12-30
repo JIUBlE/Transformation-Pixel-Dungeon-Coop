@@ -138,8 +138,15 @@ public class Shuriken_Box extends Artifact {
             if (container.owner instanceof Hero && passiveBuff == null
                     && ((Hero)container.owner).hasTalent(Talent.LIGHT_BOX)){
                 Hero owner=(Hero)container.owner;
-                if(CoopParty.active()==null || owner.belongings.backpack.contains(this))
+                boolean coop=CoopParty.active()!=null
+                        ||com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopGeneratedRun.restoringCheckpoint();
+                if(coop&&owner.belongings.lostInventory()&&!keptThroughLostInventory(owner)){
+                    // Old checkpoints may contain a detached pre-resurrection
+                    // recharge snapshot; an unretained item has no live actor.
+                    coopRechargeState=null;
+                }else if(!coop||owner.belongings.backpack.contains(this)){
                     activate(owner);
+                }
             }
             return true;
         } else{
@@ -202,7 +209,7 @@ public class Shuriken_Box extends Artifact {
     public void coopSyncLightBox(Hero owner){
         if(CoopParty.active()==null||owner==null||isEquipped(owner))return;
         if(owner.hasTalent(Talent.LIGHT_BOX)&&owner.belongings.backpack.contains(this)
-                &&(!owner.belongings.lostInventory()||keptThroughLostInventory()))activate(owner);
+                &&(!owner.belongings.lostInventory()||keptThroughLostInventory(owner)))activate(owner);
         else if(passiveBuff!=null&&passiveBuff.target==owner){
             passiveBuff.detach();passiveBuff=null;
         }
@@ -215,9 +222,9 @@ public class Shuriken_Box extends Artifact {
         CoopParty p=CoopParty.active();
         return p!=null&&owner!=null&&p.contains(owner)&&!p.incapacitated(owner)&&owner.isAlive()
                 &&!WarCommander.protects(owner)&&p.ownerOf(this)==owner
-                &&owner.belongings.contains(this)&&!owner.belongings.lostInventory()
+                &&owner.belongings.contains(this)&&(!owner.belongings.lostInventory()||keptThroughLostInventory(owner))
                 &&(isEquipped(owner)||owner.hasTalent(Talent.LIGHT_BOX)&&owner.belongings.backpack.contains(this))
-                &&passiveBuff!=null&&passiveBuff.target==owner
+                &&passiveBuff!=null&&passiveBuff.target==owner&&owner.buffs().contains(passiveBuff)
                 &&quantity()==1&&whaleOwner()==0&&!isExtractionRaidLoot()&&isIdentified()
                 &&!cursed&&charge>0&&owner.buff(MagicImmune.class)==null
                 &&owner.pointsInTalent(Talent.QIANFA_THROWING)==0
@@ -407,7 +414,15 @@ public class Shuriken_Box extends Artifact {
 
     @Override
     public void activate(Char ch){
-        if(CoopParty.active()!=null && passiveBuff!=null && passiveBuff.target==ch)return;
+        if((CoopParty.active()!=null||com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopGeneratedRun.restoringCheckpoint())
+                &&passiveBuff!=null){
+            if(passiveBuff.target==ch&&ch.buffs().contains(passiveBuff))return;
+            if(passiveBuff.target!=null&&passiveBuff.target.buffs().contains(passiveBuff))
+                throw new IllegalStateException("Native shuriken recharge belongs to another actor");
+            // Hero.live() removes non-reviving buffs before retained gear is
+            // activated. A stale reference is not a live registered actor.
+            passiveBuff=null;
+        }
         if(coopRechargeState!=null){
             if(passiveBuff!=null)throw new IllegalStateException("Duplicate native recharge actor");
             passiveBuff=passiveBuff();
@@ -420,7 +435,8 @@ public class Shuriken_Box extends Artifact {
     @Override
     public void storeInBundle( Bundle bundle ) {
         super.storeInBundle(bundle);
-        if(CoopParty.active()!=null&&passiveBuff!=null){
+        if(CoopParty.active()!=null&&passiveBuff!=null&&passiveBuff.target!=null
+                &&passiveBuff.target.buffs().contains(passiveBuff)){
             Bundle recharge=new Bundle();passiveBuff.storeInBundle(recharge);bundle.put("coop_recharge",recharge);
         }
         if (activeBuff != null) bundle.put(BUFF, activeBuff);

@@ -92,14 +92,19 @@ public final class CoopGeneratedRun implements AutoCloseable {
             Random.restoreCoopBase(random);
         }
     }
+    // Item bundle decoding precedes installing CoopParty. Expose only this
+    // synchronous authority boundary, never a solo restore or mutable owner.
+    private static boolean restoringCheckpoint;
+    public static boolean restoringCheckpoint(){return restoringCheckpoint;}
     public static CoopGeneratedRun restore(Bundle root)throws IOException{
-        if(Gdx.app!=null||Gdx.files==null||Dungeon.hero!=null||Dungeon.level!=null||root.getInt("format")!=1)
+        if(Gdx.app!=null||Gdx.files==null||Dungeon.hero!=null||Dungeon.level!=null||root.getInt("format")!=1||restoringCheckpoint)
             throw new IOException("Invalid cooperative checkpoint format or JVM");
+        restoringCheckpoint=true;
         try{
             Dungeon.restoreCoopGameBundle(root.getBundle("game"));
             Hero companion=(Hero)root.get("companion");
             if(Dungeon.hero==null||companion==null||!supported(Dungeon.hero.heroClass)||!supported(companion.heroClass)
-                    ||!supportedRatkingMastery(Dungeon.hero)||!supportedRatkingMastery(companion)||Dungeon.branch!=0)
+                    ||!supportedRestoredSpecialization(Dungeon.hero)||!supportedRestoredSpecialization(companion)||Dungeon.branch!=0)
                 throw new IllegalArgumentException("Invalid restored heroes or branch");
             companion.enableIndependentQuickSlots();
             int[] hp=root.getIntArray("hp");
@@ -133,7 +138,7 @@ public final class CoopGeneratedRun implements AutoCloseable {
             CoopParty p=CoopParty.active();if(p!=null)p.close();
             Actor.clear();Dungeon.hero=null;Dungeon.level=null;
             throw new IOException("Native cooperative checkpoint cannot be safely restored",failure);
-        }
+        }finally{restoringCheckpoint=false;}
     }
 
     public static CoopGeneratedRun start(long seed, HeroClass first, HeroClass second) {
@@ -268,14 +273,21 @@ public final class CoopGeneratedRun implements AutoCloseable {
         return -1;
     }
 
-    private static boolean supportedRatkingMastery(Hero hero){
+    private static boolean supportedRestoredSpecialization(Hero hero){
         // Base Rat King is separate from KING, whose native is() matches
         // every prior specialization. Never load that unported mixed runtime.
-        return hero.heroClass==HeroClass.RATKING?hero.subClass==HeroSubClass.NONE:hero.subClass!=HeroSubClass.KING;
+        if(hero.heroClass==HeroClass.RATKING)return hero.subClass==HeroSubClass.NONE;
+        if(hero.heroClass==HeroClass.NINJA)
+            return (hero.subClass==HeroSubClass.NONE||hero.subClass==HeroSubClass.TATTEKI_NINJA)
+                    &&(hero.armorAbility==null||(CoopParty.portedArmorAbility(hero.armorAbility)
+                    &&(hero.armorAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.OneSword
+                    ||hero.armorAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.Decoy
+                    ||hero.armorAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.SpiderJar)));
+        return hero.subClass!=HeroSubClass.KING&&hero.subClass!=HeroSubClass.NINJA_MASTER;
     }
 
     private static boolean supported(HeroClass type) {
-        return type == HeroClass.WARRIOR || type == HeroClass.MAGE || type==HeroClass.HUNTRESS || type==HeroClass.ROGUE || type==HeroClass.DUELIST || type==HeroClass.CLERIC || type==HeroClass.FREEMAN || type==HeroClass.FRIAR || type==HeroClass.PRINCESS || type==HeroClass.DM400 || type==HeroClass.RATKING;
+        return type == HeroClass.WARRIOR || type == HeroClass.MAGE || type==HeroClass.HUNTRESS || type==HeroClass.ROGUE || type==HeroClass.DUELIST || type==HeroClass.CLERIC || type==HeroClass.FREEMAN || type==HeroClass.FRIAR || type==HeroClass.PRINCESS || type==HeroClass.DM400 || type==HeroClass.RATKING || type==HeroClass.NINJA;
     }
 
     private static int spawnBeside(Level floor, int primary) {

@@ -475,6 +475,8 @@ public final class CoopFloorDriver {
         // ability landings. Reject volatile/unknown callbacks before cost.
         if(trap.getClass()==com.shatteredpixel.shatteredpixeldungeon.levels.traps.ExplosiveTrap.class)
             return (floor.passable[cell]||floor.avoid[cell])&&com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb.coopBlastAllowed(cell);
+        if(trap.getClass()==com.shatteredpixel.shatteredpixeldungeon.levels.traps.DisintegrationTrap.class)
+            return (floor.passable[cell]||floor.avoid[cell])&&com.shatteredpixel.shatteredpixeldungeon.levels.traps.DisintegrationTrap.coopHeapAllowed(cell);
         // Explicit native steps may enter supported live traps, including
         // Terrain.TRAP (AVOID rather than PASSABLE). Never block spent traps.
         return (floor.passable[cell]||floor.avoid[cell])
@@ -497,6 +499,12 @@ public final class CoopFloorDriver {
                 ||type==com.shatteredpixel.shatteredpixeldungeon.levels.traps.BurningTrap.class
                 ||type==com.shatteredpixel.shatteredpixeldungeon.levels.traps.GrippingTrap.class
                 ||type==com.shatteredpixel.shatteredpixeldungeon.levels.traps.GeyserTrap.class
+                ||type==com.shatteredpixel.shatteredpixeldungeon.levels.traps.GrimTrap.class
+                ||type==com.shatteredpixel.shatteredpixeldungeon.levels.traps.WeakeningTrap.class
+                ||type==com.shatteredpixel.shatteredpixeldungeon.levels.traps.FlashingTrap.class
+                ||type==com.shatteredpixel.shatteredpixeldungeon.levels.traps.RockfallTrap.class
+                ||type==com.shatteredpixel.shatteredpixeldungeon.levels.traps.StormTrap.class
+                ||type==com.shatteredpixel.shatteredpixeldungeon.levels.traps.CorrosionTrap.class
                 ||type==com.shatteredpixel.shatteredpixeldungeon.levels.traps.CursingTrap.class
                 ||type==com.shatteredpixel.shatteredpixeldungeon.levels.traps.MaliceTrap.class
                 ||type==com.shatteredpixel.shatteredpixeldungeon.levels.traps.PitfallTrap.class;

@@ -58,7 +58,7 @@ public class DisintegrationTrap extends Trap {
 		avoidsClosedSpaces = GENERATION_AVOIDS_CLOSED_SPACES;
 	}
 
-    static boolean coopHeapAllowed(int cell){
+    public static boolean coopHeapAllowed(int cell){
         if(Dungeon.level==null||!Dungeon.level.insideMap(cell))return false;
         Heap heap=Dungeon.level.heaps.get(cell);
         if(heap==null||heap.type!=Heap.Type.HEAP)return true;
@@ -80,8 +80,8 @@ public class DisintegrationTrap extends Trap {
         // Preserve the original callback at the ray origin, even when a
         // physically intervening hero is protected or no target is found.
         Heap heap=Dungeon.level.heaps.get(pos);
-        if(heap!=null)heap.explode();
-        if(!projectileEligible(party,target)||coopReclaimBlocks(owner,target))return;
+        if(heap!=null){if(owner==null)heap.explodeFromNaturalBlast();else heap.explode();}
+        if(!projectileEligible(party,target)||coopNaturalTargetBlocked(target)||coopReclaimBlocks(owner,target))return;
         if(target instanceof Mob)Buff.prolong(target,Trap.HazardAssistTracker.class,HazardAssistTracker.DURATION);
         final int damage=Random.NormalIntRange(30,50)+scalingDepth();
         if(owner==null)target.damage(damage,this,damageTag());

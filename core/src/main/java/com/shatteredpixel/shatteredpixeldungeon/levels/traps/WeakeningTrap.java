@@ -44,7 +44,7 @@ public class WeakeningTrap extends Trap{
 		}
 
 		Char ch = Actor.findChar( pos );
-		if (ch != null&&!coopReclaimBlocks(ch)){
+		if (ch != null&&!coopNaturalTargetBlocked(ch)&&!coopReclaimBlocks(ch)){
             if(coopReclaimOwner()!=null)com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active().noteFriendlyAction(coopReclaimOwner(),ch);
 			if (ch.properties().contains(Char.Property.BOSS)
 				|| ch.properties().contains(Char.Property.MINIBOSS)){

@@ -37,9 +37,11 @@ final class CoopBows {
         Tatteki gun=findTatteki(p,h,handle);return gun!=null&&gun.shootForCoop(h,cell);
     }
     private static Shuriken_Box findBox(CoopParty party,Hero owner,int handle){
-        if(handle<=0||owner.belongings.lostInventory())return null;
+        if(handle<=0)return null;
         for(Item item:owner.belongings){
-            if(item.getClass()!=Shuriken_Box.class||item.whaleOwner()!=0||item.isExtractionRaidLoot()||item.quantity()!=1)continue;
+            if(item.getClass()!=Shuriken_Box.class||!owner.belongings.contains(item)
+                    ||owner.belongings.lostInventory()&&!item.keptThroughLostInventory(owner)
+                    ||item.whaleOwner()!=0||item.isExtractionRaidLoot()||item.quantity()!=1)continue;
             if(party.itemAccess().inventoryHandle(item,owner,party.slotOf(owner))==handle)return (Shuriken_Box)item;
         }
         return null;

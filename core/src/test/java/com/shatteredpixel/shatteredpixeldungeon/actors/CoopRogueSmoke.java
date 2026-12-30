@@ -5268,4 +5268,205 @@ public final class CoopRogueSmoke {
             else try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.ROGUE,HeroClass.ROGUE)){write(r,seat,args[2]);}
         }
     }
+    /** Real native NINJA class selection; no class mutation or admission overlay. */
+    public static final class NinjaAdmissionSmoke {
+        public static final Talent[] LOW={Talent.NINJA_MEAL,Talent.HUNTING_INTUITION,Talent.YUNYING_MEAL,Talent.XIA,Talent.FEINT};
+        public static final int TATTEKI=HeroSubClass.TATTEKI_NINJA.ordinal()+1;
+        public static final int MASTER=HeroSubClass.NINJA_MASTER.ordinal()+1;
+        public static final int LIGHT=Talent.LIGHT_BOX.ordinal()+1;
+        public static Shuriken_Box rawBox(Hero h){
+            Shuriken_Box result=null;for(Item item:h.belongings)if(item.getClass()==Shuriken_Box.class){
+                check(result==null,"one actual unique physical starter box");result=(Shuriken_Box)item;
+            }
+            check(result!=null,"actual original Ninja box");return result;
+        }
+        public static void starter(Hero h){
+            Shuriken_Box box=rawBox(h);
+            check(h.heroClass==HeroClass.NINJA&&h.belongings.weapon instanceof Wakizashi&&box==h.belongings.artifact
+                    &&box.isIdentified()&&h.belongings.weapon.isIdentified()&&h.quickSlots().getItem(0)==box
+                    &&box.coopCharge()==10&&box.coopThrowAllowed(h)&&h.buffs(Shuriken_Box.shurikenRecharge.class).size()==1
+                    &&h.buff(Shuriken_Box.shurikenRecharge.class).target==h,
+                    "original physical identified Wakizashi and equipped ten-charge box per personal quickslot");
+            for(Talent t:LOW)check(h.rawTalentPoints(t)==0,"original unspent native base slot "+t);
+            check(h.talents.get(2).containsKey(Talent.LIGHT_BOX)&&h.rawTalentPoints(Talent.LIGHT_BOX)==0
+                    &&h.talentPointsAvailable(3)==0&&h.subClass==HeroSubClass.NONE,"native Light Box present but not yet investable");
+        }
+        public static int empty(CoopGeneratedRun r,Hero h){
+            Shuriken_Box box=rawBox(h);
+            for(int i=0;i<r.floor.length();i++)if(r.floor.passable[i]&&Actor.findChar(i)==null&&r.floor.heaps.get(i)==null
+                    &&box.coopCanThrow(h,i))return i;
+            throw new AssertionError("native visible empty throw cell");
+        }
+        public static void starterRun(CoopGeneratedRun r){
+            check(!CoopParty.portedSubclass(HeroSubClass.NINJA_MASTER)&&CoopParty.portedSubclass(HeroSubClass.TATTEKI_NINJA),
+                    "unchanged native subclass gates");
+            for(Hero h:r.party.heroes())if(h.heroClass==HeroClass.NINJA){
+                starter(h);check(!r.party.canChooseSubclass(h,HeroSubClass.TATTEKI_NINJA)
+                        &&!r.party.canChooseSubclass(h,HeroSubClass.NINJA_MASTER),"no early mastery");
+            }
+            check(r.party.heroes()[0].quickSlots()!=r.party.heroes()[1].quickSlots(),"independent native quick slots");
+            if(r.party.heroes()[0].heroClass==HeroClass.NINJA&&r.party.heroes()[1].heroClass==HeroClass.NINJA)
+                check(rawBox(r.party.heroes()[0])!=rawBox(r.party.heroes()[1])
+                        &&r.party.heroes()[0].buff(Shuriken_Box.shurikenRecharge.class)!=r.party.heroes()[1].buff(Shuriken_Box.shurikenRecharge.class),
+                        "two actual initial artifacts and actors, not a second global reference");
+        }
+        public static void prepare(CoopGeneratedRun r,int seat){
+            starterRun(r);
+            CoopTenguSmoke.MasterySmoke.prepareUnlocked(r);
+            check(Dungeon.depth==11&&r.party.masteryUnlocked(),"actual D1 to D11 native boss and shared physical mask");
+            for(Hero h:r.party.heroes()){
+                while(h.lvl<16)h.earnExp(h.maxExp(),null);
+                check(h.subClass==HeroSubClass.NONE&&h.talentPointsAvailable(3)==0,"Light Box not investable before real mastery");
+            }
+            CoopTransitionSmoke.clearThreats(r);
+            int c=CoopWandAreaSmoke.blastCenter(r);
+            CoopFirstShopSmoke.moveFixture(r,r.party.heroes()[seat],c-1);
+            CoopFirstShopSmoke.moveFixture(r,r.party.heroes()[1-seat],c-r.floor.width());
+            r.party.refreshVision();
+        }
+        static void rank(CoopGeneratedRun r,Hero h,Talent t,int expected){
+            for(int n=0;n<expected;n++){
+                check(h.rawTalentPoints(t)==n&&r.party.canUpgradeCoopTalent(h,t.ordinal()+1,n),"real native lawful point "+t);
+                act(r,h,Kind.UPGRADE_TALENT,t.ordinal()+1,n,true);
+            }
+            check(h.rawTalentPoints(t)==expected,"actual personal printed rank "+t);
+        }
+        public static void choose(CoopGeneratedRun r,Hero h){
+            act(r,h,Kind.CHOOSE_SUBCLASS,MASTER,0,false);
+            act(r,h,Kind.CHOOSE_SUBCLASS,HeroSubClass.BATTLEMAGE.ordinal()+1,0,false);
+            act(r,h,Kind.UPGRADE_TALENT,LIGHT,0,false);
+            for(Talent t:LOW)rank(r,h,t,2);
+            check(h.talentPointsAvailable(1)==1&&h.talentPointsAvailable(2)==0,
+                    "original base class tier one four legal points and two full boss placeholders; tier two six legal points");
+            act(r,h,Kind.CHOOSE_SUBCLASS,TATTEKI,0,true);
+            check(h.subClass==HeroSubClass.TATTEKI_NINJA&&CoopNinjaSmoke.gun(h)!=null&&h.buff(Ninja_Energy.class)==null,
+                    "actual original Tatteki mask and closed Ninja Master");
+            act(r,h,Kind.CHOOSE_SUBCLASS,TATTEKI,0,false);
+            Shuriken_Box box=rawBox(h);
+            CoopEquipmentSmoke.remove(r,h,box);
+            check(h.belongings.backpack.contains(box)&&!box.coopThrowAllowed(h)&&h.buff(Shuriken_Box.shurikenRecharge.class)==null,
+                    "no unranked backpack action or recharge");
+            rank(r,h,Talent.LIGHT_BOX,3);
+            check(box.coopThrowAllowed(h)&&h.buff(Shuriken_Box.shurikenRecharge.class).target==h
+                    &&h.buffs(Shuriken_Box.shurikenRecharge.class).size()==1,"lawfully invested native Light Box backpack action and recharge");
+            act(r,h,Kind.SET_QUICK_SLOT,handle(r,h,box),0,true);
+            check(h.quickSlots().getItem(0)==box,"native same physical quickslot");
+        }
+        static void throwBox(CoopGeneratedRun r,Hero h,Hero peer){
+            Shuriken_Box box=rawBox(h),other=rawBox(peer);
+            check(box.coopCharge()>0&&other.coopCharge()>0,"actual native remaining charge from original play");
+            r.party.refreshVision();int target=empty(r,h);
+            int charge=box.coopCharge(),p=other.coopCharge();
+            act(r,h,Kind.THROW_SHURIKEN,handle(r,peer,other),target,false);
+            act(r,h,Kind.THROW_SHURIKEN,handle(r,h,box),target,true);
+            check(box.coopCharge()==charge-1&&other.coopCharge()==p,"exact own physical charge and peer untouched");
+        }
+        static Bundle state(Hero h){
+            Shuriken_Box b=rawBox(h);Bundle s=new Bundle();s.put("charge",b.coopCharge());s.put("level",b.level());
+            s.put("quick",h.quickSlots().getSlot(b));s.put("lost",h.belongings.lostInventory());
+            Buff buff=h.buff(Shuriken_Box.shurikenRecharge.class);s.put("actor",buff==null?0:buff.id());
+            return s;
+        }
+        static void verify(Hero h,Bundle old,boolean mastered){
+            Shuriken_Box b=rawBox(h);
+            check(h.heroClass==HeroClass.NINJA&&b.coopCharge()==old.getInt("charge")&&b.level()==old.getInt("level")
+                    &&h.belongings.lostInventory()==old.getBoolean("lost")&&h.quickSlots().getSlot(b)==old.getInt("quick"),
+                    "fresh JVM exact native physical box level, charge, availability and quickslot");
+            Buff buff=h.buff(Shuriken_Box.shurikenRecharge.class);
+            check((buff==null?0:buff.id())==old.getInt("actor")&&(buff==null||buff.target==h),"fresh exact personal artifact actor");
+            if(mastered){
+                int guns=0;for(Item item:h.belongings)if(item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.weapon.Tatteki.class){
+                    guns++;check(h.belongings.contains(item)!=h.belongings.lostInventory(),"actual gun retained but locked until its physical marker");
+                }
+                check(h.subClass==HeroSubClass.TATTEKI_NINJA&&h.rawTalentPoints(Talent.LIGHT_BOX)==3
+                        &&guns==1&&h.buff(Ninja_Energy.class)==null,"fresh lawful native T3 and physical mastery kit");
+                for(Talent t:LOW)check(h.rawTalentPoints(t)==2,"fresh native lower talent "+t);
+            }else check(h.subClass==HeroSubClass.NONE&&h.rawTalentPoints(Talent.LIGHT_BOX)==0,"fresh basic Ninja");
+        }
+        public static void lose(CoopGeneratedRun r,int seat,boolean kept){
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];Shuriken_Box box=rawBox(h),other=rawBox(peer);
+            int charge=box.coopCharge(),otherCharge=other.coopCharge();
+            int death=CoopHuntressSmoke.UnblessedSmoke.fixture(r,seat,true,false);
+            int a=handle(r,h,h.belongings.weapon()),b=handle(r,h,kept?box:h.belongings.armor());
+            check(r.party.inputs().submit(seat,r.party.inputs().lastSequence(seat)+1,r.party.inputs().epoch(),Kind.ANKH_CONFIRM,a,b),"actual own retained gear confirmation");
+            check(r.driver.advanceOne()==CoopFloorDriver.Result.ADVANCED&&r.party.ankhConfirmed(seat),"actual native Ankh owner choice");
+            for(int n=0;n<1000&&r.party.deadline(seat)>=0;n++){
+                if(r.driver.due()==peer)check(r.party.inputs().submit(1-seat,r.party.inputs().lastSequence(1-seat)+1,
+                        r.party.inputs().epoch(),Kind.WAIT,-1,0),"survivor native waiting");
+                CoopFloorDriver.Result step=r.driver.advanceOne();
+                check(step==CoopFloorDriver.Result.ADVANCED||step==CoopFloorDriver.Result.NEED_INPUT,"native bleedout progression");
+            }
+            check(r.party.life(seat)==CoopParty.Life.ACTIVE&&h.belongings.lostInventory()&&h.belongings.contains(box)==kept
+                    &&box.keptThroughLostInventory(h)==kept&&box.coopThrowAllowed(h)==kept
+                    &&(h.buff(Shuriken_Box.shurikenRecharge.class)!=null)==kept&&other.coopThrowAllowed(peer)
+                    &&box.coopCharge()==charge&&other.coopCharge()>=otherCharge,"actual native unblessed resurrection keeps only chosen items; life="+r.party.life(seat)
+                    +" lost="+h.belongings.lostInventory()+" contains="+h.belongings.contains(box)+" kept="+box.keptThroughLostInventory(h)
+                    +" allow="+box.coopThrowAllowed(h)+" actor="+(h.buff(Shuriken_Box.shurikenRecharge.class)!=null)+" peer="+other.coopThrowAllowed(peer)
+                    +" charge="+box.coopCharge()+"/"+charge+" peerCharge="+other.coopCharge()+"/"+otherCharge);
+            CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+            if(kept)throwBox(r,h,peer);
+            check(r.floor.heaps.get(death).peek() instanceof LostBackpack,"actual personal recovery marker");
+        }
+        static void recover(CoopGeneratedRun r,int seat,boolean kept){
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];Shuriken_Box box=rawBox(h);
+            check(h.belongings.lostInventory()&&box.keptThroughLostInventory(h)==kept&&box.coopThrowAllowed(h)==kept
+                    &&(h.buff(Shuriken_Box.shurikenRecharge.class)!=null)==kept,
+                    "actual retained box available, unselected locked physical box unavailable after JVM");
+            if(kept)throwBox(r,h,peer);
+            else{
+                check(!h.belongings.contains(box),"locked native artifact not an addressable item");
+                for(CoopWorldJournal.InventoryItem i:r.driver.journal().snapshot(seat).inventory)
+                    check(!"Shuriken_Box".equals(i.knownType),"locked native artifact absent from private inventory");
+            }
+            int marker=-1;LostBackpack pack=null;
+            for(Heap heap:r.floor.heaps.valueList())for(Item item:heap.items)if(item instanceof LostBackpack&&((LostBackpack)item).canRecoverForCoop(h,heap.pos)){
+                marker=heap.pos;pack=(LostBackpack)item;
+            }
+            check(marker>=0&&pack!=null&&!pack.canRecoverForCoop(peer,marker),"one exact own recovery marker and foreign refusal");
+            CoopFirstShopSmoke.moveFixture(r,h,marker);r.party.refreshVision();
+            int id=-1;for(CoopWorldJournal.HeapView v:r.driver.journal().snapshot(seat).visibleHeaps)if(v.cell==marker)id=v.itemHandle;
+            act(r,h,Kind.PICKUP_ITEM,id,0,true);
+            check(!h.belongings.lostInventory()&&box.coopThrowAllowed(h)&&h.buff(Shuriken_Box.shurikenRecharge.class)!=null,
+                    "actual recovery reactivates same physical native backpack box");
+            throwBox(r,h,peer);
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String mode=args[1];Path path=Paths.get(args[2]);
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-ninja-admission-"),"0.3.2fix1",1006);
+            boolean mixed=mode.startsWith("mixed"),kept=mode.startsWith("kept"),lost=mode.startsWith("lost")||kept;
+            if(mode.endsWith("read")){
+                try(CoopRoomStore store=new CoopRoomStore(path);CoopGeneratedRun r=CoopGeneratedRun.restore(store.read())){
+                    Bundle proof=store.read().getBundle("ninja_admission");
+                    for(int i=0;i<2;i++){
+                        Hero h=r.party.heroes()[i];r.party.inputs().setConnected(i,true);
+                        if(h.heroClass==HeroClass.NINJA)verify(h,proof.getBundle("seat"+i),!mixed);
+                    }
+                    CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                    if(lost)recover(r,seat,kept);
+                    else if(!mixed)throwBox(r,r.party.heroes()[seat],r.party.heroes()[1-seat]);
+                }
+            }else if(mode.equals("forged")){
+                Bundle bad;try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.NINJA,HeroClass.NINJA)){
+                    r.party.heroes()[seat].subClass=HeroSubClass.NINJA_MASTER;bad=r.checkpoint();
+                }
+                try(CoopGeneratedRun r=CoopGeneratedRun.restore(bad)){
+                    throw new AssertionError("closed native Ninja Master cannot enter production from a checkpoint");
+                }catch(java.io.IOException expected){
+                    check(expected.getCause() instanceof IllegalArgumentException&&Dungeon.hero==null&&CoopParty.active()==null,"actual invalid subclass safely refused");
+                }
+            }else try(CoopGeneratedRun r=CoopGeneratedRun.start(CoopTenguSmoke.MasterySmoke.tenguSeed(),
+                    !mixed||seat==0?HeroClass.NINJA:HeroClass.MAGE,!mixed||seat==1?HeroClass.NINJA:HeroClass.MAGE)){
+                if(mixed)starterRun(r);
+                else{
+                    prepare(r,seat);choose(r,r.party.heroes()[seat]);choose(r,r.party.heroes()[1-seat]);
+                    throwBox(r,r.party.heroes()[seat],r.party.heroes()[1-seat]);
+                    if(lost)lose(r,seat,kept);
+                }
+                Bundle root=r.checkpoint(),proof=new Bundle();
+                for(int i=0;i<2;i++)if(r.party.heroes()[i].heroClass==HeroClass.NINJA)proof.put("seat"+i,state(r.party.heroes()[i]));
+                root.put("ninja_admission",proof);try(CoopRoomStore store=new CoopRoomStore(path)){store.write(root);}
+            }
+            System.out.println("PASS actual native Ninja admission seat="+seat+" "+mode);
+        }
+    }
 }

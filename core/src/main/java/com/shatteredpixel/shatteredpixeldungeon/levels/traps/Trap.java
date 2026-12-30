@@ -115,6 +115,14 @@ public abstract class Trap implements Bundlable {
 
     protected final com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero coopReclaimOwner(){return coopReclaimOwner;}
 
+    /** An ownerless natural trap is still a live native world effect, not
+     * permission to apply status to a downed or protected party body. */
+    static boolean coopNaturalTargetBlocked(Char target){
+        CoopParty party=CoopParty.active();
+        return party!=null&&target!=null&&(!target.isAlive()||party.incapacitated(target)
+                ||com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(target));
+    }
+
     protected final boolean coopReclaimBlocks(Char target){return coopReclaimBlocks(coopReclaimOwner,target);}
     protected static final boolean coopReclaimBlocks(com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero owner,Char target){
         com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=

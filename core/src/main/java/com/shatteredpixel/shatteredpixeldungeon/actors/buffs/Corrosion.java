@@ -97,6 +97,10 @@ public class Corrosion extends Buff implements Hero.Doom, Buff.TotalDamage, Char
 		if (this.damage < damage) this.damage = damage;
 		this.source = source;
 		this.casterId = casterId; this.nonHeroSource = nonHeroSource;
+        // The native gas dose remains cloud-wide, but its legacy death
+        // metadata must belong to the cell's proven caster, never a
+        // different stronger cloud or an ordinary environmental pressure.
+        clearUnprovenCoopMetadata();
 	}
 
 	/** Restores a saved state without applying BronzeWatch or changing Actor id. */
@@ -116,7 +120,17 @@ public class Corrosion extends Buff implements Hero.Doom, Buff.TotalDamage, Char
 	public void extend( float duration ) {
 		left += BronzeWatch.adjustDuration(target, duration);
 		if (duration > 0) provenCasterId = 0;
+        clearUnprovenCoopMetadata();
 	}
+
+    private void clearUnprovenCoopMetadata(){
+        if(com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()!=null
+                &&(provenCasterId<=0||provenCasterId!=casterId)){
+            source=null;
+            casterId=0;
+            nonHeroSource=false;
+        }
+    }
 
 	@Override
 	public Char responsibleChar(Char victim) {
@@ -195,6 +209,9 @@ public class Corrosion extends Buff implements Hero.Doom, Buff.TotalDamage, Char
 	
 	@Override
 	public void onDeath() {
+        // Old checkpoints may pre-date this guard; validate legacy
+        // death metadata without changing any original solo conditions.
+        clearUnprovenCoopMetadata();
 		if (!nonHeroSource && source == WandOfCorrosion.class){
 			Badges.validateDeathFromFriendlyMagic();
 		}

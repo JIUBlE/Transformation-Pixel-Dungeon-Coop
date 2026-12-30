@@ -1622,4 +1622,159 @@ public static final class ShadowCloneAreaCurseNetworkSmoke {
             }
         }
     }
+    /** Both real native NINJA starters, actual D11 mastery and base/T3 points over TCP. */
+    public static final class NinjaAdmissionNetworkSmoke {
+        static JsonValue item(Remote r,String type){
+            for(JsonValue i:r.f().get("inventory"))if(type.equals(i.getString("knownType","")))return i;
+            return null;
+        }
+        static JsonValue box(Remote r){return CoopShurikenBoxNetworkSmoke.box(r);}
+        static JsonValue talent(Remote r,int id){
+            for(JsonValue t:r.f().get("talents"))if(t.getInt("id")==id)return t;
+            return null;
+        }
+        static void deny(Remote a,Remote b,int seat,Kind kind,int source,int value)throws Exception{
+            CoopMissileNetworkSmoke.due(a,b,seat);Remote h=seat==0?a:b;
+            long seq=h.client.submit(kind,source,value);await(()->h.rejected(seq),a,b);await(()->stable(a,b),a,b);
+        }
+        static void commit(Remote a,Remote b,int seat,Kind kind,int source,int value)throws Exception{
+            CoopMissileNetworkSmoke.due(a,b,seat);Remote h=seat==0?a:b,p=seat==0?b:a;
+            int actor=player(h.f(),seat).getInt("id");long revision=h.f().getLong("revision");
+            long seq=h.client.submit(kind,source,value);
+            await(()->h.event(actor,kind.name(),revision)!=null&&p.event(actor,kind.name(),revision)!=null,a,b);
+            JsonValue e=h.event(actor,kind.name(),revision),other=p.event(actor,kind.name(),revision);
+            check(e.getLong("actionId")==other.getLong("actionId")&&e.getLong("inputSequence")==seq&&other.getLong("inputSequence")==-1,
+                    "actual native shared committed action, private input "+kind);
+            await(()->stable(a,b),a,b);
+        }
+        static void verify(Remote h){
+            check("NINJA".equals(player(h.f(),h.client.slot()).getString("type"))&&"TATTEKI_NINJA".equals(h.f().getString("subclass"))
+                    &&item(h,"Wakizashi")!=null&&item(h,"Tatteki")!=null
+                    &&!box(h).getBoolean("equipped")&&box(h).getBoolean("shurikenThrowAllowed")&&box(h).getInt("quickSlot")==0,
+                    "actual native owner and legal backpack quickslot");
+            for(com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent t:com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke.NinjaAdmissionSmoke.LOW)
+                check(talent(h,t.ordinal()+1).getInt("rank")==2&&!talent(h,t.ordinal()+1).getBoolean("upgradeAllowed"),"real native owner lower rank "+t);
+            int id=com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke.NinjaAdmissionSmoke.LIGHT;
+            check(talent(h,id).getInt("rank")==3&&!talent(h,id).getBoolean("upgradeAllowed")&&h.f().get("availableSubclasses").size==0,
+                    "actual original tier-three rank and no duplicate mastery");
+        }
+        static void lostNetwork(int seat,boolean kept)throws Exception{
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();
+            java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);
+            java.util.concurrent.atomic.AtomicInteger oldHandle=new java.util.concurrent.atomic.AtomicInteger(),target=new java.util.concurrent.atomic.AtomicInteger();
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-ninja-retained-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(com.shatteredpixel.shatteredpixeldungeon.actors.CoopTenguSmoke.MasterySmoke.tenguSeed(),HeroClass.NINJA,HeroClass.NINJA)){
+                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke.NinjaAdmissionSmoke.prepare(r,seat);
+                        for(com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero h:r.party.heroes())
+                            com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke.NinjaAdmissionSmoke.choose(r,h);
+                        com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero h=r.party.heroes()[seat];
+                        for(com.shatteredpixel.shatteredpixeldungeon.actors.CoopWorldJournal.InventoryItem row:r.driver.journal().snapshot(seat).inventory)
+                            if("Shuriken_Box".equals(row.knownType))oldHandle.set(row.handle);
+                        check(oldHandle.get()>0,"actual former private physical box handle");
+                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke.NinjaAdmissionSmoke.lose(r,seat,kept);
+                        target.set(com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke.NinjaAdmissionSmoke.empty(r,r.party.heroes()[kept?seat:1-seat]));
+                        ready.countDown();server.serve(r);
+                    }
+                }catch(Throwable t){failure.set(t);ready.countDown();server.close();}
+            },"ninja-retained-authority");authority.start();
+            if(!ready.await(60,java.util.concurrent.TimeUnit.SECONDS)||failure.get()!=null){server.close();authority.join(5000);throw new AssertionError("real native retained fixture",failure.get());}
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                await(()->stable(a,b),a,b);Remote h=seat==0?a:b,p=seat==0?b:a;
+                check(CoopMissileNetworkSmoke.hasBuff(player(h.f(),seat),"LostInventory")&&
+                        !CoopMissileNetworkSmoke.hasBuff(player(p.f(),1-seat),"LostInventory")&&(item(h,"Shuriken_Box")!=null)==kept
+                        &&box(p).getBoolean("shurikenThrowAllowed"),"actual private kept versus locked box projection after native Ankh");
+                int peerHandle=box(p).getInt("handle"),peerCharge=box(p).getInt("shurikenCharge"),cell=target.get();
+                deny(a,b,seat,Kind.THROW_SHURIKEN,peerHandle,cell);
+                if(kept){
+                    int own=box(h).getInt("handle"),charge=box(h).getInt("shurikenCharge");
+                    check(box(h).getBoolean("shurikenThrowAllowed")&&!box(h).getBoolean("equipped"),"retained exact personal backpack permission");
+                    deny(a,b,1-seat,Kind.THROW_SHURIKEN,own,cell);
+                    commit(a,b,seat,Kind.THROW_SHURIKEN,box(h).getInt("handle"),cell);
+                    check(box(h).getInt("shurikenCharge")==charge-1&&box(p).getInt("shurikenCharge")==peerCharge,
+                            "actual retained native owner fire spends one charge");
+                }else{
+                    deny(a,b,seat,Kind.THROW_SHURIKEN,oldHandle.get(),cell);
+                    check(item(h,"Shuriken_Box")==null&&box(p).getInt("shurikenCharge")==peerCharge,"locked stale handle and foreign source refused");
+                    commit(a,b,1-seat,Kind.THROW_SHURIKEN,box(p).getInt("handle"),cell);
+                    check(box(p).getInt("shurikenCharge")==peerCharge-1&&item(h,"Shuriken_Box")==null,"native peer may still fire while owner locked");
+                }
+                h.close();await(()->p.f().getBoolean("paused"),p);
+                try(Remote back=new Remote(server.port(),seat,seat==0?t0:t1)){
+                    await(()->stable(back,p),back,p);
+                    check((item(back,"Shuriken_Box")!=null)==kept&&(!kept||box(back).getBoolean("shurikenThrowAllowed")),
+                            "retained private permission on actual reconnect");
+                }
+                System.out.println("PASS real native Ninja retained/locked TCP seat="+seat+" kept="+kept);
+            }finally{server.close();authority.join(5000);if(failure.get()!=null)throw new AssertionError("authority",failure.get());check(!authority.isAlive(),"authority stopped");}
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);
+            if(args.length>1){lostNetwork(seat,"kept".equals(args[1]));return;}
+            int tatteki=com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke.NinjaAdmissionSmoke.TATTEKI;
+            int master=com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke.NinjaAdmissionSmoke.MASTER;
+            int light=com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke.NinjaAdmissionSmoke.LIGHT;
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();
+            java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);
+            java.util.concurrent.atomic.AtomicInteger target=new java.util.concurrent.atomic.AtomicInteger();
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-ninja-admission-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(com.shatteredpixel.shatteredpixeldungeon.actors.CoopTenguSmoke.MasterySmoke.tenguSeed(),HeroClass.NINJA,HeroClass.NINJA)){
+                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke.NinjaAdmissionSmoke.prepare(r,seat);
+                        for(com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero h:r.party.heroes())
+                            com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke.NinjaAdmissionSmoke.rawBox(h).fillBattleCharge();
+                        target.set(com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke.NinjaAdmissionSmoke.empty(r,r.party.heroes()[seat]));
+                        ready.countDown();server.serve(r);
+                    }
+                }catch(Throwable t){failure.set(t);ready.countDown();server.close();}
+            },"ninja-admission-authority");authority.start();
+            if(!ready.await(60,java.util.concurrent.TimeUnit.SECONDS)||failure.get()!=null){server.close();authority.join(5000);throw new AssertionError("D1-D11 native fixture",failure.get());}
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                await(()->stable(a,b),a,b);Remote h=seat==0?a:b,p=seat==0?b:a;
+                check(box(h).getInt("handle")!=box(p).getInt("handle")&&box(h).getBoolean("equipped")&&box(p).getBoolean("equipped")
+                        &&box(h).getInt("quickSlot")==0&&box(p).getInt("quickSlot")==0,"two actual original unique native initial quickslots");
+                for(int slot:new int[]{seat,1-seat}){
+                    Remote d=slot==0?a:b,other=slot==0?b:a;
+                    check("NONE".equals(d.f().getString("subclass"))&&d.f().getBoolean("masteryUnlocked")
+                            &&d.f().get("availableSubclasses").size==1&&d.f().get("availableSubclasses").getInt(0)==tatteki,
+                            "only existing audited native Tatteki subclass available");
+                    deny(a,b,slot,Kind.CHOOSE_SUBCLASS,master,0);deny(a,b,slot,Kind.UPGRADE_TALENT,light,0);
+                    for(com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent t:com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke.NinjaAdmissionSmoke.LOW){
+                        int id=t.ordinal()+1,peerRank=talent(other,id).getInt("rank");
+                        for(int n=0;n<2;n++){
+                            check(talent(d,id).getBoolean("upgradeAllowed"),"actual native lawful point available "+t);
+                            commit(a,b,slot,Kind.UPGRADE_TALENT,id,n);
+                            check(talent(d,id).getInt("rank")==n+1&&talent(other,id).getInt("rank")==peerRank,"one private native rank; peer unchanged");
+                        }
+                    }
+                    commit(a,b,slot,Kind.CHOOSE_SUBCLASS,tatteki,0);
+                    deny(a,b,slot,Kind.CHOOSE_SUBCLASS,tatteki,0);
+                    int handle=box(d).getInt("handle");
+                    commit(a,b,slot,Kind.UNEQUIP_ITEM,handle,0);
+                    check(!box(d).getBoolean("shurikenThrowAllowed")&&!box(d).getBoolean("equipped"),"native no unranked backpack use");
+                    for(int n=0;n<3;n++)commit(a,b,slot,Kind.UPGRADE_TALENT,light,n);
+                    commit(a,b,slot,Kind.SET_QUICK_SLOT,box(d).getInt("handle"),0);
+                    verify(d);
+                }
+                verify(h);verify(p);
+                int charge=box(h).getInt("shurikenCharge"),peer=box(p).getInt("shurikenCharge"),cell=target.get();
+                deny(a,b,seat,Kind.THROW_SHURIKEN,box(p).getInt("handle"),cell);
+                check(box(h).getInt("shurikenCharge")==charge&&box(p).getInt("shurikenCharge")==peer,"foreign box charge unchanged");
+                commit(a,b,seat,Kind.THROW_SHURIKEN,box(h).getInt("handle"),cell);
+                check(box(h).getInt("shurikenCharge")==charge-1&&box(p).getInt("shurikenCharge")==peer,"one actual own native charge");
+                h.close();await(()->p.f().getBoolean("paused"),p);
+                try(Remote back=new Remote(server.port(),seat,seat==0?t0:t1)){
+                    await(()->stable(back,p),back,p);verify(back);verify(p);
+                    check(box(back).getInt("shurikenCharge")==charge-1&&box(back).getInt("handle")!=box(p).getInt("handle"),"exact native private custody and quickslot reconnect");
+                }
+                System.out.println("PASS real native Ninja admission dual TCP seat="+seat);
+            }finally{server.close();authority.join(5000);if(failure.get()!=null)throw new AssertionError("authority",failure.get());check(!authority.isAlive(),"authority stopped");}
+        }
+    }
 }

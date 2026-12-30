@@ -6692,6 +6692,24 @@ public final class CoopConsumableSmoke {
             }
             System.out.println("PASS actual original RuneSpinner armor curse seat="+seat+" mode="+mode+" index="+index+" FF="+ff);
         }
+        private static String gasGeometry(ToxicGas gas,Hero h){
+            int cell=h.pos,w=Dungeon.level.width(),t=Dungeon.level.map[cell];
+            StringBuilder info=new StringBuilder("width=").append(w)
+                    .append(" position=").append(cell).append(" tile=").append(t)
+                    .append(" terrainSolid=").append((com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.flags[t]
+                            &com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.SOLID)!=0)
+                    .append(" solid=").append(Dungeon.level.solid[cell])
+                    .append(" passable=").append(Dungeon.level.passable[cell])
+                    .append(" inside=").append(Dungeon.level.insideMap(cell))
+                    .append(" area=").append(gas.area.left).append(",").append(gas.area.top)
+                    .append(",").append(gas.area.right).append(",").append(gas.area.bottom)
+                    .append(" volume=").append(gas.volume).append(" cellVolume=").append(gas.cur[cell])
+                    .append(" gasId=").append(gas.id()).append(" cooldown=").append(gas.cooldown())
+                    .append(" due=").append(driver.due()==gas).append(" otherBlobs=");
+            for(Blob blob:Dungeon.level.blobs.values())if(blob!=gas&&blob.cur!=null&&blob.cur[cell]>0)
+                info.append(blob.getClass().getSimpleName()).append(":").append(blob.cur[cell]).append(";");
+            return info.toString();
+        }
         private static void tickRestored(){
             Hero h=owner();spinner.postpone(50f);
             if(index==1){
@@ -6701,12 +6719,15 @@ public final class CoopConsumableSmoke {
                         &&Integer.parseInt(ooze.iconTextDisplay())==turns-1&&hp-h.HP==1+Dungeon.scalingDepth()/5,
                         "actual restored Ooze native decay and self damage following original depth formula");
             }else if(index==5){
-                ToxicGas gas=(ToxicGas)Dungeon.level.blobs.get(ToxicGas.class);due(gas);
+                ToxicGas gas=(ToxicGas)Dungeon.level.blobs.get(ToxicGas.class);
+                System.out.println("STENCH restored geometry "+gasGeometry(gas,h));
+                due(gas);
+                System.out.println("STENCH due geometry "+gasGeometry(gas,h));
                 int hp=h.HP;check(gas.provenOwnerAt(h.pos)==h,"actual restored Stench current source");
                 int shield=h.shielding(),cell=h.pos,vol=gas.cur[cell];boolean immune=h.isImmune(ToxicGas.class);
                 CoopFloorDriver.Result result=driver.advanceOne();
                 check(result==CoopFloorDriver.Result.ADVANCED&&hp-h.HP==1+Dungeon.scalingDepth()/5
-                        &&gas.provenOwnerAt(h.pos)==h,"actual restored native gas actor evolves and harms its true wearer result="+result+" loss="+(hp-h.HP)+" expected="+(1+Dungeon.scalingDepth()/5)+" shield="+shield+"/"+h.shielding()+" immune="+immune+" pos="+cell+"/"+h.pos+" volume="+vol+"/"+gas.cur[h.pos]+" source="+gas.provenOwnerAt(h.pos)+" buffs="+h.buffs());
+                        &&gas.provenOwnerAt(h.pos)==h,"actual restored native gas actor evolves and harms its true wearer result="+result+" loss="+(hp-h.HP)+" expected="+(1+Dungeon.scalingDepth()/5)+" shield="+shield+"/"+h.shielding()+" immune="+immune+" pos="+cell+"/"+h.pos+" volume="+vol+"/"+gas.cur[h.pos]+" source="+gas.provenOwnerAt(h.pos)+" buffs="+h.buffs()+" geometry="+gasGeometry(gas,h));
             }
         }
         private static void revoke(){
@@ -6758,7 +6779,9 @@ public final class CoopConsumableSmoke {
             b.put("party",party.checkpoint(levels));b.put("schedule",Actor.coopSchedule());b.put("driver",driver.checkpoint());b.put("rng",com.watabou.utils.Random.coopBaseState());
             b.put("spinner",spinner.id());b.put("time",Actor.absoluteTime());b.put("clock",spinner.cooldown());
             if(index==1){Ooze ooze=owner().buff(Ooze.class);b.put("ooze",ooze.id());b.put("effectClock",ooze.cooldown());}
-            if(index==5){ToxicGas gas=(ToxicGas)Dungeon.level.blobs.get(ToxicGas.class);b.put("gas",gas.id());b.put("volume",gas.volume);b.put("effectClock",gas.cooldown());}
+            if(index==5){ToxicGas gas=(ToxicGas)Dungeon.level.blobs.get(ToxicGas.class);
+                System.out.println("STENCH save geometry "+gasGeometry(gas,owner()));
+                b.put("gas",gas.id());b.put("volume",gas.volume);b.put("effectClock",gas.cooldown());}
             try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore store=new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(path)){store.write(b);}
         }
         private static void restore(java.nio.file.Path path)throws Exception{

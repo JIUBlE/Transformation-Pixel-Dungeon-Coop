@@ -109,7 +109,7 @@ public class RockfallTrap extends Trap {
 	}
 
 	public void affectChar(Char ch, float paralysisDuration) {
-		if (ch == null || !ch.isAlive() || coopReclaimBlocks(ch)) return;
+		if (ch == null || !ch.isAlive() || coopNaturalTargetBlocked(ch) || coopReclaimBlocks(ch)) return;
 		if (ch instanceof Mob) {
 			Buff.prolong(ch, Trap.HazardAssistTracker.class, HazardAssistTracker.DURATION);
 		}

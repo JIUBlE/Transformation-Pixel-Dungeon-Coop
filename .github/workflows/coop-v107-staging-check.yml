@@ -1,0 +1,43 @@
+name: Integrated v107 native Ninja, grounded traps and Stench restart (not release)
+on:
+  push:
+    branches:
+      - coop/v107-integrated-staging
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  actual-native:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - scope: stench-java17
+            java: '17'
+            tasks: ':core:runCoopStenchRestartDiagnostic'
+          - scope: stench-java21
+            java: '21'
+            tasks: ':core:runCoopStenchRestartDiagnostic'
+          - scope: native-reclaim-regression
+            java: '17'
+            tasks: ':core:runCoopReclaimTrapSmoke'
+          - scope: native-grounded-traps
+            java: '17'
+            tasks: ':core:runCoopNativeTrapLandingSmoke'
+          - scope: native-ninja
+            java: '17'
+            tasks: ':core:runCoopNinjaAdmissionSmoke'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+      - name: Exact candidate privacy
+        run: python3 scripts/privacy_guard.py --revision HEAD
+      - name: Original engine fixtures, independent JVM and authenticated TCP
+        run: bash ./gradlew :core:verifyMessageEncoding ${{ matrix.tasks }} --configure-on-demand --no-problems-report --console=plain --no-daemon

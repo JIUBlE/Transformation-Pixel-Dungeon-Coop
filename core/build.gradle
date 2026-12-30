@@ -6650,3 +6650,118 @@ tasks.register('runCoopCurseLandingSmoke') {
     }
 }
 tasks.named('runCoopReclaimTrapSmoke') { dependsOn tasks.named('runCoopCurseLandingSmoke') }
+
+// Real native trap entry, not simulated reclaim: actual CELL, TCP and fresh JVM.
+tasks.register('runCoopNativeTrapLandingSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        def scratch=java.nio.file.Files.createTempDirectory('tpd-native-trap-landing-').toFile()
+        try {
+            def run = { String klass, List argv ->
+                javaexec {
+                    classpath = sourceSets.test.runtimeClasspath
+                    mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopEquipmentSmoke$'+klass
+                    workingDir = rootProject.projectDir
+                    args argv
+                    systemProperty 'file.encoding','UTF-8'
+                }
+            }
+            ['0','1'].each { seat ->
+                [['NaturalRayLandingSmoke',['grim','disintegration'],['direct','tcp']],
+                 ['NaturalStatusLandingSmoke',['weak','flash','rock'],['direct','downed','tcp']],
+                 ['NaturalStormLandingSmoke',['storm','corrosion'],['direct','downed','tcp']]].each { spec ->
+                    spec[1].each { trap ->
+                        spec[2].each { mode -> run(spec[0],[seat,trap,mode]) }
+                        if(trap=='flash')run(spec[0],[seat,trap,'repeat'])
+                        if(trap=='corrosion')run(spec[0],[seat,trap,'mixed'])
+                        def room=new File(scratch,"$seat-$trap")
+                        room.mkdirs()
+                        ['write','read'].each { mode -> run(spec[0],[seat,trap,mode,room.absolutePath]) }
+                    }
+                }
+            }
+            run('NaturalStatusLandingSmoke',['war'])
+            run('NaturalStormLandingSmoke',['war'])
+        } finally { scratch.deleteDir() }
+    }
+}
+tasks.named('runCoopReclaimTrapSmoke') { dependsOn tasks.named('runCoopNativeTrapLandingSmoke') }
+
+// Native NINJA class admission candidate on real production classes. The
+// existing Tatteki and three audited crown choices stay unchanged; no
+// NINJA_MASTER diagnostic admission overlay is used here.
+tasks.register('runCoopNinjaAdmissionSmoke') {
+    group = 'verification'
+    description = 'Actual Ninja class, both seats, legal D11 mastery and base talents, lost backpack recovery, original equipment and crown checkpoints'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        def scratch = java.nio.file.Files.createTempDirectory('tpd-ninja-admission-').toFile()
+        try {
+            def run = { String entry, List arguments -> javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.' + entry
+                workingDir = rootProject.projectDir
+                args arguments
+                systemProperty 'file.encoding', 'UTF-8'
+            } }
+            def actor = 'actors.CoopRogueSmoke$NinjaAdmissionSmoke'
+            def original = 'actors.CoopRogueSmoke$CoopNinjaSmoke'
+            def intuition = 'actors.CoopMissileSmoke$NinjaIntuitionSmoke'
+            ['0','1'].each { seat ->
+                ['', 'mixed-', 'lost-', 'kept-'].each { prefix ->
+                    def room = new File(scratch, "admission-${seat}-${prefix}")
+                    room.mkdirs()
+                    ['write','read'].each { mode -> run(actor,[seat,prefix+mode,room.absolutePath]) }
+                }
+                def forged = new File(scratch, "forged-${seat}")
+                forged.mkdirs()
+                run(actor,[seat,'forged',forged.absolutePath])
+                run('services.coop.CoopRogueNetworkSmoke$NinjaAdmissionNetworkSmoke',[seat])
+                ['kept','lost'].each { mode -> run('services.coop.CoopRogueNetworkSmoke$NinjaAdmissionNetworkSmoke',[seat,mode]) }
+                ['starter','feint'].each { mode -> run(original,[seat,mode,'_','actual']) }
+                ['1','2'].each { rank ->
+                    def room = new File(scratch, "intuition-${seat}-${rank}")
+                    room.mkdirs()
+                    ['write','read'].each { mode -> run(intuition,[seat,rank,'actual','normal',mode,room.absolutePath]) }
+                }
+                def gun = new File(scratch, "tatteki-${seat}")
+                gun.mkdirs()
+                ['tatteki-write','tatteki-read'].each { mode -> run(original,[seat,mode,gun.absolutePath,'actual']) }
+                def box = new File(scratch, "non-ninja-lightbox-${seat}")
+                box.mkdirs()
+                ['write','read'].each { mode -> run('actors.CoopHuntressSmoke$CoopLightBoxSmoke',[seat,mode,box.absolutePath]) }
+                [[original,'onesword'],['actors.CoopChainsSmoke$SpiderJarSmoke','spider'],
+                 ['actors.CoopChainsSmoke$DecoySmoke','decoy']].each { crown ->
+                    def room = new File(scratch, "crown-${seat}-${crown[1]}")
+                    room.mkdirs()
+                    ['write','read'].each { mode -> run(crown[0],[seat,mode,room.absolutePath,'actual']) }
+                }
+            }
+        } finally { scratch.deleteDir() }
+    }
+}
+
+tasks.named('runCoopRogueSmoke') { dependsOn tasks.named('runCoopNinjaAdmissionSmoke') }
+
+// Focused cross-JVM isolation of the original Stench caster and cloud reload.
+tasks.register('runCoopStenchRestartDiagnostic') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        ['0','1'].each { seat ->
+            def room=java.nio.file.Files.createTempDirectory('tpd-stench-restart-').toFile()
+            try {
+                ['write','read'].each { mode ->
+                    javaexec {
+                        classpath=sourceSets.test.runtimeClasspath
+                        mainClass='com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke$TowerRuneCurseSmoke'
+                        workingDir=rootProject.projectDir
+                        args mode,seat,'5','false',room.absolutePath
+                        systemProperty 'file.encoding','UTF-8'
+                    }
+                }
+            } finally { delete room }
+        }
+    }
+}

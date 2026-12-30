@@ -187,7 +187,7 @@ public class WornDartTrap extends Trap {
             Char target=coopProjectileTarget(party,cell);
             // A protected hero still physically intercepts this dart: do not
             // quietly retarget a different actor when friendly fire is off.
-            if(target==null||coopReclaimBlocks(owner,target))return true;
+            if(target==null||coopNaturalTargetBlocked(target)||coopReclaimBlocks(owner,target))return true;
             Trap source=grim?new GrimTrap():poison?new PoisonDartTrap():new WornDartTrap();
             source.pos=cell;source.reclaimed=owner!=null;
             if(target instanceof Mob)Buff.prolong(target,Trap.HazardAssistTracker.class,HazardAssistTracker.DURATION);
