@@ -337,6 +337,7 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
 	protected Charger charger;
     private transient Bundle savedCoopCharger;
 	private transient MagesStaff staffOwner;
+    private transient boolean savedCoopLostInactive;
 
 	public void setStaffOwner(MagesStaff staff) {
 		staffOwner = staff;
@@ -554,8 +555,9 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
     public boolean coopCanZap(Hero owner,int target) {
         CoopParty party = CoopParty.active();
         if (party == null || owner == null || !party.contains(owner) || party.ownerOf(this) != owner
-                || !coopAimAllowed(owner) || owner.belongings.lostInventory()
-                || charger == null || charger.target != owner || !owner.isAlive()
+                || !coopAimAllowed(owner)
+                ||!(owner.belongings.contains(this)||staffOwner!=null&&staffOwner.wand()==this&&owner.belongings.contains(staffOwner))
+                || charger == null || charger.target != owner || !owner.buffs().contains(charger) || !Actor.all().contains(charger) || !owner.isAlive()
                 || WarCommander.protects(owner) || owner.buff(MagicImmune.class) != null
                 || owner.buff(WildMagic.WildMagicTracker.class) != null || !hasChargeForCast(owner)
                 // These paths require separate headless/ownership adapters before use.
@@ -699,6 +701,10 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
 	}
 	
 	public void charge( Char owner ) {
+        if(savedCoopLostInactive&&owner instanceof Hero&&((Hero)owner).belongings.lostInventory()
+                &&!keptThroughLostInventory((Hero)owner)
+                &&(staffOwner==null||!staffOwner.keptThroughLostInventory((Hero)owner)))return;
+        savedCoopLostInactive=false;
 		if (charger == null) charger = new Charger();
 		charger.attachTo( owner );
         if(savedCoopCharger!=null){
@@ -713,7 +719,7 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
 
 	public void charge( Char owner, float chargeScaleFactor ){
 		charge( owner );
-		charger.setScaleFactor( chargeScaleFactor );
+		if(charger!=null)charger.setScaleFactor( chargeScaleFactor );
 	}
 
 	protected void wandProc(Char target, int chargesUsed){
@@ -1507,7 +1513,13 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
 		bundle.put( RESIN_BONUS, resinBonus );
 		bundle.put( RANDOM_MODE_NON_CURSED_ZAPPED, randomModeNonCursedZapped );
 		if (warChargeReturn != null) bundle.put("war_charge_return", warChargeReturn);
-        if(CoopParty.active()!=null&&charger!=null&&Actor.all().contains(charger)){
+        CoopParty party=CoopParty.active();
+        Hero owner=party==null?null:party.ownerOf(this);
+        boolean inactiveLost=owner!=null&&owner.belongings.lostInventory()
+                &&!(owner.belongings.contains(this)||staffOwner!=null&&owner.belongings.contains(staffOwner))
+                &&(charger==null||!Actor.all().contains(charger));
+        if(inactiveLost)bundle.put("coop_lost_inactive",true);
+        if(party!=null&&charger!=null&&Actor.all().contains(charger)){
             Bundle timer=new Bundle();charger.storeInBundle(timer);timer.put("scale",charger.scalingFactor);
             bundle.put("coop_charger",timer);
         }
@@ -1523,6 +1535,8 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
 		randomModeNonCursedZapped = bundle.getBoolean(RANDOM_MODE_NON_CURSED_ZAPPED);
 		warChargeReturn = bundle.contains("war_charge_return") ? bundle.getString("war_charge_return") : null;
         savedCoopCharger=bundle.contains("coop_charger")?bundle.getBundle("coop_charger"):null;
+        savedCoopLostInactive=bundle.getBoolean("coop_lost_inactive");
+        if(savedCoopLostInactive&&savedCoopCharger!=null)throw new IllegalArgumentException("Inactive wand has a live recharge timer");
 
 		updateLevel();
 

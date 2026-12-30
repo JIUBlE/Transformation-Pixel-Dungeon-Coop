@@ -26,6 +26,7 @@ ENCODING_TEST = (
 # Exact-path allowlist only; new files require review. The tracked-content secret
 # scan and the private-directory/history rejection remain independent.
 PUBLIC_COOP_PATHS = frozenset({
+    "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/services/coop/CoopLostPackCliGateSmoke.java",
     "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/services/coop/CoopChaosTowerLifecycleSmoke.java",
     "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/services/coop/CoopConnectionCodeSmoke.java",
     "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/actors/CoopTowerSpecialSmoke.java",

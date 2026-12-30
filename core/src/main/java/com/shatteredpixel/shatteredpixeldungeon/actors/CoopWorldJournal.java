@@ -508,7 +508,10 @@ public final class CoopWorldJournal {
         public final List<String> divinationNames;
         private final int[] divinationImages;
         public int[] divinationImages(){return divinationImages.clone();}
-        public final int pendingScrollToken;
+        public final int pendingScrollToken,ankhOfferToken;
+        public final boolean ankhConfirmed,ankhExpired;
+        private final int[] ankhKeepHandles;
+        public int[] ankhKeepHandles(){return ankhKeepHandles.clone();}
         public final String pendingScrollType,pendingScrollName;
         public final int metamorphOld,metamorphTier,metamorphRank;
         public final int stoneChoiceRank,stoneChoiceTarget;
@@ -620,6 +623,8 @@ public final class CoopWorldJournal {
             CoopParty.DivinationReport report=party.divinationReport(slot);
             divinationSerial=report.serial;divinationNames=report.names;divinationImages=report.images();
             pendingScrollToken=party.pendingReadToken(owner);
+            ankhOfferToken=party.ankhOfferToken(slot);ankhConfirmed=party.ankhConfirmed(slot);
+            ankhExpired=party.ankhExpired(slot);ankhKeepHandles=party.ankhKeepHandles(slot);
             pendingScrollType=pendingRead==null?null:pendingRead.getClass().getSimpleName();
             pendingScrollName=pendingRead==null?null:pendingRead.name();
             CoopMetamorph.Selection morph=party.pendingMetamorph(owner);
@@ -636,7 +641,7 @@ public final class CoopWorldJournal {
                     com.shatteredpixel.shatteredpixeldungeon.actors.buffs.CoopBuffDetails.capture(owner);
             selfBuffIcons=detail.icons;selfBuffDetails=detail.rows;selfBuffDetailsTruncated=detail.truncated;
             ArrayList<InventoryItem> inv = new ArrayList<>();
-            for (Item item : owner.belongings) inv.add(new InventoryItem(item, owner,party,slot));
+            for (Item item : owner.belongings) if(CoopItemAccess.inventoryAvailable(owner,item)) inv.add(new InventoryItem(item, owner,party,slot));
             inventory = Collections.unmodifiableList(inv);
             ArrayList<AlchemyPlanView> recipes=new ArrayList<>();
             for(CoopAlchemy.Plan plan:CoopAlchemy.plans(party,owner))recipes.add(new AlchemyPlanView(plan));
@@ -964,6 +969,8 @@ public final class CoopWorldJournal {
             int[] edges=trace==null?new int[0]:visibleTrace(trace.edges,party.heroes()[viewer].fieldOfView);
             int[] pushes=trace==null?new int[0]:visibleDisplacements(trace.displacements,party.heroes()[viewer].fieldOfView);
             Event event = new Event(type, actionId, seq, publicId, publicFrom, publicTo, publicTarget, (kind==Kind.UNLOCK||kind==Kind.OPEN_CHEST||kind==Kind.NINJA_TRANSPORT||kind==Kind.TARGET_ARMOR_ABILITY||kind==Kind.SCRY_TALISMAN || kind==Kind.STEAL_ENEMY||kind==Kind.SHOOT_BOW || kind==Kind.SHOOT_TATTEKI||kind==Kind.THROW_SHURIKEN||kind==Kind.SPRAY_GUN||(kind!=null&&kind.ritualAction())||kind==Kind.THROW_MISSILE || kind == Kind.THROW_ITEM || kind==Kind.THROW_POTION || kind == Kind.THROW_BOMB||kind==Kind.DRAGON_BREATH||kind==Kind.HONEY_THROW||kind==Kind.DRONE_GUIDE||kind==Kind.WEAPON_ABILITY||(kind!=null&&kind.clericSpell()))&&targetCell>=0&&!party.heroes()[viewer].fieldOfView[targetCell]?-1:targetCell, kind,edges,trace==null?0:trace.color,pushes,theft);
+            if(kind!=null&&kind.ankhDecision()&&source!=party.heroes()[slot])
+                event=new Event(EventType.WORLD,actionId,-1,0,-1,-1,-1,-1,null,new int[0],0,new int[0],0);
             pair[slot] = new Frame(stream, revision, slot, floor, event, party, driver, known, entities, heaps);
         }
         history.addLast(pair);

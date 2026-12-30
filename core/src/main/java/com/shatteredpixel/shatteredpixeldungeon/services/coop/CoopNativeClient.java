@@ -113,6 +113,21 @@ public final class CoopNativeClient implements AutoCloseable {
         if("READY".equals(state.name())!=(merchant.asLong()>0)
                 ||p.getBoolean("spectator")&&!"NOT_ACTIVE".equals(state.name()))
             throw new IllegalArgumentException("invalid recall offer");
+        JsonValue offer=p.get("ankhOfferToken"),confirmed=p.get("ankhConfirmed"),expired=p.get("ankhExpired"),keep=p.get("ankhKeepHandles");
+        if(offer==null||!offer.isLong()||offer.asLong()<0||offer.asLong()>Integer.MAX_VALUE
+                ||confirmed==null||!confirmed.isBoolean()||expired==null||!expired.isBoolean()||keep==null||!keep.isArray()
+                ||offer.asLong()==0&&(confirmed.asBoolean()||expired.asBoolean()||keep.size!=0))
+            throw new IllegalArgumentException("Invalid personal Ankh offer");
+        if(offer.asLong()>0){
+            boolean downed=false;
+            for(JsonValue member:p.get("entities"))if(member.getInt("slot")==slot&&"DOWNED".equals(member.getString("life")))downed=true;
+            if(!downed||p.getBoolean("spectator")||p.getBoolean("partyFailed"))throw new IllegalArgumentException("Unowned Ankh offer");
+            java.util.HashSet<Integer> available=new java.util.HashSet<>(),seen=new java.util.HashSet<>();
+            for(JsonValue item:p.get("inventory"))available.add(item.getInt("handle"));
+            for(JsonValue handle:keep)if(!handle.isLong()||handle.asLong()<=0||handle.asLong()>Integer.MAX_VALUE
+                    ||!available.contains(handle.asInt())||!seen.add(handle.asInt()))
+                throw new IllegalArgumentException("Invalid private Ankh keeper");
+        }
         JsonValue token=p.get("pendingScrollToken"),pendingType=p.get("pendingScrollType"),pendingName=p.get("pendingScrollName");
         if(token==null||!token.isLong()||token.asLong()<0||token.asLong()>Integer.MAX_VALUE||pendingType==null||pendingName==null
                 ||(token.asLong()==0?(!pendingType.isNull()||!pendingName.isNull()):

@@ -132,11 +132,15 @@ jobs:
           mark_install_state emulator-start-not-passed
           # Start adb first: the emulator must register with a running host
           # daemon. Never wait silently on a dead emulator process.
+          # setup-android installs emulator under SDK/emulator but does not
+          # reliably export that directory on PATH. Pin the SDK binary.
+          emulator_bin="${ANDROID_SDK_ROOT:-$ANDROID_HOME}/emulator/emulator"
+          test -x "$emulator_bin" || { echo 'Android SDK emulator executable missing'; exit 1; }
           adb start-server
-          emulator -version
-          emulator -accel-check
+          "$emulator_bin" -version
+          "$emulator_bin" -accel-check
           echo no | avdmanager create avd --force -n tpd-diagnostic -k 'system-images;android-33;google_apis;x86_64' --device 'pixel_2'
-          emulator -avd tpd-diagnostic -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim -no-snapshot -memory 2048 -port 5554 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          "$emulator_bin" -avd tpd-diagnostic -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim -no-snapshot -memory 2048 -port 5554 > "$RUNNER_TEMP/emulator.log" 2>&1 &
           emulator_pid=$!
           device=emulator-5554
           cleanup() {

@@ -12,7 +12,7 @@ final class CoopWands {
         return item instanceof Wand ? (Wand)item : item instanceof MagesStaff ? ((MagesStaff)item).wand() : null;
     }
     private static Wand find(CoopParty party,Hero owner,int handle) {
-        if(handle<=0 || owner.belongings.lostInventory())return null;
+        if(handle<=0)return null;
         for(Item item:owner.belongings) {
             if(item.whaleOwner()!=0||item.isExtractionRaidLoot()||item.quantity()!=1)continue;
             if(party.itemAccess().inventoryHandle(item,owner,party.slotOf(owner))==handle)return wand(item);

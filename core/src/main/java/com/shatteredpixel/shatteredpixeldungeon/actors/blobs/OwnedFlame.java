@@ -1,7 +1,9 @@
 package com.shatteredpixel.shatteredpixeldungeon.actors.blobs;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ChaosMagicFury;
 import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
@@ -9,7 +11,8 @@ import com.watabou.utils.Bundle;
 
 /** Shared provenance only; each native flame retains its own spread, damage and terrain rules. */
 abstract class OwnedFlame extends Blob {
-    // Zero is ordinary, mixed or otherwise unproven fire, never the primary player.
+    // Positive IDs prove the original seat, negative IDs prove an actual
+    // native deferred Fury monster, zero is environment/mixed/unproven.
     protected int[] casters;
 
     protected final int casterAt(int cell){
@@ -27,17 +30,43 @@ abstract class OwnedFlame extends Blob {
         return volume>0&&cur!=null&&cell>=0&&cell<cur.length&&cur[cell]>0?owner(casterAt(cell)):null;
     }
 
+    protected static Char source(int token,Char victim){
+        if(token>=0)return owner(token);
+        CoopParty party=CoopParty.active();
+        if(party==null||token==Integer.MIN_VALUE)return null;
+        Char actor=Actor.findCharById(-token);
+        // A later conversion cannot transfer historical monster provenance
+        // to a hero who did not own the original native event.
+        return actor!=null&&!(actor instanceof Hero)&&actor.isAlive()
+                &&(actor==victim||!party.contains(CoopParty.summonOwner(actor)))?actor:null;
+    }
+    public final Char provenSourceAt(int cell,Char victim){
+        return volume>0&&cur!=null&&cell>=0&&cell<cur.length&&cur[cell]>0?source(casterAt(cell),victim):null;
+    }
+
+    protected static <T extends OwnedFlame> T seedFury(int cell,int amount,Class<T> type,Char caster){
+        CoopParty party=CoopParty.active();
+        if(party==null||!ChaosMagicFury.resolvingFor(caster)||caster.id()<=0
+                ||type!=ToxicGas.class&&type!=ParalyticGas.class&&type!=ConfusionGas.class)
+            throw new IllegalStateException("Invalid native Fury cloud source");
+        Char origin=party.combatStats().originFor(null,caster);
+        int token=party.contains(origin)?origin.id():origin!=null&&!(origin instanceof Hero)&&origin.id()>0?-origin.id():0;
+        return seedToken(cell,amount,type,token);
+    }
+
     protected static <T extends OwnedFlame> T seedOwned(int cell,int amount,Class<T> type,Char caster){
+        CoopParty party=CoopParty.active();
+        return seedToken(cell,amount,type,party!=null&&party.contains(caster)?caster.id():0);
+    }
+    private static <T extends OwnedFlame> T seedToken(int cell,int amount,Class<T> type,int token){
         Level level=Dungeon.level;
         OwnedFlame old=type.cast(level.blobs.get(type));
         boolean occupied=old!=null&&old.cur!=null&&old.cur[cell]>0;
         int previous=occupied?old.casterAt(cell):0;
-        CoopParty party=CoopParty.active();
-        int id=party!=null&&party.contains(caster)?caster.id():0;
         T flame=Blob.seed(cell,amount,type,level);
-        if(amount>0&&id>0&&(!occupied||previous==id)){
+        if(amount>0&&token!=0&&(!occupied||previous==token)){
             if(flame.casters==null)flame.casters=new int[level.length()];
-            flame.casters[cell]=id;
+            flame.casters[cell]=token;
         }
         return flame;
     }
@@ -66,12 +95,12 @@ abstract class OwnedFlame extends Blob {
     }
     protected final int spreadCaster(int cell){
         if(casters==null)return 0;
-        int detected=-1,w=Dungeon.level.width();
+        int detected=0,w=Dungeon.level.width();boolean seen=false;
         for(int n:new int[]{cell-1,cell+1,cell-w,cell+w})if(cur[n]>0){
             int source=casterAt(n);
-            if(detected==-1)detected=source;
+            if(!seen){detected=source;seen=true;}
             else if(detected!=source)return 0;
         }
-        return Math.max(0,detected);
+        return detected;
     }
 }

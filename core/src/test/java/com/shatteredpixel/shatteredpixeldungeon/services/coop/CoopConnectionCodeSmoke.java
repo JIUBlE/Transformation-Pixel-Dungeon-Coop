@@ -52,7 +52,7 @@ public final class CoopConnectionCodeSmoke {
         reject(p+"bad\nhost"+tail);reject(p+"https://example.invalid"+tail);
         reject(p+"127.0.0.1|65536|0||"+t0);reject(p+"127.0.0.1|027182|0||"+t0);
         reject(p+"127.0.0.1|27182|2||"+t0);reject(p+"127.0.0.1|27182|0||bad");
-        reject("TPD1|0|127.0.0.1"+tail);reject(p+"127.0.0.1"+tail+"|");
+        reject("TPD1|0|127.0.0.1"+tail);reject("TPD1|"+(CoopNativeProtocol.VERSION-1)+"|127.0.0.1"+tail);reject(p+"127.0.0.1"+tail+"|");
         check(!CoopConnectionCode.parse(p+"127.0.0.1"+tail).toString().contains(t0),"redacted output");
         Path dir=Files.createTempDirectory("tpd-invitation-smoke-"), invite=dir.resolve("invites");
         CoopNativeServer server=new CoopNativeServer(0,t0,t1);

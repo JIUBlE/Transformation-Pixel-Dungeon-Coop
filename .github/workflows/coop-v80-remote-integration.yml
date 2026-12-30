@@ -116,6 +116,10 @@ jobs:
             tasks: ":core:runCoopElementalWitnessSmoke"
           - scope: elemental-explosive
             tasks: ":core:runCoopElementalExplosiveSmoke"
+          - scope: elemental-displacement
+            tasks: ":core:runCoopElementalDisplacementSmoke"
+          - scope: elemental-sweeping
+            tasks: ":core:runCoopElementalSweepingSmoke"
           - scope: tower-special
             tasks: ":core:runCoopTowerSpecialSmoke"
           - scope: chaos-tower-lifecycle
@@ -124,6 +128,18 @@ jobs:
             tasks: ":core:runCoopTowerPotionCustodySmoke"
           - scope: tower-fury-burnfreeze
             tasks: ":core:runCoopTowerFuryBurnFreezeSmoke"
+          - scope: tower-fury-purity
+            tasks: ":core:runCoopTowerFuryPuritySmoke"
+          - scope: tower-fury-gas
+            tasks: ":core:runCoopTowerFuryGasSmoke"
+          - scope: lostpack-and-kept-items
+            tasks: ":core:runCoopLostPackSmoke :core:runCoopKeptItemsSmoke"
+          - scope: unblessed-custody
+            tasks: ":core:runCoopUnblessedSmoke :core:runCoopUnblessedCustodySmoke"
+          - scope: unblessed-arena-and-cli
+            tasks: ":core:runCoopUnblessedArenaSmoke :core:runCoopLostPackCliGateSmoke"
+          - scope: unblessed-prison
+            tasks: ":core:runCoopUnblessedPrisonSmoke"
           - scope: invitation
             tasks: ":core:runCoopConnectionCodeSmoke"
     steps:

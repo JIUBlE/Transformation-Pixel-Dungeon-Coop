@@ -10,7 +10,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Shuriken_Box;
 final class CoopBows {
     private CoopBows(){}
     private static SpiritBow find(CoopParty party,Hero owner,int handle){
-        if(handle<=0||owner.belongings.lostInventory())return null;
+        if(handle<=0)return null;
         for(Item item:owner.belongings){
             if(!(item instanceof SpiritBow)||item.whaleOwner()!=0||item.isExtractionRaidLoot()||item.quantity()!=1)continue;
             if(party.itemAccess().inventoryHandle(item,owner,party.slotOf(owner))==handle)return (SpiritBow)item;
