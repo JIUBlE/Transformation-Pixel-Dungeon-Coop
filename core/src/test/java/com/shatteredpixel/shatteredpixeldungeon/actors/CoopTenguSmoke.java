@@ -527,8 +527,8 @@ public final class CoopTenguSmoke {
             }
         }
     }
-    /** Actual generated native Slimegirl and physical D10 mask. Only a test classpath
-     * overlay enables the not-yet-admitted class and one reviewed specialization. */
+    /** Actual generated native Slimegirl and physical D10 mask. Verifies both
+     * production-admitted specialties, mutual exclusion once selected. */
     public static final class WaterSlimeAdmissionSmoke {
         private static final Class<com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.SlimeBall> BALL=
                 com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.SlimeBall.class;
@@ -555,13 +555,14 @@ public final class CoopTenguSmoke {
             check(h.talentPointsAvailable(3)==0&&h.subClass==HeroSubClass.NONE,"original tier three requires a real subclass");
             CoopEquipmentSmoke.act(r,h,Kind.UPGRADE_TALENT,Talent.ORIGINAL_MONSTER.ordinal()+1,0,false);
             Item body=h.belongings.armor,blade=h.belongings.weapon;
-            CoopEquipmentSmoke.act(r,h,Kind.CHOOSE_SUBCLASS,HeroSubClass.DARKSLIME.ordinal()+1,0,false);
+            check(r.party.canChooseSubclass(h,HeroSubClass.DARKSLIME),"other production-admitted native Slime specialty is also eligible before selection");
             CoopEquipmentSmoke.act(r,h,Kind.CHOOSE_SUBCLASS,HeroSubClass.BERSERKER.ordinal()+1,0,false);
             check(r.party.canChooseSubclass(h,HeroSubClass.WATERSLIME),"actual physical mastery entitlement reveals this native specialization");
             CoopEquipmentSmoke.act(r,h,Kind.CHOOSE_SUBCLASS,HeroSubClass.WATERSLIME.ordinal()+1,0,true);
             check(h.subClass==HeroSubClass.WATERSLIME&&h.HT==214&&h.talentPointsAvailable(3)>0&&h.belongings.armor==body&&h.belongings.weapon==blade,
                     "real native mask specialization consumes one action, recalculates max HP, preserves body and spear");
             CoopEquipmentSmoke.act(r,h,Kind.CHOOSE_SUBCLASS,HeroSubClass.WATERSLIME.ordinal()+1,0,false);
+            CoopEquipmentSmoke.act(r,h,Kind.CHOOSE_SUBCLASS,HeroSubClass.DARKSLIME.ordinal()+1,0,false);
             int dr=h.belongings.armor.DRMin(),otherDR=peer.belongings.armor.DRMin();
             rank(r,h,Talent.RESILIENT_MEAL,2);rank(r,h,Talent.LIQUID_ARMOR,2);
             check(h.belongings.armor.DRMin()==dr+2&&peer.belongings.armor.DRMin()==otherDR,"native liquid armor actual personal DRMin gain");
@@ -640,13 +641,14 @@ public final class CoopTenguSmoke {
             check(h.talentPointsAvailable(3)==0&&h.subClass==HeroSubClass.NONE,"original tier three requires a subtype before talents");
             CoopEquipmentSmoke.act(r,h,Kind.UPGRADE_TALENT,Talent.ORIGINAL_MONSTER.ordinal()+1,0,false);
             Item body=h.belongings.armor,blade=h.belongings.weapon;
-            CoopEquipmentSmoke.act(r,h,Kind.CHOOSE_SUBCLASS,HeroSubClass.WATERSLIME.ordinal()+1,0,false);
+            check(r.party.canChooseSubclass(h,HeroSubClass.WATERSLIME),"other production-admitted native Slime specialty is also eligible before selection");
             CoopEquipmentSmoke.act(r,h,Kind.CHOOSE_SUBCLASS,HeroSubClass.BERSERKER.ordinal()+1,0,false);
             check(r.party.canChooseSubclass(h,HeroSubClass.DARKSLIME),"physical real D10 mask enables original Dark specialization");
             CoopEquipmentSmoke.act(r,h,Kind.CHOOSE_SUBCLASS,HeroSubClass.DARKSLIME.ordinal()+1,0,true);
             check(h.subClass==HeroSubClass.DARKSLIME&&h.HT==159&&h.buff(DarkHook.class)!=null&&h.talentPointsAvailable(3)>0
                     &&h.belongings.armor==body&&h.belongings.weapon==blade,"real Dark selection recalculates original 80% HT, installs own hook, retains physical gear");
             CoopEquipmentSmoke.act(r,h,Kind.CHOOSE_SUBCLASS,HeroSubClass.DARKSLIME.ordinal()+1,0,false);
+            CoopEquipmentSmoke.act(r,h,Kind.CHOOSE_SUBCLASS,HeroSubClass.WATERSLIME.ordinal()+1,0,false);
             int dr=h.belongings.armor.DRMin(),otherDR=peer.belongings.armor.DRMin();
             WaterSlimeAdmissionSmoke.rank(r,h,Talent.RESILIENT_MEAL,2);WaterSlimeAdmissionSmoke.rank(r,h,Talent.LIQUID_ARMOR,2);
             check(h.belongings.armor.DRMin()==dr+2&&peer.belongings.armor.DRMin()==otherDR,"native liquid armor personal only after real Dark transition");

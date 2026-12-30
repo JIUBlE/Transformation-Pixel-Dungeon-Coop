@@ -75,9 +75,8 @@ public class PotionOfCleansing extends ExoticPotion {
 				identify();
 			}
 			
-			if (Actor.findChar(cell) != null){
-				cleanse(Actor.findChar(cell));
-			}
+            Char target=Actor.findChar(cell);
+            if(splashTargetAllowed(target))cleanse(target);
 		}
 	}
 

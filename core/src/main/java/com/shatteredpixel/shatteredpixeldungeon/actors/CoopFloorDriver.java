@@ -505,6 +505,8 @@ public final class CoopFloorDriver {
                 ||type==com.shatteredpixel.shatteredpixeldungeon.levels.traps.RockfallTrap.class
                 ||type==com.shatteredpixel.shatteredpixeldungeon.levels.traps.StormTrap.class
                 ||type==com.shatteredpixel.shatteredpixeldungeon.levels.traps.CorrosionTrap.class
+                ||type==com.shatteredpixel.shatteredpixeldungeon.levels.traps.RimeTrap.class
+                ||type==com.shatteredpixel.shatteredpixeldungeon.levels.traps.FrostTrap.class
                 ||type==com.shatteredpixel.shatteredpixeldungeon.levels.traps.BlazingTrap.class
                 ||type==com.shatteredpixel.shatteredpixeldungeon.levels.traps.InfernalTrap.class
                 ||type==com.shatteredpixel.shatteredpixeldungeon.levels.traps.CursedFlameTrap.class

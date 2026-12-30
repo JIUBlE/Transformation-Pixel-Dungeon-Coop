@@ -2510,7 +2510,7 @@ tasks.register('runCoopEndgameDraftSmoke') {
 // settlement, reconnect and ascent execute through the original authority.
 tasks.register('runCoopAssistedEndToEndSmoke') {
     group = 'verification'
-    dependsOn testClasses
+    dependsOn testClasses, configurations.testRuntimeClasspath
     doLast {
         def run = { String clazz, List arguments ->
             javaexec {
@@ -6950,3 +6950,64 @@ tasks.register('runCoopReclaimSpellSmoke') {
     }
 }
 tasks.named('runCoopReclaimTrapSmoke') { dependsOn tasks.named('runCoopReclaimSpellSmoke') }
+
+// Reclaimed Teleportation and Gateway native authority, pressure/custody,
+// bilateral consent, genuine second floor persistence and matching sockets.
+tasks.register('runCoopReclaimTeleportSmoke') {
+    group='verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        def root=java.nio.file.Files.createTempDirectory('tpd-reclaim-teleport-smoke-').toFile()
+        def run={ name, argv ->
+            javaexec {
+                classpath=sourceSets.test.runtimeClasspath
+                mainClass='com.shatteredpixel.shatteredpixeldungeon.'+name
+                workingDir=rootProject.projectDir
+                args argv
+                systemProperty 'file.encoding','UTF-8'
+            }
+        }
+        try {
+            ['0','1'].each { seat ->
+                ['false','true'].each { gateway ->
+                    def actor='actors.CoopEquipmentSmoke$ReclaimTeleportSmoke'
+                    ['direct','ff','downed','marker'].each { mode -> run(actor,[seat,gateway,mode]) }
+                    def room=new File(root,"seat-${seat}-${gateway}")
+                    ['write','read'].each { mode -> run(actor,[seat,gateway,mode,room.absolutePath]) }
+                    ['false','true'].each { ff -> run('services.coop.CoopNativeNetworkSmoke$ReclaimTeleportNetworkSmoke',[seat,gateway,ff]) }
+                }
+            }
+        } finally { delete root }
+    }
+}
+tasks.named('runCoopReclaimSpellSmoke') { dependsOn tasks.named('runCoopReclaimTeleportSmoke') }
+
+// Natural cold pressure, actual Crown landing, item custody and fresh-JVM persistence.
+tasks.register('runCoopNativeColdLandingSmoke') {
+    group='verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        def root=java.nio.file.Files.createTempDirectory('tpd-native-cold-landing-').toFile()
+        def run={ argv ->
+            javaexec {
+                classpath=sourceSets.test.runtimeClasspath
+                mainClass='com.shatteredpixel.shatteredpixeldungeon.actors.CoopEquipmentSmoke$NaturalColdLandingSmoke'
+                workingDir=rootProject.projectDir
+                args argv
+                systemProperty 'file.encoding','UTF-8'
+            }
+        }
+        try {
+            ['0','1'].each { seat ->
+                ['frost','rime'].each { kind ->
+                    ['direct','ability','honey','honey-down','clean','clean-down','caustic','caustic-down','inventory','inventory-down','tcp'].each { mode ->
+                        run([seat,kind,mode])
+                    }
+                    def room=new File(root,"seat-${seat}-${kind}")
+                    ['write','read'].each { mode -> run([seat,kind,mode,room.absolutePath]) }
+                }
+                run([seat,'frost','owned-honey'])
+            }
+        } finally { delete root }
+    }
+}

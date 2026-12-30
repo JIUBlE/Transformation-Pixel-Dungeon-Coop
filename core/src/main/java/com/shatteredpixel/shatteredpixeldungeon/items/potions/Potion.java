@@ -867,6 +867,15 @@ public class Potion extends Item {
 		return anonymous ? 0x00AAFF : ItemSprite.pick( image, 5, 9 );
 	}
 	
+    /** The physical bottle still shatters and affects terrain, but its direct
+     * splash/cleansing must not mutate a paused downed body or a protected
+     * native War preparation actor. Ordinary live recipients are unchanged. */
+    protected static boolean splashTargetAllowed(Char ch){
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        return ch!=null&&(party==null||ch.isAlive()&&!party.incapacitated(ch)
+                &&!com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(ch));
+    }
+
 	protected void splash( int cell ) {
 		Fire fire = (Fire)Dungeon.level.blobs.get( Fire.class );
 		if (fire != null) {
@@ -876,7 +885,7 @@ public class Potion extends Item {
 		if (cursedFlame != null) cursedFlame.clear(cell);
 
 		Char ch = Actor.findChar(cell);
-		if (ch != null && ch.alignment == Char.Alignment.ALLY) {
+		if (splashTargetAllowed(ch) && ch.alignment == Char.Alignment.ALLY) {
 			Buff.detach(ch, Burning.class);
 			Buff.detach(ch, Ooze.class);
 		}

@@ -51,9 +51,7 @@ public class TeleportationTrap extends Trap {
 			int p = pos + i;
 			Char ch = Actor.findChar(pos + i);
 			if (ch != null){
-				boolean teleported = ch instanceof Ghost
-						? ((Ghost) ch).teleportWithinQuestArea()
-						: ScrollOfTeleportation.teleportChar(ch);
+				boolean teleported = teleportTarget(ch,-1);
 				if (teleported) {
 					if (ch instanceof Mob && ((Mob) ch).state == ((Mob) ch).HUNTING) {
 						((Mob) ch).state = ((Mob) ch).WANDERING;
@@ -62,7 +60,7 @@ public class TeleportationTrap extends Trap {
 				}
 			}
 			Heap heap = Dungeon.level.heaps.get(pos + i);
-			if (heap != null && heap.type == Heap.Type.HEAP){
+			if (heap != null && heap.type == Heap.Type.HEAP&&teleportHeapAllowed(heap)){
 				int cell = Dungeon.level.randomRespawnCell( null );
 
 				if (com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active() != null
@@ -72,7 +70,7 @@ public class TeleportationTrap extends Trap {
 				if (cell != -1) {
 					Dungeon.level.drop( item, cell );
 					if (item instanceof Honeypot.ShatteredPot){
-						((Honeypot.ShatteredPot)item).movePot(pos, cell);
+						((Honeypot.ShatteredPot)item).movePot(com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active()!=null?p:pos, cell);
 					}
 					Sample.INSTANCE.play(Assets.Sounds.TELEPORT);
 					if (com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active() == null) CellEmitter.get(pos).burst(Speck.factory(Speck.LIGHT), 4);

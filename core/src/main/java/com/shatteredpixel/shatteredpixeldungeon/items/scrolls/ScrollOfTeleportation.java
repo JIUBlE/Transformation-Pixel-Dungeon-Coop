@@ -246,6 +246,19 @@ public class ScrollOfTeleportation extends Scroll {
             return teleportChar(ch);
         return teleportForCoop(ch,ScrollOfTeleportation.class,gatewayCell);
     }
+    /** Original trap-target teleport under the real reclaiming actor.
+     * The native connected-household landing rule protects either Hero,
+     * without substituting a different identity or bypassing pressure. */
+    public static boolean teleportReclaimedTrapForCoop(Hero owner,Char target,int gatewayCell){
+        CoopParty party=CoopParty.active();
+        if(party==null||owner==null||!party.contains(owner)||party.incapacitated(owner)
+                ||!Actor.isCurrentActor(owner)||WarCommander.protects(owner)||target==null||!target.isAlive()
+                ||party.incapacitated(target)||WarCommander.protects(target)||target.rejectsAttackDelivery(owner)
+                ||party.blocksFriendlyEffect(owner,target))return false;
+        boolean moved=teleportForCoop(target,ScrollOfTeleportation.class,gatewayCell,false,party.contains(target));
+        if(moved)party.noteFriendlyAction(owner,target);
+        return moved;
+    }
     /** Player scrolls must not strand either hero behind a locked/secret door.
      * Preserve native preference for unexplored landings, using personal FOV. */
     public static boolean teleportScrollForCoop(Hero reader){

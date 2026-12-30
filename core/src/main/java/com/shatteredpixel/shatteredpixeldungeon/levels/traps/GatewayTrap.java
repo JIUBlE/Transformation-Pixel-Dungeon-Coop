@@ -68,10 +68,10 @@ public class GatewayTrap extends Trap {
 		if (telePos == -1){
 			for (int i : PathFinder.NEIGHBOURS9){
 				Char ch = Actor.findChar(pos + i);
-				if (ch != null){
+				if (ch != null && (!coop||teleportTargetAllowed(ch))){
 					if (ch instanceof Ghost) {
 						((Ghost) ch).teleportWithinQuestArea();
-					} else if (coop?ScrollOfTeleportation.teleportForGateway(ch,pos):ScrollOfTeleportation.teleportChar(ch)) {
+					} else if (coop?teleportTarget(ch,pos):ScrollOfTeleportation.teleportChar(ch)) {
 						if (ch instanceof Mob && ((Mob) ch).state == ((Mob) ch).HUNTING) {
 							((Mob) ch).state = ((Mob) ch).WANDERING;
 							Buff.prolong(ch, Trap.HazardAssistTracker.class, HazardAssistTracker.DURATION);
@@ -81,7 +81,7 @@ public class GatewayTrap extends Trap {
 					}
 				}
 				Heap heap = Dungeon.level.heaps.get(pos + i);
-				if (heap != null && heap.type == Heap.Type.HEAP){
+				if (heap != null && heap.type == Heap.Type.HEAP&&(!coop||teleportHeapAllowed(heap))){
 					int cell = coop?coopItemAnchor():Dungeon.level.randomRespawnCell( null );
 
 					if (coop && (cell == -1||!com.shatteredpixel.shatteredpixeldungeon.items.LostBackpack.canMoveTopForCoop(heap,cell))) continue;
@@ -89,6 +89,8 @@ public class GatewayTrap extends Trap {
 
 					if (cell != -1) {
 						Dungeon.level.drop( item, cell );
+                        if(coop&&item instanceof Honeypot.ShatteredPot)
+                            ((Honeypot.ShatteredPot)item).movePot(heap.pos,cell);
 						telePos = cell;
 						break;
 					}
@@ -122,7 +124,7 @@ public class GatewayTrap extends Trap {
 			for (int i : PathFinder.NEIGHBOURS9){
 
 				Char ch = Actor.findChar(pos + i);
-				if (ch != null && !Char.hasProp(ch, Char.Property.IMMOVABLE)){
+				if (ch != null && !Char.hasProp(ch, Char.Property.IMMOVABLE)&&(!coop||teleportTargetAllowed(ch))){
 					if (ch instanceof Ghost) {
 						((Ghost) ch).teleportWithinQuestArea();
 					} else {
@@ -144,7 +146,12 @@ public class GatewayTrap extends Trap {
                                 ArrayList<Integer> candidates=Char.hasProp(ch,Char.Property.LARGE)?largeCharPositions:telePositions;
                                 newPos=-1;
                                 for(int candidate:new ArrayList<>(candidates))
-                                    if(ScrollOfTeleportation.teleportToLocation(ch,candidate)){newPos=candidate;break;}
+                                    if(ScrollOfTeleportation.teleportToLocation(ch,candidate)){
+                                        newPos=candidate;
+                                        if(coopReclaimOwner()!=null)
+                                            com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active().noteFriendlyAction(coopReclaimOwner(),ch);
+                                        break;
+                                    }
                                 if(newPos!=-1){
                                     telePositions.remove((Integer)newPos);largeCharPositions.remove((Integer)newPos);
                                     if(ch instanceof Mob && ((Mob)ch).state==((Mob)ch).HUNTING)((Mob)ch).state=((Mob)ch).WANDERING;
@@ -164,12 +171,12 @@ public class GatewayTrap extends Trap {
 				}
 
 				Heap heap = Dungeon.level.heaps.get(pos + i);
-                if (heap != null && heap.type == Heap.Type.HEAP){
+                if (heap != null && heap.type == Heap.Type.HEAP&&(!coop||teleportHeapAllowed(heap))){
                     if(coop&&!com.shatteredpixel.shatteredpixeldungeon.items.LostBackpack.canMoveTopForCoop(heap,telePos))continue;
                     Item item = heap.pickUp();
 					Dungeon.level.drop( item, telePos );
 					if (item instanceof Honeypot.ShatteredPot){
-						((Honeypot.ShatteredPot)item).movePot(pos, telePos);
+						((Honeypot.ShatteredPot)item).movePot(coop?heap.pos:pos, telePos);
 					}
 					Sample.INSTANCE.play(Assets.Sounds.TELEPORT);
 					if (!coop) CellEmitter.get(pos).burst(Speck.factory(Speck.LIGHT), 4);
@@ -192,8 +199,13 @@ public class GatewayTrap extends Trap {
     // Do not recursively chain permanent gateways or land in a pit.
 	private boolean coopLanding(int cell) {
 		Trap t = Dungeon.level.traps.get(cell);
+        // Player-caused placement may use only audited pressure cells,
+        // not trigger another unknown trap/plant/quest mechanism through
+        // a randomly chosen adjacent anchor. Natural permanent gateways
+        // retain their existing co-op destination rules.
 		return Dungeon.level.insideMap(cell) && !Dungeon.level.pit[cell]
-				&& (t == null || !t.active) && Dungeon.level.distance(pos,cell) > 1;
+				&& (t == null || !t.active) && Dungeon.level.distance(pos,cell) > 1
+                && (coopReclaimOwner()==null || (!Dungeon.level.secret[cell]&&coopOrdinarySummonPressure(cell)));
 	}
 
 	private static final String TELE_POS = "tele_pos";

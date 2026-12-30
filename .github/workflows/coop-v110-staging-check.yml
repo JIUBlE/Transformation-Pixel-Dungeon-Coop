@@ -1,0 +1,37 @@
+name: v110 original cold, teleport, class and assisted routes (not release)
+on:
+  push:
+    branches:
+      - coop/v110-integrated-staging
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - scope: cold-and-reclaim
+            tasks: ':core:runCoopNativeColdLandingSmoke :core:runCoopReclaimSpellSmoke :core:runCoopNativeFireLandingSmoke'
+          - scope: native-slime
+            tasks: ':core:runCoopSlimeProductionAdmissionSmoke'
+          - scope: assisted-authority-route
+            tasks: ':core:runCoopAssistedEndToEndSmoke'
+          - scope: unit
+            tasks: ':core:test'
+    name: ${{ matrix.scope }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Revision privacy
+        run: python3 scripts/privacy_guard.py --revision HEAD
+      - name: Real native original mechanisms
+        run: bash ./gradlew :core:verifyMessageEncoding ${{ matrix.tasks }} --configure-on-demand --no-problems-report --console=plain --no-daemon

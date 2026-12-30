@@ -61,7 +61,7 @@ public class CausticBrew extends Brew {
 				if(party==null)Splash.at( i, 0x000000, 5);
 				Char ch = Actor.findChar(i);
 				
-				if (ch != null&&(party==null||!party.blocksFriendlyEffect(coopEffectOwner,ch))){
+				if (splashTargetAllowed(ch)&&(party==null||!party.blocksFriendlyEffect(coopEffectOwner,ch))){
                     if(party!=null)party.noteFriendlyAction(coopEffectOwner,ch);
                     Buff.affect(ch,Ooze.class).setFrom(Ooze.DURATION,coopEffectOwner);
 				}

@@ -61,7 +61,8 @@ public abstract class Trap implements Bundlable {
                 ||type==FlashingTrap.class||type==RockfallTrap.class||type==RimeTrap.class
                 ||type==CursedFlameTrap.class||type==SoulScorchTrap.class||type==GrimTrap.class||type==DisintegrationTrap.class
                 ||type==InfernalTrap.class||type==GeyserTrap.class||type==CursingTrap.class||type==MaliceTrap.class
-                ||type==AlarmTrap.class||type==FlockTrap.class||type==ExplosiveTrap.class;
+                ||type==AlarmTrap.class||type==FlockTrap.class||type==ExplosiveTrap.class
+                ||type==TeleportationTrap.class||type==GatewayTrap.class;
     }
 
     /** Refuse an unaudited native heap explosion before the spell spends
@@ -114,6 +115,26 @@ public abstract class Trap implements Bundlable {
     }
 
     protected final com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero coopReclaimOwner(){return coopReclaimOwner;}
+
+    /** Natural traps still affect both active characters. Reclaimed ones
+     * respect their genuine owner's current consent/protection. */
+    protected final boolean teleportTargetAllowed(Char ch){
+        return ch!=null&&!coopNaturalTargetBlocked(ch)&&!coopReclaimBlocks(ch);
+    }
+
+    protected final boolean teleportHeapAllowed(com.shatteredpixel.shatteredpixeldungeon.items.Heap heap){
+        com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero owner=coopReclaimOwner();
+        com.shatteredpixel.shatteredpixeldungeon.items.Item item=heap.peek();
+        return owner==null||!com.shatteredpixel.shatteredpixeldungeon.items.LostBackpack.isCoopMarker(item)
+                ||((com.shatteredpixel.shatteredpixeldungeon.items.LostBackpack)item).belongsToCoop(owner);
+    }
+
+    protected final boolean teleportTarget(Char ch,int gatewayCell){
+        if(!teleportTargetAllowed(ch))return false;
+        if(ch instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Ghost)return ((com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Ghost)ch).teleportWithinQuestArea();
+        if(coopReclaimOwner()!=null)return com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfTeleportation.teleportReclaimedTrapForCoop(coopReclaimOwner(),ch,gatewayCell);
+        return gatewayCell>=0?com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfTeleportation.teleportForGateway(ch,gatewayCell):com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfTeleportation.teleportChar(ch);
+    }
 
     /** An ownerless natural trap is still a live native world effect, not
      * permission to apply status to a downed or protected party body. */

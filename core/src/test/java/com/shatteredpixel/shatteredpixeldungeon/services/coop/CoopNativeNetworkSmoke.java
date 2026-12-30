@@ -5638,4 +5638,51 @@ public final class CoopNativeNetworkSmoke {
         }
     }
 
+    public static final class ReclaimTeleportNetworkSmoke {
+        private static JsonValue entity(JsonValue f,int id){for(JsonValue v:f.get("entities"))if(v.getInt("id")==id)return v;return null;}
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);boolean gateway=Boolean.parseBoolean(args[1]),ff=Boolean.parseBoolean(args[2]);
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();int[] fixture=new int[2];
+            Thread authority=new Thread(()->{try{
+                CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-reclaim-teleport-wire-"),"0.3.2fix1",1006);
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                    fixture[0]=com.shatteredpixel.shatteredpixeldungeon.actors.CoopEquipmentSmoke.ReclaimTeleportSmoke.captureFixture(r,seat,gateway);
+                    fixture[1]=com.shatteredpixel.shatteredpixeldungeon.actors.CoopEquipmentSmoke.ReclaimTeleportSmoke.networkFixture(r,seat,fixture[0]);
+                    server.serve(r);
+                }
+            }catch(Throwable e){failure.set(e);server.close();}},"native-reclaim-teleport-auth");authority.start();
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                Remote h=seat==0?a:b,p=seat==0?b:a;int c;
+                FreemanStarterNetworkSmoke.due(a,b,seat);c=fixture[0];
+                ReclaimSpellNetworkSmoke.privacy(h,null,2);
+                int before=player(p.f(),1-seat).getInt("cell");
+                check(TowerCrocodileNetworkSmoke.buff(player(p.f(),1-seat),"Roots"),"actual root buff before spell");
+                ReclaimSpellNetworkSmoke.commit(a,b,seat,c-1,2);
+                ReclaimSpellNetworkSmoke.privacy(h,"capture",2);
+                for(JsonValue row:p.f().get("inventory"))check(row.getString("reclaimTrapStoredName").isEmpty(),
+                        "private captured native teleport trap never projected to peer");
+                if(ff){
+                    long q=a.client.submit(Kind.FRIENDLY_FIRE_ON,-1,0);await(()->a.ack(q,true),a,b);
+                    check(!a.f().getBoolean("friendlyFire"),"one consent is not enough");
+                    long t=b.client.submit(Kind.FRIENDLY_FIRE_ON,-1,0);
+                    await(()->b.ack(t,true)&&a.f().getBoolean("friendlyFire")&&b.f().getBoolean("friendlyFire"),a,b);
+                }
+                JsonValue f=ReclaimSpellNetworkSmoke.commit(a,b,seat,c,1);
+                ReclaimSpellNetworkSmoke.privacy(h,null,1);
+                int after=player(p.f(),1-seat).getInt("cell");
+                check((after!=before)==ff&&TowerCrocodileNetworkSmoke.buff(player(p.f(),1-seat),"Roots")==!ff,
+                        "real actual two-seat original movement and root clearing obey current consent");
+                check(player(h.f(),1-seat).getInt("cell")==after,
+                        "both independent clients observe same actual hero cell");
+                JsonValue rat=entity(f,fixture[1]);check(rat==null||rat.getInt("cell")!=c,
+                        "native rat relocated; no unseen ID or position required");
+                System.out.println("PASS actual dual TCP Reclaim teleport seat="+seat+" gateway="+gateway+" FF="+ff);
+            }finally{
+                server.close();authority.join(10000);check(!authority.isAlive(),"actual teleport authority stopped");
+                if(failure.get()!=null)throw new AssertionError("native teleport authority",failure.get());
+            }
+        }
+    }
+
 }

@@ -66,10 +66,15 @@ public class ElixirOfHoneyedHealing extends Elixir {
 		}
 		
 		Char ch = Actor.findChar(cell);
-		if (ch != null){
-			PotionOfHealing.cure(ch);
-			PotionOfHealing.heal(ch);
-			if (ch instanceof Bee && ch.alignment != curUser.alignment){
+        if (splashTargetAllowed(ch)){
+            PotionOfHealing.cure(ch);
+            PotionOfHealing.heal(ch);
+            com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+            Hero source=party==null?curUser:party.contains(coopEffectOwner)?coopEffectOwner:null;
+            // A native environment-shattered elixir has no player owner.
+            // It still cures/heals a bee, but cannot convert allegiance on
+            // behalf of the singleton or an unrelated actor.
+            if (ch instanceof Bee && source!=null && ch.alignment != source.alignment){
 				ch.alignment = Char.Alignment.ALLY;
 				((Bee)ch).setPotInfo(-1, null);
 			}

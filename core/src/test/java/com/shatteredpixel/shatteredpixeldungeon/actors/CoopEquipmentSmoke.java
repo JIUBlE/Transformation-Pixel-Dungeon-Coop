@@ -7764,4 +7764,263 @@ public final class CoopEquipmentSmoke {
         }
     }
 
+
+    /** Actual Frost and delayed Rime via normal native movement, not a synthetic cast. */
+    public static final class NaturalColdLandingSmoke {
+        private static final Class<com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blizzard> BLIZZARD=ReclaimRimeSmoke.BLIZZARD;
+        private static final Class<com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Healing> HEAL=com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Healing.class;
+        private static final Class<com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Ooze> OOZE=com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Ooze.class;
+        private static final Class<com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfCleansing.Cleanse> CLEAN=com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfCleansing.Cleanse.class;
+        private static Blob cold(CoopGeneratedRun r,boolean rime){return r.floor.blobs.get(rime?BLIZZARD:Freezing.class);}
+        private static boolean status(Char ch){return ReclaimRimeSmoke.cold(ch);}
+        private static boolean wire(com.badlogic.gdx.utils.JsonValue row,boolean rime){return row!=null&&(rime?ReclaimRimeSmoke.cloudStatuses(row):ReclaimRimeSmoke.status(row,"Chill")||ReclaimRimeSmoke.status(row,"Frost"));}
+        private static boolean unowned(Blob b,int cell){return b instanceof Freezing?((Freezing)b).provenOwnerAt(cell)==null:BLIZZARD.cast(b).provenOwnerAt(cell)==null;}
+        private static void crown(CoopGeneratedRun r,int seat){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];h.upLevel(29);p.upLevel(29);
+            int depth=com.shatteredpixel.shatteredpixeldungeon.Dungeon.depth;com.shatteredpixel.shatteredpixeldungeon.Dungeon.depth=20;
+            check(r.party.ledger().registerBoss(20,0,54321),"controlled actual native Crown boss receipt");
+            r.floor.drop(new com.shatteredpixel.shatteredpixeldungeon.items.KingsCrown(),h.pos);r.party.refreshVision();int item=-1;
+            for(CoopWorldJournal.HeapView row:r.driver.journal().snapshot(seat).visibleHeaps)if(row.cell==h.pos)item=row.itemHandle;
+            act(r,h,Kind.PICKUP_ITEM,item,0,true);com.shatteredpixel.shatteredpixeldungeon.Dungeon.depth=depth;
+            check(r.party.crownUnlocked()&&r.party.canChooseArmorAbility(h,1),"actual physical Crown selection");act(r,h,Kind.CHOOSE_ARMOR_ABILITY,1,0,true);
+            check(h.armorAbility instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.warrior.HeroicLeap&&h.belongings.armor instanceof ClassArmor,"actual native HeroicLeap selection");((ClassArmor)h.belongings.armor).charge=100;h.HP=h.HT=p.HP=p.HT=100;
+        }
+        private static int prepare(CoopGeneratedRun r,int seat,boolean rime,boolean ability,boolean enemy){
+            int c=ReclaimRimeSmoke.prepare(r,seat),w=r.floor.width();Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];if(ability)crown(r,seat);
+            CoopFirstShopSmoke.moveFixture(r,h,c-(ability?2:1));CoopFirstShopSmoke.moveFixture(r,p,c+w);Level.set(c+w,Terrain.WATER);if(enemy)ReclaimExplosiveSmoke.rat(r,c-w);else bee(r,c-w,h);
+            Trap t=rime?new com.shatteredpixel.shatteredpixeldungeon.levels.traps.RimeTrap():new FrostTrap();Level.set(c,ability?Terrain.TRAP:Terrain.SECRET_TRAP);r.floor.setTrap(t,c);if(ability)t.reveal();else t.hide();r.party.refreshVision();ReclaimGeoSmoke.ownerBoundary(r,h);return c;
+        }
+        private static void frostGeometry(CoopGeneratedRun r,int c){
+            Blob b=cold(r,false);check(b instanceof Freezing&&Actor.findById(b.id())==b&&b.volume==460,"actual 23-cell native Frost volume");int w=r.floor.width(),filled=0;
+            for(int i=0;i<b.cur.length;i++){boolean inside=Math.abs(i%w-c%w)<=2&&Math.abs(i/w-c/w)<=2&&i!=c+2*w+1&&i!=c-2*w-2;
+                check(b.cur[i]==(inside?20:0)&&(!inside||unowned(b,i)),"actual exact original Frost cell "+i);if(inside)filled++;}check(filled==23,"actual two blocked original cells");
+        }
+        private static void step(CoopGeneratedRun r,int seat,int c,boolean rime,boolean ability){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];int peer=p.pos;float time=Actor.absoluteTime()+h.cooldown();check(CoopFloorDriver.safeAbilityLanding(h,c),"actual native cold trap accepted by landing guard");
+            if(ability){ClassArmor armor=(ClassArmor)h.belongings.armor;float charge=armor.charge,cost=h.armorAbility.chargeUse(h);check(com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.warrior.HeroicLeap.canAimForCoop(h,c),"actual native cold leap aim");act(r,h,Kind.TARGET_ARMOR_ABILITY,c,0,true);check(Math.abs(armor.charge-(charge-cost))<.001f&&Math.abs(Actor.absoluteTime()+h.cooldown()-time-1f)<.001f,"actual crown charge and one native turn");}
+            else{long spent=h.actionSpendCount();float end=time+1/h.speed();CoopTransitionSmoke.submit(r,seat,Kind.CELL,c);check(r.driver.advanceOne()==CoopFloorDriver.Result.ADVANCED&&h.actionSpendCount()==spent+1&&Math.abs(Actor.absoluteTime()+h.cooldown()-end)<.001f,"actual hidden native cold pressure exact movement time");}
+            Trap t=r.floor.traps.get(c);check(h.pos==c&&p.pos==peer&&h.HP==100&&p.HP==100&&!t.active&&t.visible&&!status(h)&&!status(p),"actual original trap disarms; no inline effect or peer movement");
+            if(rime){ReclaimRimeSmoke.noCloud(r);Actor e=ReclaimRimeSmoke.pending(r,null);check(Math.abs(Actor.absoluteTime()+e.cooldown()-time-1)<.001f,"actual ownerless native Rime warning at exact future world time");}
+            else{frostGeometry(r,c);Char enemy=Actor.findChar(c-r.floor.width());if(enemy instanceof Rat)check(enemy.buff(Trap.HazardAssistTracker.class)!=null,"actual original native hazard tracker");}
+        }
+        private static void release(CoopGeneratedRun r,boolean rime,int c){if(rime)ReclaimRimeSmoke.release(r,null,c);else frostGeometry(r,c);}
+        private static void finish(CoopGeneratedRun r,int seat,int c,boolean rime){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];Char enemy=Actor.findChar(c-r.floor.width());int peer=p.pos;release(r,rime,c);Blob b=cold(r,rime);
+            Heap meat=r.floor.drop(new com.shatteredpixel.shatteredpixeldungeon.items.food.MysteryMeat(),c+1);
+            if(rime){ReclaimRimeSmoke.next(r,r.floor.blobs.get(ConfusionGas.class));check(h.buff(Vertigo.class)!=null&&p.buff(Vertigo.class)!=null&&enemy.buff(Vertigo.class)!=null,"actual original natural confusion on all three targets");}
+            if(!status(h))ReclaimRimeSmoke.next(r,b);
+            check(status(h)&&status(p)&&status(enemy)&&h.HP==100&&p.HP==100&&p.pos==peer&&h.pos==c&&!r.party.friendlyFire(),"actual original natural cold applies to both seats, no HP or movement change; FF off irrelevant");
+            check(meat.peek() instanceof com.shatteredpixel.shatteredpixeldungeon.items.food.FrozenCarpaccio,"actual physical native meat freezes once");check(unowned(b,h.pos)&&unowned(b,p.pos),"actual natural typed cloud no player attribution");
+            for(int i=0;p.buff(Frost.class)==null;i++){check(i<1000,"actual repeated native cold produces water Frost");CoopWandAreaSmoke.next(r);}check(p.buff(Frost.class)!=null&&p.paralysed>0&&r.floor.water[p.pos],"actual original water Frost action block");
+        }
+        private static com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Bee bee(CoopGeneratedRun r,int cell,Hero pot){
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Bee b=new com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Bee();b.spawn(1);b.HT=100;b.HP=20;b.pos=cell;b.alignment=Char.Alignment.ENEMY;b.setPotInfo(cell,pot);com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene.add(b);Actor.rebaseCoopActor(b,999);
+            check(Actor.findChar(cell)==b&&b.potHolderID()==pot.id(),"actual original hostile Bee and pot identity");return b;
+        }
+        private static Item bottle(String kind){
+            if(kind.equals("honey"))return new com.shatteredpixel.shatteredpixeldungeon.items.potions.elixirs.ElixirOfHoneyedHealing();if(kind.equals("clean"))return new com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfCleansing();if(kind.equals("caustic"))return new com.shatteredpixel.shatteredpixeldungeon.items.potions.brews.CausticBrew();throw new AssertionError(kind);
+        }
+        private static void bottles(CoopGeneratedRun r,int seat,int c,boolean rime,String kind,boolean downed){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];int w=r.floor.width(),peer=p.pos;release(r,rime,c);com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Bee b=(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Bee)Actor.findChar(c-w);
+            h.HP=p.HP=50;Buff.affect(h,Poison.class).set(10);Buff.affect(p,Poison.class).set(10);Buff.affect(b,Poison.class).set(10);Actor.rebaseCoopActor(h.buff(Poison.class),999);Actor.rebaseCoopActor(p.buff(Poison.class),999);Actor.rebaseCoopActor(b.buff(Poison.class),999);
+            Burning pausedBurn=null;if(downed){pausedBurn=Buff.affect(p,Burning.class);pausedBurn.reignite(p);Actor.rebaseCoopActor(pausedBurn,999);p.HP=1;p.damage(1000,new com.shatteredpixel.shatteredpixeldungeon.levels.traps.RockfallTrap(),DamageTag.UNAVOIDABLE);check(r.party.life(1-seat)==CoopParty.Life.DOWNED,"actual original downed teammate");}
+            float deadline=r.party.deadline(1-seat);Poison paused=p.buff(Poison.class);check(paused!=null,"actual personal status before shatter");
+            Item[] bottles={bottle(kind),bottle(kind),bottle(kind)};Heap[] heaps={r.floor.drop(bottles[0],h.pos),r.floor.drop(bottles[1],p.pos),r.floor.drop(bottles[2],b.pos)};
+            ReclaimRimeSmoke.next(r,cold(r,rime));for(int i=0;i<bottles.length;i++)check(!heaps[i].items.contains(bottles[i]),"actual original physical ground bottle removed by scheduled cold");
+            if(kind.equals("honey")){check(h.buff(HEAL)!=null&&h.buff(Poison.class)==null&&b.buff(HEAL)!=null&&b.buff(Poison.class)==null,"actual original elixir cure/heal on live hero and hostile Bee");check(b.alignment==Char.Alignment.ENEMY&&b.potPos()==c-w&&b.potHolderID()==h.id(),"ownerless honey does not falsely convert hostile Bee");if(!downed)check(p.buff(HEAL)!=null&&p.buff(Poison.class)==null,"actual natural healing other live seat");}
+            else if(kind.equals("clean")){check(h.buff(CLEAN)!=null&&h.buff(Poison.class)==null&&b.buff(CLEAN)!=null&&b.buff(Poison.class)==null,"actual native ground Cleansing live hero and opponent");if(!downed)check(p.buff(CLEAN)!=null&&p.buff(Poison.class)==null,"actual native Cleansing other live seat");}
+            else{check(h.buff(OOZE)!=null&&b.buff(OOZE)!=null,"actual native ground Caustic live targets");if(!downed)check(p.buff(OOZE)!=null,"actual environmental Caustic other active seat");}
+            if(downed)check(r.party.life(1-seat)==CoopParty.Life.DOWNED&&p.HP==0&&p.pos==peer&&r.party.deadline(1-seat)==deadline&&p.buff(Poison.class)==paused&&p.buff(Burning.class)==pausedBurn&&p.buff(HEAL)==null&&p.buff(CLEAN)==null&&p.buff(OOZE)==null&&!status(p),"actual downed body protected from bottle and cold, original paused poison/deadline unchanged");
+        }
+        private static void inventoryHoney(CoopGeneratedRun r,int seat,int c,boolean rime,boolean down){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];release(r,rime,c);
+            Item[] physical={bottle("honey"),bottle("honey")};
+            for(int i=0;i<2;i++){
+                Hero owner=r.party.heroes()[i];owner.HP=50;
+                // Controlled real inventory candidate pool for the native
+                // random full-freeze choice, not a synthetic Frost effect.
+                for(Item old:owner.belongings.backpack.items.toArray(new Item[0]))
+                    if(old instanceof com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion||old instanceof com.shatteredpixel.shatteredpixeldungeon.items.food.MysteryMeat)old.detachAll(owner.belongings.backpack);
+                check(physical[i].collect(owner.belongings.backpack),"actual original private honeyed inventory bottle");
+            }
+            if(down){p.HP=1;p.damage(1000,new com.shatteredpixel.shatteredpixeldungeon.levels.traps.RockfallTrap(),DamageTag.UNAVOIDABLE);check(r.party.life(1-seat)==CoopParty.Life.DOWNED,"actual original downed teammate still owns bottle");}
+            for(int i=0;h.belongings.contains(physical[seat])||(!down&&p.belongings.contains(physical[1-seat]));i++){
+                check(i<1000,"actual repeated native cold freezes private inventory");CoopWandAreaSmoke.next(r);
+            }
+            check(h.buff(Frost.class)!=null&&h.buff(HEAL)!=null&&!h.belongings.contains(physical[seat]),"actual native full-freeze consumes exact live owner's one bottle and starts original heal");
+            if(!down)check(p.buff(Frost.class)!=null&&p.buff(HEAL)!=null&&!p.belongings.contains(physical[1-seat]),"actual native other live owner's bottle independently frozen");
+            else check(r.party.life(1-seat)==CoopParty.Life.DOWNED&&p.HP==0&&p.belongings.contains(physical[1-seat])&&p.buff(HEAL)==null&&p.buff(Frost.class)==null,"actual downed private bottle preserved by native repeated cold");
+        }
+        private static void ownedHoney(CoopGeneratedRun r,int seat){
+            int c=ReclaimRimeSmoke.prepare(r,seat),w=r.floor.width();Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];CoopFirstShopSmoke.moveFixture(r,h,c-2);CoopFirstShopSmoke.moveFixture(r,p,c+w);
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Bee b=bee(r,c,h);Buff.affect(b,Poison.class).set(10);Item honey=bottle("honey");Heap heap=r.floor.drop(honey,c);
+            com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfFrost potion=new com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfFrost();potion.identify(false);check(potion.collect(h.belongings.backpack),"actual owner identified physical Frost bottle");r.party.refreshVision();ReclaimGeoSmoke.ownerBoundary(r,h);potion=h.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfFrost.class);check(potion.canThrowForCoop(h,c),"actual original legal Frost throw: hostile="+Actor.isHostile(h,b)+" visible="+h.fieldOfView[c]+" owner="+r.party.ownerOf(potion)+" pos="+h.pos+" throw="+potion.throwPos(h,c));act(r,h,Kind.THROW_POTION,handle(r,h,potion),c,true);
+            Freezing f=(Freezing)cold(r,false);check(f!=null&&f.provenOwnerAt(c)==h&&!h.belongings.contains(potion),"actual native consumed Frost cast; exact source");ReclaimRimeSmoke.next(r,f);
+            check(!heap.items.contains(honey)&&b.buff(HEAL)!=null&&b.buff(Poison.class)==null&&b.alignment==Char.Alignment.ALLY&&b.potPos()==-1&&b.potHolderID()==-1,"true owner-scoped honey callback preserves original conversion and healing");check(p.pos==c+w&&!status(p)&&!r.party.friendlyFire(),"owned cold never controls protected peer");
+        }
+        private static void save(CoopGeneratedRun r,int c,boolean rime,String path)throws Exception{
+            Actor actor=rime?ReclaimRimeSmoke.pending(r,null):cold(r,false);try(CoopRoomStore room=new CoopRoomStore(Paths.get(path))){com.watabou.utils.Bundle root=r.checkpoint();root.put("cold_cell",c);root.put("cold_id",actor.id());root.put("cold_due",Actor.absoluteTime()+actor.cooldown());if(!rime)root.put("cold_grid",cold(r,false).cur.clone());room.write(root);}
+        }
+        private static com.badlogic.gdx.utils.JsonValue frame(ReclaimDartSmoke.DartClient d,long after,int[] ids,boolean rime){
+            for(com.badlogic.gdx.utils.JsonValue f:d.packets)if("frame".equals(f.getString("type"))&&f.getLong("revision")>after&&wire(d.actor(f,ids[1]),rime)&&wire(d.actor(f,ids[2]),rime))return f;return null;
+        }
+        private static void tcp(int seat,boolean rime)throws Exception{
+            String t0=com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeServer.newToken(),t1=com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeServer.newToken();com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeServer server=new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeServer(0,t0,t1);
+            java.util.concurrent.atomic.AtomicReference<Throwable> error=new java.util.concurrent.atomic.AtomicReference<>();java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);int[] fixture=new int[3];
+            Thread auth=new Thread(()->{try{CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-natural-cold-wire-"),"0.3.2fix1",1006);
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){int c=prepare(r,seat,rime,false,true);Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];fixture[0]=c;fixture[1]=h.id();fixture[2]=p.id();int peer=p.pos;ready.countDown();server.serve(r);check(h.pos==c&&p.pos==peer&&!r.floor.traps.get(c).active&&r.floor.coopPendingRimes.isEmpty()&&status(h)&&status(p),"actual authority native cold and no orphan event");}
+            }catch(Throwable t){error.set(t);ready.countDown();server.close();}},"actual-native-cold-authority");auth.start();
+            try{check(ready.await(40,java.util.concurrent.TimeUnit.SECONDS)&&error.get()==null,"actual cold authority fixture "+error.get());
+                try(ReclaimDartSmoke.DartClient a=new ReclaimDartSmoke.DartClient(server.port(),0,t0);ReclaimDartSmoke.DartClient b=new ReclaimDartSmoke.DartClient(server.port(),1,t1)){
+                    ReclaimDartSmoke.DartClient d=seat==0?a:b,o=seat==0?b:a;ReclaimDartSmoke.await(a,b,()->ReclaimRimeSmoke.quietBoundary(a,b,fixture)&&d.frame().getInt("dueSlot")==seat);long seq=d.client.submit(Kind.CELL,fixture[0],0);ReclaimDartSmoke.await(a,b,()->d.ack(seq)&&NaturalRayLandingSmoke.stepFrame(d,seq,fixture[1])!=null);
+                    com.badlogic.gdx.utils.JsonValue launch=NaturalRayLandingSmoke.stepFrame(d,seq,fixture[1]);long rev=launch.getLong("revision");float time=launch.getFloat("time");check(!wire(d.actor(launch,fixture[1]),rime)&&!wire(d.actor(launch,fixture[2]),rime),"actual pressure before cold status");
+                    for(int i=0;frame(d,rev,fixture,rime)==null;i++){check(i<30,"actual both seats same delayed cold");ReclaimDartSmoke.await(a,b,()->frame(d,rev,fixture,rime)!=null||ReclaimRimeSmoke.quietBoundary(a,b,fixture));if(frame(d,rev,fixture,rime)!=null)break;
+                        ReclaimDartSmoke.DartClient active=a.frame().getInt("dueSlot")==0?a:b;long before=a.frame().getLong("revision"),wait=active.client.submit(Kind.WAIT,-1,0);ReclaimDartSmoke.await(a,b,()->active.ack(wait)&&(a.frame().getLong("revision")>before||frame(d,rev,fixture,rime)!=null));}
+                    com.badlogic.gdx.utils.JsonValue f=frame(d,rev,fixture,rime);check(!rime||f.getFloat("time")-time>=1f-.001f,"actual native Rime warning retained");long at=f.getLong("revision");ReclaimDartSmoke.await(a,b,()->o.revision(at)!=null);for(ReclaimDartSmoke.DartClient client:new ReclaimDartSmoke.DartClient[]{a,b})for(int id:new int[]{fixture[1],fixture[2]}){com.badlogic.gdx.utils.JsonValue row=client.actor(client.revision(at),id);check(wire(row,rime)&&row.getInt("hp")==100,"actual same native control revision both sockets");}
+                }
+            }finally{server.close();auth.join(15000);}if(error.get()!=null)throw new AssertionError("actual native cold authority",error.get());check(!auth.isAlive(),"actual cold authority retired");
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);boolean rime=args[1].equals("rime");String mode=args[2];if(mode.equals("tcp")){tcp(seat,rime);System.out.println("PASS actual native cold TCP "+seat+" "+args[1]);return;}CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-natural-cold-"),"0.3.2fix1",1006);
+            if(mode.equals("read"))try(CoopRoomStore room=new CoopRoomStore(Paths.get(args[3]));CoopGeneratedRun r=CoopGeneratedRun.restore(room.read())){
+                r.party.inputs().setConnected(0,true);r.party.inputs().setConnected(1,true);CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));com.watabou.utils.Bundle root=room.read();Actor actor=rime?ReclaimRimeSmoke.pending(r,null):cold(r,false);int c=root.getInt("cold_cell");
+                check(actor.id()==root.getInt("cold_id")&&Math.abs(Actor.absoluteTime()+actor.cooldown()-root.getFloat("cold_due"))<.001f&&(!rime?java.util.Arrays.equals(cold(r,false).cur,root.getIntArray("cold_grid")):ReclaimRimeSmoke.pending(r,null).cell()==c),"actual fresh JVM native cold identity, remaining deadline and grid");finish(r,seat,c,rime);
+            }else try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,mode.equals("ability")?HeroClass.WARRIOR:HeroClass.MAGE)){
+                if(mode.equals("owned-honey"))ownedHoney(r,seat);else{boolean bottle=mode.startsWith("honey")||mode.startsWith("clean")||mode.startsWith("caustic"),downed=mode.endsWith("-down"),ability=mode.equals("ability");int c=prepare(r,seat,rime,ability,!bottle);step(r,seat,c,rime,ability);if(mode.equals("write"))save(r,c,rime,args[3]);else if(mode.startsWith("inventory"))inventoryHoney(r,seat,c,rime,downed);else if(bottle)bottles(r,seat,c,rime,mode.split("-")[0],downed);else finish(r,seat,c,rime);}
+            }System.out.println("PASS actual natural cold "+seat+" "+args[1]+" "+mode);
+        }
+    }
+
+    /** Actual published reclaim spell uses original Teleportation/Gateway
+     * area/anchor selection, physical heaps and consent. Test placement only. */
+    public static final class ReclaimTeleportSmoke {
+        static Class<? extends Trap> type(boolean gate){return gate?
+                com.shatteredpixel.shatteredpixeldungeon.levels.traps.GatewayTrap.class:
+                com.shatteredpixel.shatteredpixeldungeon.levels.traps.TeleportationTrap.class;}
+        public static int captureFixture(CoopGeneratedRun r,int seat,boolean gate){
+            CoopTransitionSmoke.clearThreats(r);
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];int c=CoopWandAreaSmoke.blastCenter(r),w=r.floor.width();
+            CoopFirstShopSmoke.moveFixture(r,h,c-2);CoopFirstShopSmoke.moveFixture(r,p,c+w);
+            ReclaimTrap i=new ReclaimTrap();i.quantity(2);check(i.collect(h.belongings.backpack),"actual physical reclaim spell");
+            Trap t=com.watabou.utils.Reflection.newInstance(type(gate));Level.set(c-1,Terrain.TRAP);
+            r.floor.setTrap(t,c-1).reveal();r.party.refreshVision();
+            return c;
+        }
+        public static int networkFixture(CoopGeneratedRun r,int seat,int c){
+            Rat rat=CoopWandAreaSmoke.rat(r,c,100,100);
+            Buff.affect(r.party.heroes()[1-seat],Roots.class,100);
+            r.party.refreshVision();return rat.id();
+        }
+        static void capture(CoopGeneratedRun r,int seat,boolean gate,int c){
+            Hero h=r.party.heroes()[seat];ReclaimTrap i=ReclaimSpellActorSmoke.spell(h);
+            ReclaimSpellActorSmoke.cast(r,h,handle(r,h,i),c-1,true,2);
+            check(i.quantity()==2&&i.coopStoredFor(h)==type(gate)&&!r.floor.traps.get(c-1).active,"actual native disarmed physical teleport trap");
+            ReclaimSpellActorSmoke.privacy(r,seat,type(gate));
+        }
+        static int releaseFixture(CoopGeneratedRun r,int seat){
+            CoopTransitionSmoke.clearThreats(r);int c=CoopWandAreaSmoke.blastCenter(r);
+            CoopFirstShopSmoke.moveFixture(r,r.party.heroes()[seat],c-2);
+            CoopFirstShopSmoke.moveFixture(r,r.party.heroes()[1-seat],c+r.floor.width());
+            r.party.refreshVision();return c;
+        }
+        private static void connected(CoopGeneratedRun r,Hero p,int from){
+            com.watabou.utils.PathFinder.buildDistanceMap(from,com.watabou.utils.BArray.or(r.floor.passable,r.floor.avoid,null));
+            check(p.pos!=from&&r.floor.insideMap(p.pos)&&!r.floor.pit[p.pos]&&r.floor.passable[p.pos]
+                    &&com.watabou.utils.PathFinder.distance[p.pos]!=Integer.MAX_VALUE&&Actor.findChar(p.pos)==p,
+                    "actual unique path-connected player landing");
+        }
+        static void release(CoopGeneratedRun r,int seat,boolean gate,boolean ff,int c){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];ReclaimTrap i=ReclaimSpellActorSmoke.spell(h);
+            ReclaimSpellActorSmoke.privacy(r,seat,type(gate));int w=r.floor.width(),peerFrom=p.pos;
+            Rat rat=CoopWandAreaSmoke.rat(r,c,100,100);
+            // Original native ShatteredPot heap linking a real Bee, deliberately
+            // off-center to catch erroneous use of the trap center as pot position.
+            com.shatteredpixel.shatteredpixeldungeon.items.Honeypot.ShatteredPot pot=
+                    new com.shatteredpixel.shatteredpixeldungeon.items.Honeypot.ShatteredPot();
+            int oldPot=c-w;r.floor.drop(pot,oldPot);
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Bee bee=new com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Bee();
+            bee.pos=c+2*w+2;bee.setPotInfo(oldPot,null);r.floor.mobs.add(bee);Actor.addDelayed(bee,100);
+            Buff.affect(p,Roots.class,100);
+            r.party.refreshVision();
+            int id=handle(r,h,i);ReclaimSpellActorSmoke.cast(r,h,id,0,false,0);
+            check(i.quantity()==2&&i.coopStoredFor(h)==type(gate)&&rat.pos==c,"invalid outside-map target is atomic");
+            if(ff){
+                for(int s=0;s<2;s++)check(r.party.inputs().submit(s,++CoopTransitionSmoke.seq,r.party.inputs().epoch(),Kind.FRIENDLY_FIRE_ON,-1,0),"consent");
+                check(r.party.friendlyFire(),"bilateral FF");
+            }
+            ReclaimSpellActorSmoke.cast(r,h,id,c,true,1);
+            check(i.quantity()==1&&i.coopStoredFor(h)==null&&rat.pos!=c&&Actor.findChar(rat.pos)==rat
+                    &&r.floor.insideMap(rat.pos)&&!r.floor.pit[rat.pos],"real native hostile relocation consumes one");
+            if(ff){connected(r,p,peerFrom);check(p.buff(Roots.class)==null,"actual native teleport clears roots");}
+            else check(p.pos==peerFrom&&p.buff(Roots.class)!=null,"default peer unchanged");
+            int moved=-1,count=0;for(com.shatteredpixel.shatteredpixeldungeon.items.Heap z:r.floor.heaps.valueList())
+                for(Item it:z.items)if(it==pot){moved=z.pos;count++;}
+            check(count==1&&moved!=oldPot&&bee.potPos()==moved,"one actual original physical linked pot relocated, Bee keeps correct owner-cell");
+            if(gate)check(r.floor.distance(moved,rat.pos)<=1,"original gateway uses a shared physical anchor");
+            ReclaimSpellActorSmoke.privacy(r,seat,null);
+        }
+        static void protect(CoopGeneratedRun r,int seat,boolean gate,int c,boolean downed){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];ReclaimTrap i=ReclaimSpellActorSmoke.spell(h);int peerFrom=p.pos;
+            for(int n=0;n<2;n++)check(r.party.inputs().submit(n,++CoopTransitionSmoke.seq,r.party.inputs().epoch(),Kind.FRIENDLY_FIRE_ON,-1,0),"native bilateral consent before protection");
+            check(r.party.friendlyFire(),"both consent");
+            com.shatteredpixel.shatteredpixeldungeon.items.LostBackpack marker=null;int markerCell=c-r.floor.width();
+            if(downed){
+                CoopTransitionSmoke.kill(r,1-seat);
+                check(r.party.life(1-seat)==CoopParty.Life.DOWNED,"real downed body");
+            }else{
+                Buff.affect(p,LostInventory.class);marker=com.shatteredpixel.shatteredpixeldungeon.items.LostBackpack.forCoop(p);
+                r.floor.drop(marker,markerCell);
+                check(marker.belongsToCoop(p)&&!marker.belongsToCoop(h),"real physical owner-specific recovery marker");
+            }
+            Rat rat=CoopWandAreaSmoke.rat(r,c,100,100);r.party.refreshVision();
+            ReclaimSpellActorSmoke.cast(r,h,handle(r,h,i),c,true,1);
+            check(rat.pos!=c&&i.quantity()==1&&i.coopStoredFor(h)==null,"same genuine native trap still affects enemy");
+            if(downed)check(p.pos==peerFrom&&r.party.life(1-seat)==CoopParty.Life.DOWNED,"consented spell cannot move downed body");
+            else{
+                check(p.pos!=peerFrom&&r.floor.heaps.get(markerCell)!=null&&r.floor.heaps.get(markerCell).items.contains(marker),
+                      "peer FF relocation does not transfer or teleport their private recovery marker");
+                marker=null; // only the real retained marker remains
+            }
+        }
+        static void crossFloor(CoopGeneratedRun r,int seat,boolean gate){
+            Hero h=r.party.heroes()[seat];ReclaimTrap item=ReclaimSpellActorSmoke.spell(h);
+            CoopTransitionSmoke.clearThreats(r);
+            for(int n=0;r.driver.recovery(0)!=null||r.driver.recovery(1)!=null||!(r.driver.due() instanceof Hero);n++){
+                check(n<500,"real spell recovery before stair consent");
+                Actor due=r.driver.due();
+                if(due instanceof Hero&&r.driver.recovery(r.party.slotOf((Hero)due))==null)
+                    CoopTransitionSmoke.submit(r,r.party.slotOf((Hero)due),Kind.WAIT,-1);
+                CoopTransitionSmoke.advance(r);
+            }
+            com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition exit=
+                    CoopTransitionSmoke.stair(r.floor,com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition.Type.REGULAR_EXIT);
+            CoopTransitionSmoke.place(r,exit);CoopTransitionSmoke.untilHero(r);
+            CoopTransitionSmoke.vote(r,exit);
+            CoopFloorDriver.Result transition=r.driver.advanceOne();
+            check(transition==CoopFloorDriver.Result.TRANSITIONED&&com.shatteredpixel.shatteredpixeldungeon.Dungeon.depth==2,
+                    "actual original D1→D2 transition result="+transition);
+            check(ReclaimSpellActorSmoke.spell(h)==item&&item.coopStoredFor(h)==type(gate),"actual carried physical spell and private native capture survive real floor transition");
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);boolean gate=Boolean.parseBoolean(args[1]);String mode=args[2];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-reclaim-teleport-"),"0.3.2fix1",1006);
+            if(mode.equals("read")){
+                try(CoopRoomStore room=new CoopRoomStore(Paths.get(args[3]));CoopGeneratedRun r=CoopGeneratedRun.restore(room.read())){
+                    r.party.inputs().setConnected(0,true);r.party.inputs().setConnected(1,true);
+                    CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                    check(com.shatteredpixel.shatteredpixeldungeon.Dungeon.depth==2,"fresh JVM original second floor");
+                    release(r,seat,gate,false,releaseFixture(r,seat));
+                }
+            }else try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                int c=captureFixture(r,seat,gate);capture(r,seat,gate,c);
+                if(mode.equals("write")){
+                    crossFloor(r,seat,gate);
+                    try(CoopRoomStore room=new CoopRoomStore(Paths.get(args[3]))){room.write(r.checkpoint());}
+                }else if(mode.equals("downed")||mode.equals("marker"))protect(r,seat,gate,c,mode.equals("downed"));
+                else release(r,seat,gate,mode.equals("ff"),c);
+            }
+            System.out.println("PASS actual published Reclaim teleport seat="+seat+" gateway="+gate+" mode="+mode);
+        }
+    }
+
 }
