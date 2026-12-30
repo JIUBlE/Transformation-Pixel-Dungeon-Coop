@@ -132,6 +132,11 @@ public class ShadowClone extends ArmorAbility {
                 ||w.enchantment.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Venomous.class
                 ||w.enchantment.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Kinetic.class
                 ||w.enchantment.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Vampiric.class
+                ||w.enchantment.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Vorpal.class
+                ||w.enchantment.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Blooming.class
+                ||w.enchantment.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Eldritch.class
+                ||w.enchantment.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Elastic.class
+                ||w.enchantment.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.CorrosionEnchanted.class
                 ||w.enchantment.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Grim.class;
     }
     private static boolean copyArmorAudited(Hero owner){
@@ -143,6 +148,8 @@ public class ShadowClone extends ArmorAbility {
                 ||a.glyph.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Brimstone.class
                 ||a.glyph.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Viscosity.class
                 ||a.glyph.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Entanglement.class
+                ||a.glyph.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Potential.class
+                ||a.glyph.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Affection.class
                 ||a.glyph.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Repulsion.class;
     }
     /** Original proc receiver remains the real clone. This only resolves the

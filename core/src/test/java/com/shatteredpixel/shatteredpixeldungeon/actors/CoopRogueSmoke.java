@@ -3395,4 +3395,239 @@ public final class CoopRogueSmoke {
             else try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.ROGUE,HeroClass.ROGUE)){write(r,seat,args[2]);}
         }
     }
+
+    /** Native copied terrain, control and delayed enchant effects. No production selection gate. */
+    public static final class ShadowCloneThirdGearSmoke {
+        static final Class<com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone.ShadowAlly> COPY=
+                com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone.ShadowAlly.class;
+        static final int EMPTY=com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.EMPTY;
+        static final int HIGH=com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.HIGH_GRASS;
+        static final int FURROW=com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.FURROWED_GRASS;
+        static final int[] NEIGHBOURS=com.watabou.utils.PathFinder.NEIGHBOURS8;
+        static com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone.ShadowAlly ally(Hero h){
+            return ShadowCloneSmoke.clone(h);
+        }
+        static void terrain(int cell,int value){com.shatteredpixel.shatteredpixeldungeon.levels.Level.set(cell,value);}
+        static void remove(CoopGeneratedRun r,Rat rat){rat.destroyWithoutRewards();r.party.refreshVision();}
+        static void blooming(CoopGeneratedRun r,Hero h,Hero p){
+            ShadowCloneMoreGearSmoke.blade(r,h,new com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Blooming());
+            // Original floor locking attaches two actual independent allowance actors.
+            for(int n=0;n<2;n++){
+                r.floor.seal();(n==0?h:p).buff(LockedFloor.class).removeTime(1000f);
+                check(Regeneration.regenOn(h)==(n!=0)&&Regeneration.regenOn(p)==(n==0),"fixture native per-owner sealed floor allowance");
+                Rat enemy=ShadowCloneGearSmoke.target(r,h);int cell=enemy.pos;
+                terrain(cell,EMPTY);r.party.refreshVision();
+                int expected=n==0?FURROW:HIGH;
+                ShadowCloneSmoke.command(r,h,cell);
+                boolean grew=false;
+                for(int i=0;i<500&&!grew;i++){
+                    Actor due=r.driver.due();int hp=enemy.HP;
+                    CoopWandAreaSmoke.next(r);
+                    if(r.floor.map[cell]!=EMPTY){
+                        check(due==ally(h)&&r.floor.map[cell]==expected&&enemy.HP<hp,
+                                "actual copied native Blooming uses its own physical weapon owner's regen state");
+                        grew=true;
+                    }
+                }
+                check(grew,"native hit grew actual dungeon grass");
+                remove(r,enemy);terrain(cell,EMPTY);r.floor.unseal();r.party.refreshVision();
+            }
+        }
+        static void elastic(CoopGeneratedRun r,Hero h,Hero p,int center){
+            ShadowCloneMoreGearSmoke.blade(r,h,new com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Elastic());
+            ally(p).pos=ShadowCloneSmoke.safeCell(r,p,1,1);
+            if(ally(p).pos>=center&&ally(p).pos<=center+3)ally(p).pos=ShadowCloneSmoke.safeCell(r,p,2,3);
+            check(Actor.findChar(center+1)==null||Actor.findChar(center+1)==ally(h),"elastic actual clear summon corridor");
+            ally(h).pos=center+1;CoopFirstShopSmoke.moveFixture(r,h,center);
+            for(int i=0;i<4;i++){int cell=center+i;check(r.floor.passable[cell]&&!r.floor.solid[cell],"native collision corridor");terrain(cell,EMPTY);}
+            r.party.refreshVision();
+            check(Actor.findChar(center+2)==null&&Actor.findChar(center+3)==null&&r.floor.solid[center+4],"native collision geometry");
+            Rat enemy=CoopWandAreaSmoke.rat(r,center+2,5000,5000);
+            Actor.rebaseCoopActor(enemy,250f);ShadowCloneSmoke.command(r,h,enemy.pos);
+            int seat=r.party.slotOf(h);boolean moved=false;
+            for(int i=0;i<500&&!moved;i++){
+                Actor due=r.driver.due();int hp=enemy.HP,old=enemy.pos,peerHP=p.HP;
+                long dealt=r.party.combatStats().run(seat).dealt,other=r.party.combatStats().run(1-seat).dealt;
+                CoopWandAreaSmoke.next(r);
+                if(enemy.pos!=old){
+                    // Physical clone source survives native knockback, wall
+                    // collision and final melee health loss in one actor step.
+                    check(due==ally(h)&&enemy.pos==center+3&&Actor.findChar(enemy.pos)==enemy&&enemy.HP<hp
+                                    &&r.party.combatStats().run(seat).dealt==dealt+hp-enemy.HP
+                                    &&r.party.combatStats().run(1-seat).dealt==other&&p.HP==peerHP,
+                            "native Elastic displacement/collision and copy owner's complete combat attribution");
+                    moved=true;
+                }
+            }
+            check(moved,"original actual copied Elastic proc moved hostile");
+            remove(r,enemy);
+        }
+        static void potential(CoopGeneratedRun r,Hero owner,Hero other){
+            ShadowCloneMoreGearSmoke.armor(r,owner,30,new com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Potential());
+            com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand a=new com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfMagicMissile();
+            com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand b=new com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfMagicMissile();
+            check(a.collect(owner.belongings.backpack)&&b.collect(other.belongings.backpack),"two native actual personal wand items and chargers");
+            Rat attacker=ShadowCloneGearSmoke.target(r,owner);
+            a.clearBattleCharge();b.clearBattleCharge();int hits=0;
+            for(int i=0;i<40&&hits<20;i++)
+                if(attacker.attack(ally(owner),1f,0f,1000f,DamageTag.PHYSICAL))hits++;
+            check(hits==20&&a.curCharges==0&&a.partialCharge==0&&b.curCharges==0&&b.partialCharge==0,
+                    "native Potential checks defender instanceof Hero: no wand charging from a physical clone");
+            // The identical armor's native proc does activate on its genuine
+            // hero defender, proving we did not suppress the glyph globally.
+            attacker.pos=ShadowCloneSmoke.safeCell(r,owner,1,1);r.party.refreshVision();
+            for(int i=0;i<40&&a.curCharges==0;i++)
+                attacker.attack(owner,1f,0f,1000f,DamageTag.PHYSICAL);
+            check(a.curCharges>0&&b.curCharges==0&&b.partialCharge==0,"actual hero Potential charges only her native wand");
+            remove(r,attacker);
+        }
+        static Rat vorpal(CoopGeneratedRun r,Hero h){
+            ShadowCloneMoreGearSmoke.blade(r,h,new com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Vorpal());
+            Rat enemy=ShadowCloneGearSmoke.target(r,h);ShadowCloneSmoke.command(r,h,enemy.pos);
+            int slot=r.party.slotOf(h);boolean converted=false;
+            for(int n=0;n<500&&!converted;n++){
+                Actor due=r.driver.due();long before=r.party.combatStats().run(slot).dealt,peer=r.party.combatStats().run(1-slot).dealt;
+                int hp=enemy.HP;CoopWandAreaSmoke.next(r);
+                if(enemy.buff(Bleeding.class)!=null){
+                    check(due==ally(h)&&enemy.HP==hp&&enemy.buff(Bleeding.class).responsibleChar(enemy)==h
+                            &&enemy.buff(Bleeding.class).level()>2f&&r.party.combatStats().run(slot).dealt==before
+                            &&r.party.combatStats().run(1-slot).dealt==peer,"original native Vorpal converts physical hit to delayed bleeding from actual owner");
+                    converted=true;
+                }
+            }
+            check(converted,"native copied Vorpal converted actual attack");
+            ShadowCloneSmoke.command(r,h,h.pos);return enemy;
+        }
+        static Rat corrosion(CoopGeneratedRun r,Hero h){
+            ShadowCloneMoreGearSmoke.blade(r,h,new com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.CorrosionEnchanted());
+            Rat rat=ShadowCloneGearSmoke.target(r,h);ShadowCloneGearSmoke.strike(r,h,rat,Corrosion.class,false);
+            check(rat.buff(Corrosion.class).responsibleChar(rat)==h,"actual delayed corrosion's proven real copy owner");
+            return rat;
+        }
+        static Rat witness(CoopGeneratedRun r,Hero h,Rat primary){
+            for(int d:NEIGHBOURS){
+                int cell=primary.pos+d;
+                if(r.floor.adjacent(primary.pos,cell)&&h.fieldOfView[cell]&&InstructionTool.safeDroneCell(r.floor,cell)){
+                    Rat rat=CoopWandAreaSmoke.rat(r,cell,5000,5000);
+                    Actor.rebaseCoopActor(rat,250f);
+                    rat.fieldOfView=new boolean[r.floor.length()];
+                    r.floor.updateFieldOfView(rat,rat.fieldOfView);
+                    check(rat.fieldOfView[primary.pos]||rat.fieldOfView[ally(h).pos],"native actual witness sees attack");
+                    return rat;
+                }
+            }
+            throw new AssertionError("native visible witness fixture");
+        }
+        static void control(CoopGeneratedRun r,Hero h,Hero p,Bundle v){
+            ShadowCloneMoreGearSmoke.armor(r,p,30,new com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Affection());
+            Rat charmed=ShadowCloneGearSmoke.target(r,p);
+            ShadowCloneMoreGearSmoke.blade(r,h,new com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Eldritch());
+            Rat primary=ShadowCloneGearSmoke.target(r,h),afraid=witness(r,h,primary);
+            int pos=afraid.pos;ShadowCloneSmoke.command(r,h,primary.pos);
+            boolean terror=false;
+            for(int n=0;n<500&&!terror;n++){
+                Actor due=r.driver.due();CoopWandAreaSmoke.next(r);
+                if(afraid.buff(Terror.class)!=null){
+                    check(due==ally(h)&&afraid.buff(Terror.class).object==ally(h).id()
+                            &&primary.buff(Terror.class)==null&&p.buff(Vertigo.class)==null&&h.buff(Vertigo.class)==null
+                            &&afraid.pos==pos,"original native Eldritch fear identifies real attacking summon, skips primary and both allies");
+                    terror=true;
+                }
+            }
+            check(terror,"actual witnessed clone attack applied Eldritch");
+            // Another actual hostile attack against the physical other clone
+            // supplies the copied Charm, without advancing the witness clock.
+            for(int i=0;i<60&&charmed.buff(Charm.class)==null;i++)
+                charmed.attack(ally(p),1f,0f,1000f,DamageTag.PHYSICAL);
+            check(charmed.buff(Charm.class)!=null&&charmed.isCharmedBy(ally(p))&&!charmed.isCharmedBy(h)&&!charmed.isCharmedBy(p),
+                    "original Affection charm targets actual defending clone, not either player");
+            v.put("primary",primary.id());v.put("afraid",afraid.id());v.put("terror",afraid.buff(Terror.class).id());v.put("terrorTime",ShadowCloneSmoke.time(afraid.buff(Terror.class)));
+            v.put("charmed",charmed.id());v.put("charm",charmed.buff(Charm.class).id());v.put("charmTime",ShadowCloneSmoke.time(charmed.buff(Charm.class)));
+        }
+        static void write(CoopGeneratedRun r,int seat,String path,boolean controls)throws Exception{
+            ShadowCloneGearSmoke.configure(r,seat,false);Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            Bundle v=new Bundle();
+            if(controls)control(r,h,p,v);
+            else{
+                int center=h.pos+2;blooming(r,h,p);elastic(r,h,p,center);potential(r,p,h);
+                Rat bleeding=vorpal(r,h),corroding=corrosion(r,h);
+                Bleeding bleed=bleeding.buff(Bleeding.class);Corrosion rust=corroding.buff(Corrosion.class);
+                check(bleed!=null&&bleed.responsibleChar(bleeding)==h&&rust!=null&&rust.responsibleChar(corroding)==h,
+                        "two actual ongoing delayed native weapon effects");
+                v.put("bleeding",bleeding.id());v.put("bleed",bleed.id());v.put("bleedTime",ShadowCloneSmoke.time(bleed));v.put("bleedLevel",bleed.level());
+                v.put("corroding",corroding.id());v.put("corrosion",rust.id());v.put("corrosionTime",ShadowCloneSmoke.time(rust));v.put("corrosionDamage",rust.nextTurnDamage()[0].damage());
+            }
+            Bundle root=r.checkpoint();root.put("third_clone_verify",v);
+            try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){store.write(root);}
+            System.out.println("PASS native copied "+(controls?"Eldritch and Affection":"Blooming, Elastic, Potential, Vorpal and Corrosion")+" physical actor effects seat="+seat);
+        }
+        static void read(int seat,String path,boolean controls)throws Exception{
+            try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){
+                Bundle root=store.read(),v=root.getBundle("third_clone_verify");
+                try(CoopGeneratedRun r=CoopGeneratedRun.restore(root)){
+                    Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+                    for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                    CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                    if(controls){
+                        Rat afraid=(Rat)Actor.findById(v.getInt("afraid")),charmed=(Rat)Actor.findById(v.getInt("charmed"));
+                        Terror terror=afraid.buff(Terror.class);Charm charm=charmed.buff(Charm.class);
+                        check(terror!=null&&terror.id()==v.getInt("terror")&&terror.object==ally(h).id()
+                                &&charm!=null&&charm.id()==v.getInt("charm")&&charmed.isCharmedBy(ally(p))&&!charmed.isCharmedBy(p),
+                                "fresh JVM exact native control targets, not process primary");
+                        ShadowCloneSmoke.near(ShadowCloneSmoke.time(terror),v.getFloat("terrorTime"),"saved terror time");
+                        ShadowCloneSmoke.near(ShadowCloneSmoke.time(charm),v.getFloat("charmTime"),"saved charm time");
+                        // Original finite native actor expiry. Don't reroll or
+                        // renew control while testing expiry.
+                        Rat primary=(Rat)Actor.findById(v.getInt("primary"));if(primary!=null)remove(r,primary);
+                        ShadowCloneSmoke.command(r,h,h.pos);
+                        ShadowCloneSmoke.command(r,p,p.pos);
+                        // Remove physical weapons to avoid a re-proc on the same host.
+                        ShadowCloneMoreGearSmoke.blade(r,h,null);
+                        ShadowCloneMoreGearSmoke.armor(r,p,12,null);
+                        for(int n=0;n<500&&(afraid.buff(Terror.class)!=null||charmed.buff(Charm.class)!=null);n++)CoopWandAreaSmoke.next(r);
+                        check(afraid.buff(Terror.class)==null&&charmed.buff(Charm.class)==null,"actual stored control actors expired normally");
+                    }else{
+                        Rat bleeding=(Rat)Actor.findById(v.getInt("bleeding")),corroding=(Rat)Actor.findById(v.getInt("corroding"));
+                        Bleeding bleed=bleeding.buff(Bleeding.class);Corrosion rust=corroding.buff(Corrosion.class);
+                        check(bleed!=null&&bleed.id()==v.getInt("bleed")&&bleed.responsibleChar(bleeding)==h
+                                &&rust!=null&&rust.id()==v.getInt("corrosion")&&rust.responsibleChar(corroding)==h,
+                                "fresh JVM actual copied bleed/corrosion attribution");
+                        ShadowCloneSmoke.near(bleed.level(),v.getFloat("bleedLevel"),"saved bleed strength");
+                        ShadowCloneSmoke.near(ShadowCloneSmoke.time(bleed),v.getFloat("bleedTime"),"saved bleed time");
+                        ShadowCloneSmoke.near(ShadowCloneSmoke.time(rust),v.getFloat("corrosionTime"),"saved corrosion time");
+                        ShadowCloneSmoke.near(rust.nextTurnDamage()[0].damage(),v.getFloat("corrosionDamage"),"saved corrosion strength");
+                        boolean b=false,c=false;
+                        for(int i=0;i<500&&(!b||!c);i++){
+                            Actor due=r.driver.due();int hp1=bleeding.HP,hp2=corroding.HP;
+                            long dealt=r.party.combatStats().run(seat).dealt,peer=r.party.combatStats().run(1-seat).dealt;
+                            CoopWandAreaSmoke.next(r);
+                            if(due==bleed){
+                                check(bleeding.HP<hp1&&r.party.combatStats().run(seat).dealt==dealt+hp1-bleeding.HP
+                                        &&r.party.combatStats().run(1-seat).dealt==peer,"continued native copied bleed credits owner");
+                                b=true;
+                            }
+                            if(due==rust){
+                                check(corroding.HP<hp2&&r.party.combatStats().run(seat).dealt==dealt+hp2-corroding.HP
+                                        &&r.party.combatStats().run(1-seat).dealt==peer,"continued native copied corrosion credits owner");
+                                c=true;
+                            }
+                        }
+                        check(b&&c,"real persisted delayed damage actors ticked");
+                    }
+                    System.out.println("PASS fresh JVM original copied "+(controls?"control actors":"bleed/corrosion actors")+" exact identity and deadlines seat="+seat);
+                }
+            }
+        }
+        public static int networkFixture(CoopGeneratedRun r,int seat){
+            ShadowCloneGearSmoke.configure(r,seat,false);
+            Hero h=r.party.heroes()[seat];ShadowCloneMoreGearSmoke.blade(r,h,new com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.CorrosionEnchanted());
+            return ShadowCloneGearSmoke.target(r,h).pos;
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);boolean controls="control".equals(args[3]);
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-shadow-third-procs-"),"0.3.2fix1",1006);
+            if("read".equals(args[1]))read(seat,args[2],controls);
+            else try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.ROGUE,HeroClass.ROGUE)){write(r,seat,args[2],controls);}
+        }
+    }
 }

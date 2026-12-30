@@ -1050,4 +1050,55 @@ public final class CoopRogueNetworkSmoke {
             }
         }
     }
+    public static final class ShadowCloneThirdGearNetworkSmoke {
+        static JsonValue corroded(JsonValue frame,int cell){
+            for(JsonValue e:frame.get("entities"))if(e.getInt("cell")==cell&&"Rat".equals(e.getString("type")))
+                for(JsonValue effect:e.get("buffs"))if("Corrosion".equals(effect.asString()))return e;
+            return null;
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);AtomicReference<Throwable> failure=new AtomicReference<>();
+            java.util.concurrent.CountDownLatch formed=new java.util.concurrent.CountDownLatch(1);int[] target={-1};
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-shadow-third-gear-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.ROGUE,HeroClass.ROGUE)){
+                        target[0]=com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke.ShadowCloneThirdGearSmoke.networkFixture(r,seat);
+                        formed.countDown();server.serve(r);
+                    }
+                }catch(Throwable t){failure.set(t);formed.countDown();server.close();}
+            },"shadow-third-gear-authority");authority.start();
+            try{
+                check(formed.await(45,java.util.concurrent.TimeUnit.SECONDS)&&failure.get()==null,"actual native copied-gear fixture formed");
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                    Remote h=seat==0?a:b,p=seat==0?b:a;
+                    reachTurn(a,b,seat);
+                    int actor=player(h.f(),seat).getInt("id");long rev=h.f().getLong("revision"),seq=h.client.submit(Kind.TARGET_ARMOR_ABILITY,target[0],0);
+                    await(()->FractionalClockNetworkSmoke.receipt(h,actor,Kind.TARGET_ARMOR_ABILITY,rev)!=null
+                            &&FractionalClockNetworkSmoke.receipt(p,actor,Kind.TARGET_ARMOR_ABILITY,rev)!=null,a,b);
+                    JsonValue own=FractionalClockNetworkSmoke.receipt(h,actor,Kind.TARGET_ARMOR_ABILITY,rev),
+                              peer=FractionalClockNetworkSmoke.receipt(p,actor,Kind.TARGET_ARMOR_ABILITY,rev);
+                    check(own.get("event").getLong("inputSequence")==seq&&peer.get("event").getLong("inputSequence")==-1,
+                            "actual native copied-gear attack command");
+                    for(int i=0;i<48;i++){
+                        await(()->stable(a,b),a,b);
+                        if(corroded(h.f(),target[0])!=null&&corroded(p.f(),target[0])!=null)break;
+                        Remote due=a.f().getInt("dueSlot")==0?a:b;
+                        int id=player(due.f(),due.client.slot()).getInt("id");long before=due.f().getLong("revision");
+                        check(due.client.submit(Kind.WAIT,-1,0)>=0,"actual actor wait for native copied proc");
+                        await(()->due.event(id,"WAIT",before)!=null,a,b);
+                    }
+                    check(corroded(h.f(),target[0])!=null&&corroded(p.f(),target[0])!=null
+                            &&corroded(h.f(),target[0]).getInt("id")==corroded(p.f(),target[0]).getInt("id")
+                            &&corroded(h.f(),target[0]).getInt("hp")<5000,"both sockets see actual copied native corrosion and damage");
+                    System.out.println("PASS native copied Corrosion from actual owner command and actor TCP seat="+seat);
+                }
+            }finally{
+                server.close();authority.join(5000);
+                if(failure.get()!=null)throw new AssertionError("authority failed",failure.get());
+                check(!authority.isAlive(),"authority stopped");
+            }
+        }
+    }
 }

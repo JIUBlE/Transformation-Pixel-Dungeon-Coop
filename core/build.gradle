@@ -3365,3 +3365,35 @@ tasks.register('runCoopShadowCloneMoreGearSmoke') {
 
 
 tasks.named('runCoopRogueSmoke') { dependsOn tasks.named('runCoopShadowCloneMoreGearSmoke') }
+
+/** More original native terrain, delayed damage and physical clone control. */
+tasks.register('runCoopShadowCloneThirdGearSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        ['0','1'].each { seat ->
+            ['dot','control'].each { kind ->
+                def room = java.nio.file.Files.createTempDirectory('tpd-shadow-third-gear-room-').toFile()
+                try {
+                    ['write','read'].each { phase ->
+                        javaexec {
+                            classpath = sourceSets.test.runtimeClasspath
+                            mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke$ShadowCloneThirdGearSmoke'
+                            workingDir = rootProject.projectDir
+                            args seat, phase, room.absolutePath, kind
+                            systemProperty 'file.encoding','UTF-8'
+                        }
+                    }
+                } finally { delete room }
+            }
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRogueNetworkSmoke$ShadowCloneThirdGearNetworkSmoke'
+                workingDir = rootProject.projectDir
+                args seat
+                systemProperty 'file.encoding','UTF-8'
+            }
+        }
+    }
+}
+tasks.named('runCoopRogueSmoke') { dependsOn tasks.named('runCoopShadowCloneThirdGearSmoke') }
