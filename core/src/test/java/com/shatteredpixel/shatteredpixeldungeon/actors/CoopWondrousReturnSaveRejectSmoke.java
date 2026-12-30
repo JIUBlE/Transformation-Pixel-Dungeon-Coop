@@ -24,10 +24,13 @@ public final class CoopWondrousReturnSaveRejectSmoke {
             }
         }else if(mode.equals("legacy")){
             try(CoopRoomStore before=new CoopRoomStore(Paths.get(path+"-legacy"))){
-                Bundle raw=before.read();raw.getBundle("party").remove("wondrous_return");
+                Bundle raw=before.read();Bundle legacyParty=raw.getBundle("party");legacyParty.remove("wondrous_return");
+                legacyParty.remove("wondrous_weapon_fizzle_0");legacyParty.remove("wondrous_weapon_fizzle_1");
                 try(CoopGeneratedRun restored=CoopGeneratedRun.restore(raw)){
                     check(Dungeon.depth==3&&restored.party.wondrousReturnToken()==0
-                            &&restored.party.wondrousReturnResolution()==CoopWondrousReturn.Resolution.NONE,"legitimate ordinary legacy room survives no offer key");
+                            &&restored.party.wondrousReturnResolution()==CoopWondrousReturn.Resolution.NONE
+                            &&restored.party.wondrousWeaponFizzleSerial(0)==0&&restored.party.wondrousWeaponFizzleSerial(1)==0,
+                            "legitimate ordinary legacy room survives no offer or fizzle history");
                 }
             }
         }else{
@@ -45,16 +48,20 @@ public final class CoopWondrousReturnSaveRejectSmoke {
                     case "unpaid":offer.remove("cast_action");break;
                     case "journal":offer.put("cast_action",Long.MAX_VALUE-5);break;
                     case "partial":state.remove("next");break;
+                    case "fizzle-negative":malformed.getBundle("party").put("wondrous_weapon_fizzle_"+seat,-1L);break;
+                    case "fizzle-max":malformed.getBundle("party").put("wondrous_weapon_fizzle_"+seat,Long.MAX_VALUE);break;
+                    case "fizzle-partial":malformed.getBundle("party").remove("wondrous_weapon_fizzle_"+seat);break;
                     default:throw new AssertionError("unknown rejection case");
                 }
                 boolean rejected=false;
+                String expectedDomain=mode.startsWith("fizzle-")?"wondrous cancellation":"curse return";
                 try(CoopGeneratedRun unexpected=CoopGeneratedRun.restore(malformed)){throw new AssertionError("malformed offer admitted");}
                 catch(java.io.IOException expected){
                     Throwable cause=expected.getCause();
                     rejected=cause instanceof IllegalArgumentException&&cause.getMessage()!=null
-                            &&cause.getMessage().toLowerCase(java.util.Locale.ROOT).contains("curse return");
+                            &&cause.getMessage().toLowerCase(java.util.Locale.ROOT).contains(expectedDomain);
                 }catch(IllegalArgumentException expected){
-                    rejected=expected.getMessage()!=null&&expected.getMessage().toLowerCase(java.util.Locale.ROOT).contains("curse return");
+                    rejected=expected.getMessage()!=null&&expected.getMessage().toLowerCase(java.util.Locale.ROOT).contains(expectedDomain);
                 }
                 check(rejected&&Arrays.equals(original,Files.readAllBytes(Paths.get(path).resolve("coop-room-v1.dat"))),"in-memory malicious offer refused without mutating durable room");
             }

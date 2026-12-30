@@ -566,6 +566,160 @@ public class CursedWand {
         CursedEffect effect=randomValidEffect(null,owner,bolt,positive,owner.randomMode);
         if(!supportedElementalWondrous(owner,effect,positive,bolt))
             throw new IllegalStateException("Unadapted elemental curse selection");
+        return applySelectedWondrous(owner,victim,bolt,effect,positive,null);
+    }
+
+    private static boolean ownedPhysicalWondrousOrigin(Item origin,Char user){
+        CoopParty party=CoopParty.active();
+        return party!=null&&origin instanceof Weapon&&user instanceof Hero&&party.contains(user)
+                &&party.ownerOf(origin)==user&&((Hero)user).belongings.contains(origin);
+    }
+
+    /** Native on-hit Wondrous uses its actual physical origin, not the
+     * null-origin Crown pool. This callback is already inside a committed
+     * normal strike: reject only the selected unaudited curse, explicitly,
+     * without rerolling or altering its ordinary physical damage. */
+    public static boolean applyWeaponWondrous(Weapon weapon,Hero owner,Char victim,boolean positive){
+        CoopParty party=CoopParty.active();
+        if(!ownedPhysicalWondrousOrigin(weapon,owner)||!Actor.isCurrentActor(owner)
+                ||party.incapacitated(owner)||victim==null||!victim.isAlive()||party.incapacitated(victim)
+                ||!CoopParty.attackTarget(owner,victim)||party.blocksFriendlyEffect(owner,victim)
+                ||com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(victim))return false;
+        Ballistica bolt=new Ballistica(owner.pos,victim.pos,Ballistica.STOP_TARGET);
+        if(Actor.findChar(bolt.collisionPos)!=victim)return false;
+        CursedEffect effect=randomValidEffect(weapon,owner,bolt,positive,owner.randomMode);
+        if(effect instanceof InterFloorTeleport&&!physicalWondrousLocalInterFloor(owner,positive))return false;
+        if(effect instanceof RandomTransmogrify&&!positive){
+            if(!physicalTransmogrifyAllowed(weapon,owner))return false;
+        }else{
+            // The already-tested non-Wand paths have no wand charge/proc.
+            // Safe self/cosmetic effects are independent of the mob roster;
+            // pressure and damaging callbacks retain the reviewed Crown
+            // ordinary-floor/plain Rat interaction boundary.
+            boolean self=effect instanceof Bubbles||effect instanceof HeroShapeShift
+                    ||effect instanceof AbortRetryFail||effect instanceof Petrify
+                    ||effect instanceof RandomTransmogrify||effect instanceof CurseEquipment;
+            if(!self){
+                if(!com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap.coopOrdinarySummonFloor())return false;
+                // Local teleport and a levitation whose original receiver
+                // is the caster never act on the other monsters. Keep the
+                // existing destination/owner checks and earlier-floor ban.
+                boolean ownerOnly=effect instanceof InterFloorTeleport
+                        ||effect instanceof Levitate&&elementalLevitationRecipient(owner,victim,positive)==owner;
+                if(effect instanceof SelfOoze){
+                    // The original radius-two curse affects only actual
+                    // eligible occupants. A distant unreviewed monster
+                    // cannot cancel it; a near unreviewed recipient can.
+                    if(!physicalWondrousOozeDomain(owner,positive))return false;
+                }else if(!ownerOnly){
+                    for(Char ch:Actor.chars())if(ch.isAlive()&&!party.contains(ch)
+                            &&ch.getClass()!=com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat.class)return false;
+                }
+            }
+            if(!supportedElementalWondrous(owner,effect,positive,bolt))return false;
+        }
+        if(effect instanceof InterFloorTeleport){
+            ScrollOfTeleportation.teleportBeaconForCoop(owner,owner);
+            party.noteFriendlyAction(owner,victim);
+            return true;
+        }
+        return applySelectedWondrous(owner,victim,bolt,effect,positive,weapon);
+    }
+
+    private static Char elementalLevitationRecipient(Hero owner,Char victim,boolean positive){
+        return (!positive||victim instanceof Piranha)&&!victim.flying&&!Char.hasProp(victim,Char.Property.IMMOVABLE)
+                ?victim:owner;
+    }
+
+    private static boolean elementalOozeRecipient(CoopParty party,Hero owner,Char ch,boolean positive){
+        return ch!=null&&ch.isAlive()&&(!positive||ch.alignment!=Char.Alignment.ALLY)
+                &&!party.incapacitated(ch)&&!party.blocksFriendlyEffect(owner,ch)
+                &&!com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(ch);
+    }
+
+    /** Exact original eligible cells and reviewed ordinary recipients.
+     * Negative curse on an unaudited summon/special actor still refuses
+     * the entire chosen dose, rather than selectively omitting an actor. */
+    private static boolean physicalWondrousOozeDomain(Hero owner,boolean positive){
+        CoopParty party=CoopParty.active();
+        PathFinder.buildDistanceMap(owner.pos,BArray.not(Dungeon.level.solid,null),2);
+        for(int i=0;i<PathFinder.distance.length;i++)if(PathFinder.distance[i]<Integer.MAX_VALUE){
+            Char ch=Actor.findChar(i);
+            if(elementalOozeRecipient(party,owner,ch,positive)&&!party.contains(ch)){
+                Class<?> type=ch.getClass();
+                if(type!=com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat.class
+                        &&type!=com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Gnoll.class
+                        &&type!=com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Crab.class)return false;
+            }
+        }
+        return true;
+    }
+
+    /** A weapon enchantment is inside its physical ATTACK, not a paid
+     * Crown action. Never issue the Crown's separately committed earlier
+     * floor offer for a selected native earlier-floor weapon effect. */
+    private static boolean physicalWondrousLocalInterFloor(Hero owner,boolean positive){
+        if(positive||Dungeon.depth<=1||!Dungeon.returnTeleportLocationAllowed(Dungeon.depth,Dungeon.branch)
+                ||!Dungeon.interfloorTeleportAllowed()||!Dungeon.returnTeleportPositionAllowed(owner.pos))return true;
+        for(int depth=Math.max(1,Dungeon.depth-10);depth<Dungeon.depth;depth++)
+            if(Dungeon.returnTeleportLocationAllowed(depth,Dungeon.branch))return false;
+        return true;
+    }
+
+    /** Native transformation removes exactly the nonunique physical weapon.
+     * A synthetic origin, foreign custody/extraction item, overridden
+     * unequip/detach callback or special pressure cell is not an audited
+     * custody transition. The old handle is invalidated before removal. */
+    private static boolean physicalTransmogrifyAllowed(Weapon weapon,Hero owner){
+        if(!ownedPhysicalWondrousOrigin(weapon,owner)||RandomTransmogrify.protectedOrigin(weapon)
+                ||weapon.quantity()!=1||weapon.whaleOwner()!=0||weapon.isExtractionRaidLoot()
+                ||owner.belongings.lostInventory()||Dungeon.generationVersion<GenerationPlan.SHARED_RULES_VERSION
+                ||!com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap.coopOrdinarySummonFloor()
+                ||!com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap.coopOrdinarySummonPressure(owner.pos)
+                ||!(weapon instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon))return false;
+        com.shatteredpixel.shatteredpixeldungeon.items.Heap heap=Dungeon.level.heaps.get(owner.pos);
+        if(heap!=null&&heap.type!=com.shatteredpixel.shatteredpixeldungeon.items.Heap.Type.HEAP)return false;
+        // Only the original base equipment removal and base detach path
+        // have been audited here. Never transform an active ability's
+        // temporary weapon or a hidden embedded/secondary source.
+        if(owner.belongings.abilityWeapon!=null||owner.belongings.thrownWeapon!=null
+                ||owner.belongings.weapon!=weapon||!weapon.isEquipped(owner))return false;
+        try{
+            if(weapon.getClass().getMethod("doUnequip",Hero.class,boolean.class,boolean.class).getDeclaringClass()
+                    !=com.shatteredpixel.shatteredpixeldungeon.items.KindOfWeapon.class)return false;
+            for(Class<?> type=weapon.getClass();type!=null;type=type.getSuperclass()){
+                try{type.getDeclaredMethod("onDetach");return type==Item.class;}
+                catch(NoSuchMethodException inherited){}
+            }
+        }catch(ReflectiveOperationException failure){return false;}
+        return false;
+    }
+
+    private static void transformWeaponForCoop(Weapon weapon,Hero owner){
+        CoopParty party=CoopParty.active();
+        if(!physicalTransmogrifyAllowed(weapon,owner))throw new IllegalStateException("Unsettled physical metamorphosis");
+        party.invalidateCoopItem(weapon);
+        if(!weapon.doUnequipForTransformation(owner)||party.ownerOf(weapon)!=null||owner.belongings.contains(weapon))
+            throw new IllegalStateException("Verified native weapon transformation did not release origin");
+        Item result;
+        GenerationPlan.Context context=GenerationPlan.Context.captureForActor(owner);
+        do{
+            result=Generator.randomCoopTransmogrifyReward(Random.oneOf(Generator.Category.WEAPON,
+                    Generator.Category.ARMOR,Generator.Category.RING,Generator.Category.ARTIFACT),context);
+        }while(result.cursed);
+        if(result.isUpgradable())result.upgrade();
+        result.cursed=result.cursedKnown=true;
+        // Native blocked challenge items enter only a discarded dummy heap;
+        // no sprite or synthetic substitute is needed on the authority.
+        if(!Challenges.isItemBlocked(result)){
+            com.shatteredpixel.shatteredpixeldungeon.items.Heap heap=Dungeon.level.drop(result,owner.pos);
+            if(heap==null||!heap.items.contains(result))throw new IllegalStateException("Verified transformation reward did not land");
+        }
+        GLog.w(Messages.get(CursedWand.class,"transmogrify_other"));
+    }
+
+    private static boolean applySelectedWondrous(Hero owner,Char victim,Ballistica bolt,CursedEffect effect,boolean positive,Weapon physicalOrigin){
+        CoopParty party=CoopParty.active();
         if(effect instanceof Bubbles){
             // Original occupied-cell bubbles are cosmetic; null origin
             // has no wand proc and does not press an occupied cell.
@@ -574,7 +728,10 @@ public class CursedWand {
             if(!new Bomb.ConjuredBomb().explodeForCoop(owner,bolt.collisionPos))
                 throw new IllegalStateException("Unsettled elemental curse explosion");
         }else if(effect instanceof RandomTransmogrify){
-            if(!positive||!com.shatteredpixel.shatteredpixeldungeon.actors.CoopMetamorph.openWondrous(owner))
+            if(!positive){
+                if(physicalOrigin==null)throw new IllegalStateException("Invalid null-origin negative metamorph");
+                transformWeaponForCoop(physicalOrigin,owner);
+            }else if(!com.shatteredpixel.shatteredpixeldungeon.actors.CoopMetamorph.openWondrous(owner))
                 throw new IllegalStateException("Unsettled original Wondrous metamorph");
         }else if(effect instanceof LightningBolt){
             // The native null-origin call has no Wand proc. The existing
@@ -684,7 +841,7 @@ public class CursedWand {
             // Null origin uses the actual hero as both the native cause
             // and authority caster; retain the native random direction.
             GeyserTrap geyser=new GeyserTrap();
-            geyser.pos=bolt.collisionPos;geyser.source=owner;geyser.coopCaster=owner;
+            geyser.pos=bolt.collisionPos;geyser.source=physicalOrigin==null?owner:physicalOrigin;geyser.coopCaster=owner;
             geyser.activate();
         }else if(effect instanceof FireBall){
             ((FireBall)effect).elementalEffect(owner,bolt,positive);
@@ -720,9 +877,7 @@ public class CursedWand {
             PathFinder.buildDistanceMap(owner.pos,BArray.not(Dungeon.level.solid,null),2);
             for(int i=0;i<PathFinder.distance.length;i++)if(PathFinder.distance[i]<Integer.MAX_VALUE){
                 Char ch=Actor.findChar(i);
-                if(ch!=null&&ch.isAlive()&&(!positive||ch.alignment!=Char.Alignment.ALLY)
-                        &&!party.incapacitated(ch)&&!party.blocksFriendlyEffect(owner,ch)
-                        &&!com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(ch)){
+                if(elementalOozeRecipient(party,owner,ch,positive)){
                     Buff.affect(ch,Ooze.class).setFrom(Ooze.DURATION,owner);
                     party.noteFriendlyAction(owner,ch);
                 }
@@ -737,8 +892,7 @@ public class CursedWand {
             CursedWand source=new CursedWand();
             party.combatStats().withActorEffect(owner,toDamage,source,()->toDamage.damage(damage,source,DamageTag.MAGICAL));
         }else if(effect instanceof Levitate){
-            Char recipient=(!positive||victim instanceof Piranha)&&!victim.flying&&!Char.hasProp(victim,Char.Property.IMMOVABLE)
-                    ?victim:owner;
+            Char recipient=elementalLevitationRecipient(owner,victim,positive);
             if(!party.incapacitated(recipient))effect.effect(null,owner,bolt,positive);
         }else if(effect instanceof MassInvuln){
             for(Char ch:Actor.chars())if(ch.isAlive()&&!party.incapacitated(ch)){
@@ -1946,7 +2100,8 @@ public class CursedWand {
 
 		@Override
 		public boolean valid(Item origin, Char user, Ballistica bolt, boolean positiveOnly) {
-			return user == Dungeon.hero || CoopParty.active()!=null && origin==null && CoopParty.active().contains(user);
+			return user == Dungeon.hero || CoopParty.active()!=null && origin==null && CoopParty.active().contains(user)
+                    ||ownedPhysicalWondrousOrigin(origin,user);
 		}
 
 		@Override
@@ -2115,8 +2270,9 @@ public class CursedWand {
 
 		@Override
 		public boolean valid(Item origin, Char user, Ballistica bolt, boolean positiveOnly) {
-			return positiveOnly || (origin != null && !protectedOrigin(origin) && user == Dungeon.hero
-					&& Dungeon.hero != null && Dungeon.hero.belongings.contains(origin));
+			return positiveOnly || (origin != null && !protectedOrigin(origin)
+                    && (ownedPhysicalWondrousOrigin(origin,user)||user==Dungeon.hero
+                    && Dungeon.hero!=null&&Dungeon.hero.belongings.contains(origin)));
 		}
 
 		@Override

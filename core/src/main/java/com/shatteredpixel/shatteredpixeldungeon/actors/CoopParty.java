@@ -147,6 +147,16 @@ public final class CoopParty implements AutoCloseable {
     void noteCoopMapping(){mappingRevealed=true;}
     boolean takeCoopMapping(){boolean value=mappingRevealed;mappingRevealed=false;return value;}
     private final CoopWondrousReturn wondrousReturn=new CoopWondrousReturn();
+    private final long[] wondrousWeaponFizzle={0L,0L};
+    /** The selected curse was cancelled; only the proven physical owner is notified. */
+    public void noteWondrousWeaponFizzle(Item origin,Char attacker){
+        Hero owner=origin==null?null:ownerOf(origin);
+        if(owner==null||!contains(owner)||attacker!=owner
+                &&(!(attacker instanceof OwnedSummon)||((OwnedSummon)attacker).summonOwner()!=owner))return;
+        int seat=slotOf(owner);
+        if(wondrousWeaponFizzle[seat]<Long.MAX_VALUE-1)wondrousWeaponFizzle[seat]++;
+    }
+    public long wondrousWeaponFizzleSerial(int slot){return wondrousWeaponFizzle[slot];}
     private java.util.function.IntPredicate wondrousReturnDestinations;
 
     /** Only the generated room may bind a retained-floor eligibility query. */
@@ -170,7 +180,7 @@ public final class CoopParty implements AutoCloseable {
     public boolean canOpenWondrousReturn(Hero owner,int target){
         float now=Actor.absoluteTime();
         return wondrousReturn.canOpen()&&wondrousReturnDestinations!=null&&target>=Math.max(1,Dungeon.depth-10)&&target<Dungeon.depth
-                &&!inputs.paused()&&Float.isFinite(now)&&now>=0&&now+CoopWondrousReturn.LIFETIME-now==CoopWondrousReturn.LIFETIME
+                &&!inputs.paused()&&CoopWondrousReturn.validClock(now)
                 &&wondrousReturnSourceAllowed(owner)&&wondrousReturnDestinations.test(target);
     }
     public void openWondrousReturn(Hero owner,int target){
@@ -1465,6 +1475,7 @@ public final class CoopParty implements AutoCloseable {
         validateEndgame();
         Bundle b=new Bundle();b.put("generation",floorGeneration);b.put("inputs",inputs.checkpoint());
         b.put("wondrous_return",wondrousReturn.checkpoint());
+        for(int i=0;i<2;i++)b.put("wondrous_weapon_fizzle_"+i,wondrousWeaponFizzle[i]);
         b.put("mastery_unlocked",masteryUnlocked);
         b.put("crown_unlocked",crownUnlocked);
         b.put("resource_budget",resourceBudgetVersion);b.put("strength_sources",sharedStrengthSources);
@@ -1654,6 +1665,13 @@ public final class CoopParty implements AutoCloseable {
                 int serial=report.getInt("serial");
                 if(serial<=0)throw new IllegalArgumentException("Invalid saved divination serial");
                 p.divination[i]=new DivinationReport(serial,report.getStringArray("names"),report.getIntArray("images"));
+            }
+            if(b.contains("wondrous_weapon_fizzle_0")!=b.contains("wondrous_weapon_fizzle_1"))
+                throw new IllegalArgumentException("Incomplete physical Wondrous cancellation history");
+            if(b.contains("wondrous_weapon_fizzle_0"))for(int i=0;i<2;i++){
+                long serial=b.getLong("wondrous_weapon_fizzle_"+i);
+                if(serial<0||serial>=Long.MAX_VALUE)throw new IllegalArgumentException("Invalid physical Wondrous cancellation serial");
+                p.wondrousWeaponFizzle[i]=serial;
             }
             if(b.contains("ascent"))p.ascent.restore(b.getBundle("ascent"));
             else if(com.shatteredpixel.shatteredpixeldungeon.Statistics.highestAscent!=0)

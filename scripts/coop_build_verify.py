@@ -43,7 +43,7 @@ COMBINED_NATIVE_TASKS = (
     "runCoopExtraFractionalClockSmoke", "runCoopExplorationPhaseSmoke", "runCoopDeathMarkSmoke",
     "runCoopChampionShortcutSmoke", "runCoopNativeProjectionSmoke", "runCoopHourglassNetworkSmoke",
     "runCoopColdWarProtectionSmoke", "runCoopNativeWarEntrySmoke", "runCoopShadowCloneSmoke",
-    "runCoopShadowCloneGearSmoke", "runCoopShadowCloneMoreGearSmoke", "runCoopChallengeSmoke",
+    "runCoopShadowCloneGearSmoke", "runCoopCloneMultiplicitySmoke", "runCoopShadowCloneMoreGearSmoke", "runCoopChallengeSmoke",
     "runCoopElementalStrikeSmoke", "runCoopSpiritHawkSmoke", "runCoopDM400AdmissionSmoke",
     "runCoopDM400OtherArmorSmoke", "runCoopShadowCloneThirdGearSmoke", "runCoopShadowCloneOrdinaryGearSmoke",
     "runCoopShadowClonePositiveFinishSmoke", "runCoopShadowCloneCurseSmoke", "runCoopShadowCloneAreaCurseSmoke",
@@ -56,7 +56,7 @@ COMBINED_NATIVE_TASKS = (
     "runCoopMagicFeatherSmoke", "runCoopTattekiEnchantSmoke", "runCoopConnectionCodeSmoke",
     "runCoopElementalFatalSmoke", "runCoopShadowCloneBurstCurseSmoke", "runCoopOrdinaryTowerMigrationSmoke",
     "runCoopLostPackSmoke", "runCoopKeptItemsSmoke", "runCoopUnblessedSmoke", "runCoopUnblessedCustodySmoke", "runCoopUnblessedArenaSmoke", "runCoopLostPackCliGateSmoke", "runCoopUnblessedPrisonSmoke", "runCoopUnblessedCavesSmoke", "runCoopUnblessedCitySmoke", "runCoopUnblessedLandingSmoke", "runCoopUnblessedHallsSmoke", "runCoopUnblessedAscentSmoke", "runCoopUnblessedProductionSmoke",
-    "runCoopElementalLootSmoke", "runCoopElementalWitnessSmoke", "runCoopElementalExplosiveSmoke", "runCoopElementalDisplacementSmoke", "runCoopElementalSweepingSmoke", "runCoopElementalElasticSmoke", "runCoopElementalPressureSmoke", "runCoopElementalUnstablePoolSmoke", "runCoopElementalWondrousAreaSmoke", "runCoopElementalWondrousPoolAuditSmoke", "runCoopElementalWondrousImpactSmoke", "runCoopElementalWondrousTemperatureSmoke", "runCoopElementalWondrousIdentitySmoke", "runCoopElementalWondrousSpawnSmoke", "runCoopElementalWondrousEquipmentSmoke", "runCoopElementalWondrousSelfSmoke", "runCoopElementalWondrousForestSmoke", "runCoopElementalWondrousSinkSmoke", "runCoopElementalWondrousGoldenSmoke", "runCoopElementalWondrousGravitySmoke", "runCoopWondrousGravityResumeSmoke", "runCoopWondrousGlyphSmoke", "runCoopElementalWondrousNovaSmoke", "runCoopWondrousMetamorphSmoke", "runCoopWondrousReturnSmoke", "runCoopTowerSpecialSmoke", "runCoopChaosTowerLifecycleSmoke", "runCoopTowerPotionCustodySmoke", "runCoopTowerFuryBurnFreezeSmoke", "runCoopTowerFuryPuritySmoke", "runCoopTowerFuryGasSmoke",
+    "runCoopElementalLootSmoke", "runCoopElementalWitnessSmoke", "runCoopElementalExplosiveSmoke", "runCoopElementalDisplacementSmoke", "runCoopElementalSweepingSmoke", "runCoopElementalElasticSmoke", "runCoopElementalPressureSmoke", "runCoopElementalUnstablePoolSmoke", "runCoopElementalWondrousAreaSmoke", "runCoopElementalWondrousPoolAuditSmoke", "runCoopElementalWondrousImpactSmoke", "runCoopElementalWondrousTemperatureSmoke", "runCoopElementalWondrousIdentitySmoke", "runCoopElementalWondrousSpawnSmoke", "runCoopElementalWondrousEquipmentSmoke", "runCoopElementalWondrousSelfSmoke", "runCoopElementalWondrousForestSmoke", "runCoopElementalWondrousSinkSmoke", "runCoopElementalWondrousGoldenSmoke", "runCoopElementalWondrousGravitySmoke", "runCoopWondrousGravityResumeSmoke", "runCoopWondrousGlyphSmoke", "runCoopElementalWondrousNovaSmoke", "runCoopWondrousMetamorphSmoke", "runCoopWondrousReturnSmoke", "runCoopWondrousWeaponSmoke", "runCoopWondrousDomainSmoke", "runCoopPhysicalGlyphSmoke", "runCoopTowerSpecialSmoke", "runCoopChaosTowerLifecycleSmoke", "runCoopTowerPotionCustodySmoke", "runCoopTowerFuryBurnFreezeSmoke", "runCoopTowerFuryPuritySmoke", "runCoopTowerFuryGasSmoke",
 )
 SPECIAL_GRAPHICAL_FIXTURES = (
     ("war-command", ("--war-fixture",)),
@@ -64,6 +64,14 @@ SPECIAL_GRAPHICAL_FIXTURES = (
     ("war-return-seat1", ("--war-escrow-fixture", "seat1")),
     ("clone-seat0", ("--shadow-command-fixture", "seat0")),
     ("clone-seat1", ("--shadow-command-fixture", "seat1")),
+    ("wondrous-weapon-fizzle-seat0", ("--wondrous-weapon-fizzle-fixture", "seat0")),
+    ("wondrous-weapon-fizzle-seat1", ("--wondrous-weapon-fizzle-fixture", "seat1")),
+    ("wondrous-return-accept-seat0", ("--wondrous-return-fixture", "accept0")),
+    ("wondrous-return-accept-seat1", ("--wondrous-return-fixture", "accept1")),
+    ("wondrous-return-peer-decline-seat0", ("--wondrous-return-fixture", "peer-decline0")),
+    ("wondrous-return-peer-decline-seat1", ("--wondrous-return-fixture", "peer-decline1")),
+    ("wondrous-return-owner-decline-seat0", ("--wondrous-return-fixture", "owner-decline0")),
+    ("wondrous-return-owner-decline-seat1", ("--wondrous-return-fixture", "owner-decline1")),
     ("wondrous-disguise-seat0", ("--wondrous-disguise-fixture", "seat0")),
     ("wondrous-disguise-seat1", ("--wondrous-disguise-fixture", "seat1")),
     ("unblessed-seat0", ("--unblessed-fixture", "seat0")),
@@ -369,7 +377,7 @@ def main() -> int:
                     "--server", str(paths[-1][1]), "--classpath", str(cp), *fixture_args,
                     "--screenshots", str(screenshots)], required_capture=screenshots)
             execute("native-solo-graphical-save", [sys.executable, str(ROOT / "scripts" / "coop_solo_graphical_smoke.py"), "--classpath", str(cp)])
-            report["manualAcceptance"] = "Scripted D1 co-op GL, assisted generated D1-to-D26/return functional suite, controlled native-special graphical fixtures and original solo save/reload passed; physical Android and remaining functional compatibility still need acceptance. Natural unassisted journey is optional stress evidence."
+            report["manualAcceptance"] = "Scripted D1 co-op GL, assisted generated D1-to-D26/return functional suite, controlled native-special graphical fixtures and original solo save/reload passed; persistent-owner-signed paired Android acceptance and remaining functional compatibility still need verification; physical phone compatibility is separately reported and not claimed. Natural unassisted journey is optional stress evidence."
             save()
         verify_pinned_source()
         for kind, src in paths:

@@ -1061,10 +1061,16 @@ public final class CoopHuntressSmoke {
         }
         static void flight(CoopGeneratedRun r,Hero h){
             CoopFirstShopSmoke.untilDue(r,h);
-            int dest=-1;
+            int dest=-1,clearance=-1;
+            Hero peer=r.party.heroes()[1-r.party.slotOf(h)];
             for(int d:com.watabou.utils.PathFinder.NEIGHBOURS8){
                 int cell=hawk(h).pos+d;
-                if(r.floor.adjacent(hawk(h).pos,cell)&&com.shatteredpixel.shatteredpixeldungeon.items.artifacts.InstructionTool.safeDroneCell(r.floor,cell)){dest=cell;break;}
+                if(r.floor.adjacent(hawk(h).pos,cell)&&com.shatteredpixel.shatteredpixeldungeon.items.artifacts.InstructionTool.safeDroneCell(r.floor,cell)){
+                    // Prefer the free adjacent destination farthest from the other live hawk.
+                    // This fixture measures native directed movement, not a blocked route.
+                    int distance=Math.min(r.floor.distance(hawk(peer).pos,cell),r.floor.distance(peer.pos,cell));
+                    if(distance>clearance){dest=cell;clearance=distance;}
+                }
             }
             check(dest>=0,"safe adjacent original flight destination");command(r,h,dest);
             boolean moved=false;
@@ -1079,6 +1085,7 @@ public final class CoopHuntressSmoke {
                 }
             }
             check(moved,"actual native hawk flight");
+            check(hawk(h).defendingCell()==dest&&hawk(h).pos==dest,"native hawk reached its commanded defending cell");
         }
         static void combat(CoopGeneratedRun r,Hero h){
             int seat=r.party.slotOf(h),cell=-1;
@@ -1124,7 +1131,13 @@ public final class CoopHuntressSmoke {
             check(hawk(h).defenseSkill(p)!=Char.INFINITE_EVASION&&hawk(p).usedDodges()==0,"own dodge budget exhaustion");
             CoopFirstShopSmoke.untilDue(r,p);int ownHawk=hawk(h).id(),ownDefend=hawk(h).defendingCell();boolean ownFollow=hawk(h).movingToOwner();
             command(r,p,h.pos);check(hawk(h)!=null&&hawk(h).id()==ownHawk&&hawk(h).defendingCell()==ownDefend&&hawk(h).movingToOwner()==ownFollow,"peer click issues command only to its own hawk");
-            flight(r,h);combat(r,h);command(r,h,h.pos);check(hawk(h).movingToOwner(),"actual follow owner");
+            // The peer's independent wandering command was checked above. Now issue its own
+            // actual directed command and wait for arrival before testing the focal hawk, so
+            // an unrelated wandering step cannot occupy the otherwise-empty flight destination.
+            flight(r,p);int peerDefending=hawk(p).pos;
+            flight(r,h);combat(r,h);
+            check(hawk(p).pos==peerDefending&&hawk(p).defendingCell()==peerDefending,"peer remains at its own native defending cell");
+            command(r,h,h.pos);check(hawk(h).movingToOwner(),"actual follow owner");
             for(int i=0;i<2;i++)com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeClient.validateFrame(
                 new com.badlogic.gdx.utils.JsonReader().parse(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeProtocol.frame(r.driver.journal().snapshot(i),true,-1)),i);
             int id=hawk(h).id(),pid=hawk(p).id();

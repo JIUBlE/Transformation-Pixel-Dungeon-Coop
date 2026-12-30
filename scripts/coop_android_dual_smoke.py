@@ -27,6 +27,7 @@ RELEASE_PACKAGE = "com.Transform.Transformpixeldungeon.coop"
 PACKAGE = DEBUG_PACKAGE
 TEST_PACKAGE = PACKAGE + ".test"
 RELEASE_PROBE = False
+ADB_BINARY = None
 MAILBOX_CLASS = "com.shatteredpixel.shatteredpixeldungeon.android.CoopAndroidProbeMailbox"
 RUNNER = "com.shatteredpixel.shatteredpixeldungeon.android.CoopAndroidInstrumentation"
 ENTRY = "com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeServer"
@@ -78,7 +79,9 @@ def checked(cmd, *, env=None, input=None, cwd=None, timeout=60, allow_failure=Fa
 
 
 def adb(serial, *args, **kwargs):
-    return checked(["adb", "-s", serial, *args], **kwargs)
+    if ADB_BINARY is None:
+        raise RuntimeError("Android SDK adb not initialized")
+    return checked([ADB_BINARY, "-s", serial, *args], **kwargs)
 
 
 def verify_emulator_identity(serial):
@@ -325,7 +328,7 @@ def paired_release_barrier(serials, protocol, committed, processes, authority):
 
 
 def main():
-    global PACKAGE,TEST_PACKAGE,RELEASE_PROBE
+    global PACKAGE,TEST_PACKAGE,RELEASE_PROBE,ADB_BINARY
     args = argparse.ArgumentParser(description=__doc__)
     args.add_argument("--commit", required=True)
     args.add_argument("--apk", type=Path, required=True)
@@ -340,6 +343,13 @@ def main():
     signing.add_argument("--owner-signer-sha256",
                          help="Pinned persistent owner fingerprint; raw measurement only, not acceptance")
     a = args.parse_args()
+    if any(os.environ.get(k) for k in ("ADB_SERVER_SOCKET","ANDROID_ADB_SERVER_ADDRESS",
+                                      "ANDROID_ADB_SERVER_PORT","ADB_SERVER_PORT")):
+        raise ValueError("A standard local adb server is required")
+    a.sdk = a.sdk.resolve(strict=True)
+    ADB_BINARY = a.sdk/"platform-tools"/"adb"
+    if not ADB_BINARY.is_file() or not os.access(ADB_BINARY, os.X_OK):
+        raise ValueError("Linux Android SDK platform-tools/adb is required")
     signer = a.disposable_signer_sha256 or a.owner_signer_sha256
     RELEASE_PROBE=a.variant=="coop-release"
     PACKAGE=RELEASE_PACKAGE if RELEASE_PROBE else DEBUG_PACKAGE
@@ -476,7 +486,7 @@ def main():
                 phase(f"seat{slot}-instrument-start")
                 capture=(root/f"seat-{slot}.log").open("wb")
                 try:
-                    p=subprocess.Popen(["adb","-s",serial,"shell","am","instrument","-w","-e","slot",str(slot),TEST_PACKAGE+"/"+RUNNER],
+                    p=subprocess.Popen([str(ADB_BINARY),"-s",serial,"shell","am","instrument","-w","-e","slot",str(slot),TEST_PACKAGE+"/"+RUNNER],
                                        stdout=capture,stderr=subprocess.STDOUT)
                     processes.append(p)
                 finally:capture.close()
