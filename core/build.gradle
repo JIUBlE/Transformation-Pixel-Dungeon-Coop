@@ -3491,6 +3491,45 @@ tasks.register('runCoopShadowCloneSmoke') {
 
 tasks.named('runCoopRogueSmoke') { dependsOn tasks.named('runCoopShadowCloneSmoke') }
 
+/** Actual production D20 base Shadow Clone, both modes/seats, with copied
+ * weapon/armor ranks still closed on live input and fresh JVM restore. */
+tasks.register('runCoopBaseCloneCrownSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        def run = { String smoke, List arguments ->
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopDwarfKingRecoverySmoke$' + smoke
+                workingDir = rootProject.projectDir
+                args arguments
+                systemProperty 'file.encoding','UTF-8'
+            }
+        }
+        ['false','true'].each { hardcore ->
+            ['0','1'].each { seat ->
+                def rooms = java.nio.file.Files.createTempDirectory('tpd-base-clone-production-').toFile()
+                try {
+                    def room = new File(rooms,'ordinary')
+                    def raw = new File(rooms,'forged-raw')
+                    def effective = new File(rooms,'forged-effective')
+                    [room,raw,effective].each { it.mkdirs() }
+                    ['write','read'].each { phase ->
+                        run('BaseCloneCrownSmoke',[seat,hardcore,phase,room.absolutePath])
+                    }
+                    ['raw','effective'].each { kind ->
+                        def bad = kind == 'raw' ? raw : effective
+                        run('BaseCloneCrownSmoke',[seat,hardcore,'forge-'+kind,room.absolutePath,bad.absolutePath])
+                        run('BaseCloneCrownSmoke',[seat,hardcore,'reject',bad.absolutePath])
+                    }
+                    run('BaseCloneCrownWireSmoke',[seat,hardcore])
+                } finally { rooms.deleteDir() }
+            }
+        }
+    }
+}
+
+
 /** Isolated native copied gear, owner and physical actor proof. */
 tasks.register('runCoopShadowCloneGearSmoke') {
     group = 'verification'

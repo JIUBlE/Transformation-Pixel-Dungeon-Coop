@@ -2296,6 +2296,8 @@ public final class CoopNativeScene extends PixelScene {
                             ?"\n选择自己视野中的已适配怪物；外交天赋可收服变形鼠，援军天赋可选择自身召唤。":
                     ability instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.warrior.Endure
                             ?"\n忍耐使用原版三回合时钟，队友仍可行动。":
+                    ability instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone
+                            ?"\n当前联机支持基础映像与完美克隆；影铸之刃、影塑之甲暂不可升级。":
                     ability instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.Decoy
                             ?"\n已有自己的影武者时，指挥不消耗回合或充能。":"");
             String stream=shown.getString("stream");long generation=shown.getLong("floorGeneration");
@@ -2312,7 +2314,7 @@ public final class CoopNativeScene extends PixelScene {
         }
         ArrayList<String> labels=new ArrayList<>();
         for(com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ArmorAbility a:choices)
-            labels.add(a.name()+(com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.portedArmorAbility(a)&&!(a instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone)?"":" · 待适配"));
+            labels.add(a.name()+(com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.portedArmorAbility(a)&&!(a instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.duelist.ElementalStrike)?"":" · 待适配"));
         labels.add("返回");
         addToFront(new WndOptions("选择护甲能力","觉醒将永久升级当前穿戴的护甲，保留等级、刻印和印记。觉醒后可在背包中选择另一件护甲迁移能力，原护甲等级会被新护甲等级替代。",labels){
             @Override protected void onSelect(int index){if(index<choices.length)showArmorDetail(index+1);else showTalents();}
@@ -2324,7 +2326,9 @@ public final class CoopNativeScene extends PixelScene {
         if(id<=0||id>choices.length)return;
         boolean allowed=availableArmorChoice(id);
         String stream=shown.getString("stream");long generation=shown.getLong("floorGeneration");
-        addToFront(new WndOptions(choices[id-1].name(),choices[id-1].desc()+(allowed?"\n\n确认后不可更换。":"\n\n当前不可选择。"),
+        String restriction=choices[id-1] instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone
+                ?"\n\n当前联机支持基础映像与完美克隆；影铸之刃、影塑之甲暂不可升级。":"";
+        addToFront(new WndOptions(choices[id-1].name(),choices[id-1].desc()+restriction+(allowed?"\n\n确认后不可更换。":"\n\n当前不可选择。"),
                 allowed?new String[]{"确认觉醒","返回"}:new String[]{"返回"}){
             @Override protected void onSelect(int index){
                 if(index==0&&allowed&&shown!=null&&stream.equals(shown.getString("stream"))&&generation==shown.getLong("floorGeneration")

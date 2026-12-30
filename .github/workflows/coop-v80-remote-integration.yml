@@ -100,6 +100,8 @@ jobs:
             tasks: ":core:runCoopTowerConstructionSmoke"
           - scope: clone
             tasks: ":core:runCoopShadowCloneDisplacementSmoke :core:runCoopShadowCloneCommandSmoke"
+          - scope: base-clone-crown
+            tasks: ":core:runCoopBaseCloneCrownSmoke"
           - scope: elemental
             tasks: ":core:runCoopElementalPhysicalSmoke :core:runCoopElementalBloomSmoke"
           - scope: elemental-fatal
@@ -245,6 +247,14 @@ jobs:
             fixture: "--shadow-command-fixture seat0"
           - scope: clone-seat1
             fixture: "--shadow-command-fixture seat1"
+          - scope: base-clone-crown-normal0
+            fixture: "--base-clone-crown-fixture normal0"
+          - scope: base-clone-crown-normal1
+            fixture: "--base-clone-crown-fixture normal1"
+          - scope: base-clone-crown-hardcore0
+            fixture: "--base-clone-crown-fixture hardcore0"
+          - scope: base-clone-crown-hardcore1
+            fixture: "--base-clone-crown-fixture hardcore1"
           - scope: vision-mode-normal0
             fixture: "--vision-mode-fixture normal0"
           - scope: vision-mode-normal1
