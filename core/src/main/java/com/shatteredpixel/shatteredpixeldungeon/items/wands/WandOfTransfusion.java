@@ -85,6 +85,7 @@ public class WandOfTransfusion extends DamageWand {
 		int cell = beam.collisionPos;
 
 		Char ch = Actor.findChar(cell);
+        if (!coopPrivateCharacterImpactAllowed(ch)) return;
 
 		boolean cooperativeAlly = cooperativePhysicalCast() && ch instanceof Hero
                 && ch != caster() && ch.isAlive() && ch.alignment==caster().alignment

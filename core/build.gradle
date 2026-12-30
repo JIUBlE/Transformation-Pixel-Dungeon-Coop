@@ -7844,3 +7844,37 @@ tasks.register('runCoopChasmInfernoSmoke') {
     }
 }
 tasks.named('runCoopChasmElectricSmoke') { dependsOn tasks.named('runCoopChasmInfernoSmoke') }
+
+registerPrivateDiagnostic('runCoopPrivateCorruptionPathSmoke') { root, run ->
+    ['0','1'].each { seat ->
+        def cls = 'services.coop.CoopWandNetworkSmoke$PrivateCorruptionPathSmoke'
+        ['true','false'].each { hard ->
+            ['empty','hidden-hostile','visible-hostile','hidden-ward','visible-ward','hidden-invalid-mark','wall','hidden-resistant','hidden-immune'].each { mode ->
+                run(cls,[seat,hard,mode])
+            }
+        }
+        def room = new File(root, "private-intercepted-corruption-${seat}").absolutePath
+        run(cls,[seat,'true','hidden-hostile',room])
+        run('services.coop.CoopWandNetworkSmoke$PrivateCorruptionRestoreSmoke',[room])
+        run('actors.CoopWandAreaSmoke',[seat,'corruption'])
+        run('actors.CoopWandAreaSmoke$BattlemageSmoke',[seat,'corruption'])
+    }
+}
+
+registerPrivateDiagnostic('runCoopPrivateTransfusionPathSmoke') { root, run ->
+    ['0','1'].each { seat ->
+        def cls = 'services.coop.CoopWandNetworkSmoke$PrivateTransfusionPathSmoke'
+        ['true','false'].each { hard ->
+            ['empty','hidden-hostile','visible-hostile','hidden-ward','visible-ward','hidden-ward-full','hidden-ward-invalid-mark',
+             'hidden-invalid-mark','hidden-undead','hidden-charmed','hidden-hostile-peer','peer-target','wall'].each { mode ->
+                run(cls,[seat,hard,mode])
+            }
+        }
+        def room = new File(root, "private-intercepted-transfusion-${seat}").absolutePath
+        run(cls,[seat,'true','hidden-ward',room])
+        run('services.coop.CoopWandNetworkSmoke$PrivateTransfusionRestoreSmoke',[room])
+        ['transfusion','transfusion_down'].each { mode -> run('actors.CoopWandAreaSmoke',[seat,mode]) }
+        run('actors.CoopWandAreaSmoke$BattlemageSmoke',[seat,'transfusion'])
+    }
+    run('services.coop.CoopWandSupportNetworkSmoke',[])
+}

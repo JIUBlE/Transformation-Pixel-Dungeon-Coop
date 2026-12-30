@@ -99,6 +99,15 @@ final class CoopNativeSpriteCatalog {
         int columns=im.texture.width/16;
         im.frame(index%columns*16,index/columns*16,16,16);return im;
     }
+    /** Original shipped boss atlas; native statue idle starts at frame 21,
+     * ordinary idle at frame 0. No new asset or wire-controlled texture. */
+    static final class GeomancerImage extends Image {
+        GeomancerImage(boolean armored){
+            super(Assets.Sprites.GNOLL_GEOMANCER);
+            com.watabou.noosa.TextureFilm film=new com.watabou.noosa.TextureFilm(texture,12,16);
+            frame(film.get(armored?21:0));
+        }
+    }
     static Image image(String name){
         if(name==null)return null;
         switch(name){
@@ -150,6 +159,7 @@ final class CoopNativeSpriteCatalog {
             case "GhostSprite": return new Image(Assets.Sprites.GHOST,0,0,14,15);
             case "GhoulSprite": return new Image(Assets.Sprites.GHOUL,0,0,12,14);
             case "GnollExileSprite": return new Image(Assets.Sprites.GNOLL,0,0,12,15);
+            case "GnollGeomancerSprite": return new GeomancerImage(false);
             case "GnollGuardSprite": return new Image(Assets.Sprites.GNOLL_GUARD,0,0,12,16);
             case "GnollSapperSprite": return new Image(Assets.Sprites.GNOLL_SAPPER,0,0,12,15);
             case "GnollSprite": return new Image(Assets.Sprites.GNOLL,0,0,12,15);

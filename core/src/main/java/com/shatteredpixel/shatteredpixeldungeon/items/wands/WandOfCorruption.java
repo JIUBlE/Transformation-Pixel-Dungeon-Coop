@@ -92,7 +92,7 @@ public class WandOfCorruption extends Wand {
 		Char ch = Actor.findChar(bolt.collisionPos);
 
 		if (ch != null){
-			if (ch.rejectsAttackDelivery(caster())) return;
+			if (ch.rejectsAttackDelivery(caster()) || !coopPrivateDirectImpactAllowed(ch)) return;
 			
 			if (!(ch instanceof Mob)){
 				return;

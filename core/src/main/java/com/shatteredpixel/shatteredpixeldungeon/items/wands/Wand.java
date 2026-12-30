@@ -596,6 +596,19 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
     }
 
 
+    /** A native support ray may hit an earlier undisclosed living ally as
+     * well as an enemy. Match the already audited character-target admission
+     * on the actual native impact. Consent is only needed for hostile party
+     * delivery; ordinary native healing is not hostile friendly fire. */
+    protected final boolean coopPrivateCharacterImpactAllowed(Char target){
+        CoopParty party=CoopParty.active();
+        if(!cooperativePhysicalCast()||!party.privateVision())return true;
+        if(target==null||!target.isAlive()||party.incapacitated(target)
+                ||RuneMark.hasUnportedMark(target)||WarCommander.protects(target))return false;
+        boolean ally=target.alignment==caster().alignment&&(party.contains(target)||target instanceof Mob);
+        return ally||coopPrivateDirectImpactAllowed(target);
+    }
+
     public boolean coopCanZap(Hero owner,int target) {
         CoopParty party = CoopParty.active();
         if (party == null || owner == null || !party.contains(owner) || party.ownerOf(this) != owner
@@ -663,7 +676,8 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
         if (this instanceof WandOfDisintegration) return ((WandOfDisintegration)this).coopReaches(shot,target);
         if (this instanceof WandOfFireblast || this instanceof WandOfRegrowth) return shot.path.indexOf(target)>0;
         if(this instanceof WandOfBlastWave)return shot.collisionPos==target&&((WandOfBlastWave)this).coopBlastAllowed(owner,shot);
-        if(party.privateVision()&&(getClass()==WandOfMagicMissile.class||getClass()==WandOfPrismaticLight.class))
+        if(party.privateVision()&&(getClass()==WandOfMagicMissile.class||getClass()==WandOfPrismaticLight.class
+                ||getClass()==WandOfCorruption.class||getClass()==WandOfTransfusion.class))
             return coopPrivateDisclosedRayAllowed(owner,target,shot);
         return shot.collisionPos == target;
     }

@@ -1,0 +1,30 @@
+name: v133 native private corruption interception (diagnostic)
+on:
+  push:
+    branches:
+      - coop/v133-reintegrated-ci
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        tasks:
+          - ':core:runCoopPrivateCorruptionPathSmoke'
+          - ':core:runCoopPrivatePrismaticPathSmoke'
+          - ':core:runCoopPrivateMissilePathSmoke :core:runCoopPrivateDirectTargetSmoke'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: python3 scripts/privacy_guard.py --revision HEAD
+      - name: v133 native original corruption conversion, Doom and direct ray regressions
+        run: bash ./gradlew :core:verifyMessageEncoding ${{ matrix.tasks }} --configure-on-demand --no-problems-report --console=plain --no-daemon
