@@ -18,6 +18,10 @@ import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.ThirteenLeafClove
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Regeneration;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Chill;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Charm;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Amok;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Blindness;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Terror;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Annoying;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Corruption;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Lucky;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Frost;
@@ -1173,6 +1177,9 @@ public final class CoopDuelistSmoke {
                 case "Blazing":return new com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Blazing();
                 case "Chilling":return new com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Chilling();
                 case "Shocking":return new com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Shocking();
+                case "Eldritch":return new com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Eldritch();
+                case "Annoying":return new Annoying();
+                case "Dazzling":return new com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Dazzling();
                 case "Lucky":return new Lucky();
                 case "Corrupting":return new com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Corrupting();
                 case "Grim":return new com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Grim();
@@ -1251,7 +1258,7 @@ public final class CoopDuelistSmoke {
             r.party.refreshVision();
             if(rejected){
                 MeleeWeapon weapon=rapier(h);Weapon.Enchantment normal=weapon.enchantment;
-                long spends=h.actionSpendCount();weapon.enchant(new com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Eldritch());
+                long spends=h.actionSpendCount();weapon.enchant(new com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Unstable());
                 check(r.party.canActivateArmorAbility(h),"public ready does not reveal unsupported enchantment");
                 CoopEquipmentSmoke.act(r,h,Kind.TARGET_ARMOR_ABILITY,c-1,0,false);
                 check(armor(h).charge==100&&h.actionSpendCount()==spends&&a.HP==500&&b.HP==500,
@@ -2696,6 +2703,139 @@ public final class CoopDuelistSmoke {
                 }
             }
             System.out.println("PASS native ElementalStrike "+k+" original loot/converted owner and "+mode+" seat "+seat);
+        }
+    }
+
+    public static final class ElementalWitnessSmoke {
+        static boolean primary(String k){return k.endsWith("Primary");}
+        static boolean miss(String k){return k.endsWith("Miss");}
+        static boolean eld(String k){return k.startsWith("Eldritch");}
+        static boolean dazzling(String k){return k.startsWith("Dazzling");}
+        static String enchant(String k){return eld(k)?"Eldritch":dazzling(k)?"Dazzling":"Annoying";}
+        public static long state(String k){return miss(k)?ElementalBasicCurseSmoke.MISS_STATE:"AnnoyingPrimary".equals(k)?314159265L:0L;}
+        static Buff status(Char ch,String k){return ch==null?null:eld(k)?ch.buff(Terror.class):dazzling(k)?ch.buff(Blindness.class):ch.buff(Amok.class);}
+        static int source(Char ch,String k){Buff b=status(ch,k);return b instanceof Terror?((Terror)b).object:0;}
+        static float remaining(Char ch,String k){Buff b=status(ch,k);return b==null?0:b.cooldown();}
+        static void fov(CoopGeneratedRun r,Char c){c.fieldOfView=new boolean[r.floor.length()];r.floor.updateFieldOfView(c,c.fieldOfView);}
+        public static int fixture(CoopGeneratedRun r,int seat,String k){
+            ElementalStrikeSmoke.prepare(r,seat,enchant(k));
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];rapier(h).level(5);
+            RingOfFuror speed=new RingOfFuror();speed.level(3);speed.identify();check(speed.collect(h.belongings.backpack),"actual Furor");
+            CoopEquipmentSmoke.equip(r,h,speed,CoopEquipment.RING);
+            int c=ElementalStrikeSmoke.geometry(r,seat,k,false);
+            // The native primary witness is behind the caster, outside the
+            // cone, but sees the adjacent primary attack using real level FOV.
+            if(primary(k)){
+                ElementalStrikeSmoke.rat(c-1);
+                Rat witness=ElementalStrikeSmoke.rat(c-3);
+                check(!ElementalFlameSmoke.cone(h,c-1).cells.contains(witness.pos),"real outside cone witness");
+                int count=3;
+                for(int e:ElementalFlameSmoke.cone(h,c-1).cells){
+                    if(count>=10)break;if(r.floor.insideMap(e)&&r.floor.passable[e]&&!r.floor.pit[e]&&Actor.findChar(e)==null
+                            &&r.floor.traps.get(e)==null&&r.floor.getTransition(e)==null){ElementalStrikeSmoke.rat(e);count++;}
+                }
+                check(count==10,"actual original Directed Power cone");
+            }
+            ready(r,h);float due=Math.max(0,h.cooldown());Actor.rebaseCoopActor(p,due+.125f);
+            for(Char mob:Actor.chars())if(mob instanceof Rat){Actor.rebaseCoopActor(mob,due+30f+mob.pos%3);fov(r,mob);}
+            r.party.refreshVision();
+            if(primary(k))check(Actor.findChar(c-3).fieldOfView[c-1],"actual outside witness sees physical target");
+            com.watabou.utils.Random.restoreCoopBase(state(k));
+            return c;
+        }
+
+        static void preflight(CoopGeneratedRun r,int seat,String k,int c){
+            if(!primary(k))return;
+            Hero h=r.party.heroes()[seat];int cell=c-3+r.floor.width();
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mimic witness=
+                    new com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mimic();
+            witness.pos=cell;witness.HP=witness.HT=50;witness.alignment=Char.Alignment.ENEMY;witness.state=witness.WANDERING;
+            check(Actor.findChar(cell)==null&&!ElementalFlameSmoke.cone(h,c-1).cells.contains(cell),"unsafe special witness strictly outside cone");
+            r.floor.mobs.add(witness);Actor.add(witness);Actor.rebaseCoopActor(witness,Math.max(0,h.cooldown())+60f);fov(r,witness);
+            check(witness.fieldOfView[c-1],"actual special witness sees the primary");
+            // Reconcile the actual world-mode change caused by adding an
+            // enemy fixture before submitting the next physical intent.
+            check(r.driver.advanceOne()==CoopFloorDriver.Result.NEED_INPUT,"actual synchronized world boundary after special witness");
+            ready(r,h);float charge=ElementalStrikeSmoke.armor(h).charge,clock=ElementalStrikeSmoke.deadline(h);
+            try{CoopEquipmentSmoke.act(r,h,Kind.TARGET_ARMOR_ABILITY,c-1,0,false);}
+            finally{r.floor.mobs.remove(witness);Actor.remove(witness);r.party.refreshVision();
+                check(r.driver.advanceOne()==CoopFloorDriver.Result.NEED_INPUT,"actual synchronized boundary after witness removed");
+            }
+            ElementalBasicCurseSmoke.close(ElementalStrikeSmoke.armor(h).charge,charge,"unsafe primary special witness rejected without spending");
+            ElementalBasicCurseSmoke.close(ElementalStrikeSmoke.deadline(h),clock,"unsafe special witness no action time");
+        }
+        public static float delay(CoopGeneratedRun r,int seat){return r.party.heroes()[seat].attackDelay();}
+        static boolean cast(CoopGeneratedRun r,int seat,String k,int c,boolean consent){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];ready(r,h);
+            Char a=Actor.findChar(c),b=Actor.findChar(c+1),main=Actor.findChar(c-1),witness=Actor.findChar(c-3);
+            int hHP=h.HP,pHP=p.HP,mHP=main==null?0:main.HP;
+            float own=ElementalStrikeSmoke.deadline(h),peer=ElementalStrikeSmoke.deadline(p),charge=ElementalStrikeSmoke.armor(h).charge,delay=h.attackDelay();
+            long peerSpend=p.actionSpendCount();
+            com.watabou.utils.Random.restoreCoopBase(state(k));
+            CoopEquipmentSmoke.act(r,h,Kind.TARGET_ARMOR_ABILITY,c-1,0,true);
+            ElementalBasicCurseSmoke.close(ElementalStrikeSmoke.armor(h).charge,charge-25f,"original charge");
+            ElementalBasicCurseSmoke.close(ElementalStrikeSmoke.deadline(h),own+delay,"actual fractional time");
+            ElementalBasicCurseSmoke.close(ElementalStrikeSmoke.deadline(p),peer,"actual independent peer deadline");
+            check(h.HP==hHP&&p.HP==pHP&&p.actionSpendCount()==peerSpend,"native status only, no peer time");
+            if(!consent)check(status(p,k)==null,"default peer protected");
+            if(miss(k))check(status(a,k)==null&&status(b,k)==null,"two actual failed native chance rolls");
+            else if(!primary(k)&&!consent){
+                check(status(a,k)!=null,"actual native secondary effect");
+                if(eld(k))check(source(a,k)==h.id()&&source(b,k)==h.id()&&remaining(a,k)==19f,"actual 19 tick native fear owner");
+            }
+            if(primary(k)){
+                check(main!=null&&main.HP<mHP,"actual primary physical hit");
+                if(eld(k))check(status(witness,k)!=null&&source(witness,k)==h.id()&&((Rat)witness).state==((Rat)witness).FLEEING,
+                        "native owner-bound fear extends to actual outside primary witness");
+                else if(dazzling(k))check(status(witness,k)!=null&&status(h,k)!=null&&remaining(h,k)==Blindness.DURATION,
+                        "native primary self blindness and actual outside witness");
+                else check(((Rat)witness).state==((Rat)witness).WANDERING,
+                        "native primary annoyance beckons actual outside witness toward caster");
+            }
+            if(eld(k)&&status(p,k)!=null)check(source(p,k)==h.id(),"actual consented fear references true caster");
+            return status(p,k)!=null;
+        }
+        static Bundle proof(CoopGeneratedRun r,int seat,String k,int c){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];Bundle b=new Bundle();b.put("c",c);Char[] chars={h,p,Actor.findChar(c),Actor.findChar(c+1),Actor.findChar(c-1),Actor.findChar(c-3)};
+            for(int i=0;i<chars.length;i++){Char ch=chars[i];b.put("src"+i,source(ch,k));b.put("duration"+i,remaining(ch,k));b.put("state"+i,ch instanceof Rat?((Rat)ch).state==((Rat)ch).WANDERING: false);}
+            b.put("charge",ElementalStrikeSmoke.armor(h).charge);b.put("own",ElementalStrikeSmoke.deadline(h));b.put("peer",ElementalStrikeSmoke.deadline(p));return b;
+        }
+        static void verify(CoopGeneratedRun r,int seat,String k,Bundle b){
+            Bundle a=proof(r,seat,k,b.getInt("c"));for(int i=0;i<6;i++){
+                check(a.getInt("src"+i)==b.getInt("src"+i)&&a.getBoolean("state"+i)==b.getBoolean("state"+i),"actual witness source/AI persistence");
+                ElementalBasicCurseSmoke.close(a.getFloat("duration"+i),b.getFloat("duration"+i),"actual status duration persistence");
+            }
+            for(String key:new String[]{"charge","own","peer"})ElementalBasicCurseSmoke.close(a.getFloat(key),b.getFloat(key),key);
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String k=args[1],mode=args[2],path=args[3];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-elemental-witness-"),"0.3.2fix1",1006);
+            if("read".equals(mode)){
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(path))){
+                    Bundle root=store.read();try(CoopGeneratedRun r=CoopGeneratedRun.restore(root)){
+                        ElementalFatalSmoke.connect(r);Bundle b=root.getBundle("witness");verify(r,seat,k,b);
+                        if(!primary(k)&&!miss(k)){
+                            CoopWandAreaSmoke.allowFriendlyFire(r);boolean hit=false;
+                            for(int i=0;!hit&&i<3;i++)hit=cast(r,seat,k,b.getInt("c"),true);
+                            check(hit,"actual explicit consent status");
+                        }
+                        Bundle saved=r.checkpoint();saved.put("witness",proof(r,seat,k,b.getInt("c")));
+                        try(CoopRoomStore s=new CoopRoomStore(Paths.get(path+"-after"))){s.write(saved);}
+                    }
+                }
+            }else if("after".equals(mode)){
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(path+"-after"));CoopGeneratedRun r=CoopGeneratedRun.restore(store.read())){
+                    ElementalFatalSmoke.connect(r);verify(r,seat,k,store.read().getBundle("witness"));
+                }
+            }else{
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,seat==0?HeroClass.DUELIST:HeroClass.WARRIOR,
+                        seat==1?HeroClass.DUELIST:HeroClass.WARRIOR)){
+                    int c=fixture(r,seat,k);preflight(r,seat,k,c);cast(r,seat,k,c,false);
+                    Bundle saved=r.checkpoint();saved.put("witness",proof(r,seat,k,c));
+                    try(CoopRoomStore s=new CoopRoomStore(Paths.get(path))){s.write(saved);}
+                }
+            }
+            System.out.println("PASS native ElementalStrike "+k+" actual original witness domain/owner and "+mode+" seat "+seat);
         }
     }
 }

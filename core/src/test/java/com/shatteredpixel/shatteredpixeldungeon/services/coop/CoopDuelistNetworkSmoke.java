@@ -1468,4 +1468,84 @@ public final class CoopDuelistNetworkSmoke {
             System.out.println("PASS real TCP ElementalStrike "+k+" actual shared loot or converted ally and reconnect seat "+seat);
         }
     }
+
+    public static final class ElementalWitnessNetworkSmoke {
+        static boolean primary(String k){return k.endsWith("Primary");}
+        static boolean miss(String k){return k.endsWith("Miss");}
+        static String status(String k){return k.startsWith("Eldritch")?"Terror":k.startsWith("Dazzling")?"Blindness":"Amok";}
+        static boolean affected(JsonValue e,String k){return e!=null&&FeintNetworkSmoke.buff(e,status(k));}
+        static JsonValue enemy(JsonValue f,int cell){return ElementalFatalNetworkSmoke.enemy(f,cell);}
+        static boolean cast(Remote a,Remote b,int seat,int target,String k,float delay,boolean consent,boolean first)throws Exception{
+            Remote h=seat==0?a:b,p=seat==0?b:a;CoopMissileNetworkSmoke.due(a,b,seat);
+            int c=target+1,hHP=player(h.f(),seat).getInt("hp"),pHP=player(p.f(),1-seat).getInt("hp");
+            float charge=h.f().getFloat("armorCharge"),own=player(h.f(),seat).getFloat("nextTime"),peer=player(p.f(),1-seat).getFloat("nextTime");
+            long id=ElementalDotNetworkSmoke.cast(a,b,seat,target);
+            JsonValue hf=FeintNetworkSmoke.actionFrame(h,id),pf=FeintNetworkSmoke.actionFrame(p,id);
+            boolean hit=affected(player(hf,1-seat),k);
+            check(Math.abs(hf.getFloat("armorCharge")-charge+25f)<.002f,"actual native charge");
+            for(JsonValue f:new JsonValue[]{hf,pf}){
+                check(Math.abs(player(f,seat).getFloat("nextTime")-own-delay)<.004f&&Math.abs(player(f,1-seat).getFloat("nextTime")-peer)<.002f,"actual independent fractional clocks");
+                check(player(f,seat).getInt("hp")==hHP&&player(f,1-seat).getInt("hp")==pHP&&affected(player(f,1-seat),k)==hit,"same real native player effect");
+                if(!consent)check(!hit,"actual default peer protection");
+                check(affected(enemy(f,c),k)==affected(enemy(hf,c),k)&&affected(enemy(f,c+1),k)==affected(enemy(hf,c+1),k),
+                        "same actual secondary status in both committed frames");
+                if(miss(k))check(!affected(enemy(f,c),k)&&!affected(enemy(f,c+1),k),"actual failed native random status");
+                else if(first&&!primary(k))check(affected(enemy(f,c),k),"actual secondary native status");
+                if(primary(k)){
+                    check(enemy(f,target)!=null&&enemy(f,target).getInt("hp")<500,"real primary physical hit");
+                    if(k.startsWith("Eldritch")||k.startsWith("Dazzling"))check(affected(enemy(f,c-3),k),"actual primary native outside-cone witness effect");
+                    if(k.startsWith("Dazzling"))check(affected(player(f,seat),k),"actual primary native self blindness");
+                    // Annoying changes native Mob AI state, not a public
+                    // status. Actor fixture additionally proves beacon AI.
+                }
+            }
+            return hit;
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String k=args[1];String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();AtomicReference<Float> delay=new AtomicReference<>();
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-elemental-witness-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,seat==0?HeroClass.DUELIST:HeroClass.WARRIOR,seat==1?HeroClass.DUELIST:HeroClass.WARRIOR)){
+                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopDuelistSmoke.ElementalWitnessSmoke.fixture(r,seat,k);
+                        delay.set(com.shatteredpixel.shatteredpixeldungeon.actors.CoopDuelistSmoke.ElementalWitnessSmoke.delay(r,seat));
+                        com.watabou.utils.Random.restoreCoopBase(com.shatteredpixel.shatteredpixeldungeon.actors.CoopDuelistSmoke.ElementalWitnessSmoke.state(k));
+                        ready.countDown();server.serve(r);
+                    }
+                }catch(Throwable t){failure.set(t);server.close();}
+                finally{ready.countDown();}
+            },"elemental-witness-native-authority");authority.start();
+            try{
+                check(ready.await(60,java.util.concurrent.TimeUnit.SECONDS)&&failure.get()==null,"native fixture "+failure.get());
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                    Remote h=seat==0?a:b,p=seat==0?b:a;CoopMissileNetworkSmoke.due(a,b,seat);
+                    int target=player(h.f(),seat).getInt("cell")+1;
+                    cast(a,b,seat,target,k,delay.get(),false,true);
+                    if(!primary(k)&&!miss(k)){
+                        await(()->stable(a,b),a,b);
+                        long first=h.client.submit(Kind.FRIENDLY_FIRE_ON,-1,0);await(()->h.ack(first,true),a,b);
+                        check(!h.f().getBoolean("friendlyFire"),"single vote cannot activate FF");
+                        long second=p.client.submit(Kind.FRIENDLY_FIRE_ON,-1,0);
+                        await(()->p.ack(second,true)&&h.f().getBoolean("friendlyFire")&&p.f().getBoolean("friendlyFire"),a,b);
+                        boolean hit=false;for(int i=0;!hit&&i<3;i++)hit=cast(a,b,seat,target,k,delay.get(),true,false);
+                        check(hit,"native actual consented status");
+                    }
+                    await(()->stable(a,b),a,b);
+                    boolean pState=affected(player(p.f(),1-seat),k),victimState=affected(enemy(h.f(),target+1),k),
+                            witnessState=affected(enemy(h.f(),target-2),k);
+                    h.close();await(()->p.f().getBoolean("paused"),p);
+                    try(Remote back=new Remote(server.port(),seat,seat==0?t0:t1)){
+                        await(()->stable(seat==0?back:p,seat==0?p:back),back,p);
+                        check(back.f().getInt("armorAbility")==2&&affected(player(back.f(),1-seat),k)==pState
+                                &&affected(enemy(back.f(),target+1),k)==victimState
+                                &&affected(enemy(back.f(),target-2),k)==witnessState,"native status/witness reconnect");
+                    }
+                }
+            }finally{server.close();authority.join(15000);}
+            check(!authority.isAlive()&&failure.get()==null,"authority stopped "+failure.get());
+            System.out.println("PASS real TCP ElementalStrike "+k+" actual witness/native consent and clock seat "+seat);
+        }
+    }
 }
