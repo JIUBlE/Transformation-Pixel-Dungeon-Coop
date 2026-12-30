@@ -1,4 +1,4 @@
-# 原版 Java 联机协议（v90 集成候选，本机开发验收）
+# 原版 Java 联机协议（v91 集成候选，本机开发验收）
 
 当前联合候选的客户端与服务端必须同时使用握手版本 **81**；v80 或更早不互通。下文历史检查点、旧版字段和能力记录仅供演进追溯，不是当前版本完整支持清单。
 
@@ -569,3 +569,7 @@ The existing 117 intent ordinals are unchanged; append `DARK_HOOK` only. The new
 `DRONE_MAKE` extends stable model IDs 6 Scout, 7 Mirror, 8 Protect, 9 Escort; the original 0–5 remain unchanged, and the mandatory private `droneBlueprintMask` now accepts 0–511. Private inventory and permission validation continues to use the actual owner of the physical tool and scroll. Actual native auxiliary effects, summon identity, HP, timers, controller, floor migrations, and private scout visibility are preserved. Bomb and Chaos models are still excluded.
 
 MadSlime uses the existing enemy-cell `TARGET_ARMOR_ABILITY` (visible, adjacent, original strength restrictions, owner-bound armor). RapidWaterfall uses the existing untargeted `ACTIVATE_ARMOR_ABILITY`, then the actual persistent RapidWater blob Actor advances on its own native clock. For its volume it uses the existing StormCloud water particle display bit; the real wet terrain, fire clearing, trap removal and displacement are shared world state. Each proven caster owns its native directional knockback and fiery damage; mixed-source cells retain water conversion and unattributed environmental damage without a fabricated directional owner. NEW_TRAP reward talent remains restricted until the ReclaimTrap item's own activation is adapted. Clients and authority must update together; no additional class/subclass production admission is implied.
+
+## v91 集成候选（协议 81，非正式发布）
+
+新增受控原版 Elastic、Displacing、Pressurized、Explosive 主攻击及副作用诊断；未审计落点、连锁物和皇冠公共入口继续限制。战塔治疗药剂按实际角色递归库存、实际拆分/落地及物理物品守恒；普通战塔正式入口仍关闭。修复晶化耐久测试随机闪避条件，真实闪避不减耐久，真实命中才减耐久和统计实际伤害，正式游戏规则不变。私人邀请码沿用严格 TLS 和原有认证，使用前显示完整地址/席位/指纹，绝不自动连接或持久化令牌；图形窗口及 Android 真机仍待测试。

@@ -4639,3 +4639,121 @@ tasks.register('runCoopTowerFuryExtraSmoke') {
     }
 }
 tasks.named('runCoopNativeWarEntrySmoke') { dependsOn tasks.named('runCoopTowerFuryExtraSmoke') }
+
+/** Native Tower physical healing custody: independent recursive limits,
+ * transactional heap split, actual transition, solo parity and two sockets. */
+tasks.register('runCoopTowerPotionCustodySmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        def runActor = { String mode, String seat, File room ->
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke$TowerPotionCustodySmoke'
+                workingDir = rootProject.projectDir
+                args mode, seat, room.absolutePath
+                systemProperty 'file.encoding','UTF-8'
+            }
+        }
+        ['0','1'].each { seat ->
+            def room=java.nio.file.Files.createTempDirectory('tpd-tower-potion-custody-').toFile()
+            try { ['partial','full','write','read'].each { mode -> runActor(mode,seat,room) } }
+            finally { delete room }
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke$TowerPotionCustodyNetworkSmoke'
+                workingDir = rootProject.projectDir
+                args seat
+                systemProperty 'file.encoding','UTF-8'
+            }
+        }
+        def room=java.nio.file.Files.createTempDirectory('tpd-tower-potion-entry-').toFile()
+        try { ['enter','solo'].each { mode -> runActor(mode,'0',room) } }
+        finally { delete room }
+    }
+}
+tasks.named('runCoopNativeWarEntrySmoke') { dependsOn tasks.named('runCoopTowerPotionCustodySmoke') }
+
+
+tasks.register('runCoopElementalDisplacementSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        def run = { String smoke, List arguments ->
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = "com.shatteredpixel.shatteredpixeldungeon.${smoke}"
+                workingDir = rootProject.projectDir
+                args arguments
+                systemProperty 'file.encoding','UTF-8'
+            }
+        }
+        ['0','1'].each { seat ->
+            ['Elastic','ElasticPrimary','ElasticPeer','ElasticDoor','Displacing','DisplacingPrimary','DisplacingPeer','DisplacingMiss'].each { kind ->
+                def room=java.nio.file.Files.createTempDirectory('tpd-elemental-displacement-room-').toFile()
+                try {
+                    ['write','read','after'].each { mode ->
+                        run('actors.CoopDuelistSmoke$ElementalDisplacementSmoke',[seat,kind,mode,room.absolutePath])
+                    }
+                } finally { room.deleteDir(); new File(room.absolutePath+"-after").deleteDir() }
+                run('services.coop.CoopDuelistNetworkSmoke$ElementalDisplacementNetworkSmoke',[seat,kind])
+            }
+        }
+    }
+}
+
+
+tasks.register('runCoopElementalPressureSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        def run = { String smoke, List arguments ->
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = "com.shatteredpixel.shatteredpixeldungeon.${smoke}"
+                workingDir = rootProject.projectDir
+                args arguments
+                systemProperty 'file.encoding','UTF-8'
+            }
+        }
+        ['0','1'].each { seat ->
+            ['Pressurized','PressurizedPrimary','PressurizedPeer','PressurizedWaterMiss'].each { kind ->
+                def room=java.nio.file.Files.createTempDirectory('tpd-elemental-pressure-room-').toFile()
+                try {
+                    ['write','read','after'].each { mode ->
+                        run('actors.CoopDuelistSmoke$ElementalPressureSmoke',[seat,kind,mode,room.absolutePath])
+                    }
+                } finally { room.deleteDir(); new File(room.absolutePath+"-after").deleteDir() }
+                run('services.coop.CoopDuelistNetworkSmoke$ElementalDisplacementNetworkSmoke',[seat,kind])
+            }
+        }
+    }
+}
+
+
+tasks.register('runCoopElementalExplosiveSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        def run = { String smoke, List arguments ->
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = "com.shatteredpixel.shatteredpixeldungeon.${smoke}"
+                workingDir = rootProject.projectDir
+                args arguments
+                systemProperty 'file.encoding','UTF-8'
+            }
+        }
+        ['0','1'].each { seat ->
+            ['Explosive','ExplosivePrimary','ExplosivePeer','ExplosiveMiss'].each { kind ->
+                def room=java.nio.file.Files.createTempDirectory('tpd-elemental-explosive-room-').toFile()
+                try {
+                    ['write','read','after'].each { mode ->
+                        run('actors.CoopDuelistSmoke$ElementalExplosiveSmoke',[seat,kind,mode,room.absolutePath])
+                    }
+                } finally { room.deleteDir(); new File(room.absolutePath+"-after").deleteDir() }
+                run('services.coop.CoopDuelistNetworkSmoke$ElementalExplosiveNetworkSmoke',[seat,kind])
+            }
+        }
+    }
+}

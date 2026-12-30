@@ -11,7 +11,37 @@ import java.security.MessageDigest;
 /** Generates a throwaway certificate and repeats all real native network assertions over TLS. */
 public final class CoopNativeTlsSmoke {
     static final String TEST_PASSWORD="throwaway-fixture-only";
+    private static void invitationParser(){
+        String pin=CoopNativeServer.newToken(),key=CoopNativeServer.newToken();
+        String v=Integer.toString(CoopNativeProtocol.VERSION);
+        String prefix="TPDCOOP1|"+v+"|";
+        String end="|27182|1|"+pin+"|"+key;
+        String raw=prefix+"game.example.invalid"+end;
+        CoopConnectionInvite invite=CoopConnectionInvite.parse("  "+raw+"\r\n");
+        if(invite.slot()!=1||invite.port()!=27182||!invite.endpoint().equals("game.example.invalid:27182")
+                ||invite.toString().contains(key))throw new AssertionError("seat invitation fields/redaction");
+        final boolean[] accepted={false};
+        invite.connect((host,port,fingerprint,seat,secret)->{
+            if(!host.equals("game.example.invalid")||port!=27182||!pin.equals(fingerprint)||seat!=1||!key.equals(secret))
+                throw new AssertionError("confirmed invitation fields");
+            accepted[0]=true;
+        });
+        if(!accepted[0])throw new AssertionError("explicit confirmation");
+        if(!CoopConnectionInvite.parse(prefix+"::1"+end).endpoint().equals("[::1]:27182"))
+            throw new AssertionError("IPv6 endpoint");
+        for(String bad:new String[]{null,"",raw+"|extra",raw.replace("|1|","|2|"),
+                "TPDCOOP1|"+(CoopNativeProtocol.VERSION-1)+"|game.example.invalid"+end,
+                prefix+"bad host"+end,prefix+"127.1"+end,prefix+"fe80::1%eth0"+end,
+                prefix+"example.invalid|0|1|"+pin+"|"+key,prefix+"example.invalid|65536|1|"+pin+"|"+key,
+                prefix+"example.invalid|27182|1||"+key,raw+((char)0),raw.replace("|"+key,"|invalid"),
+                prefix+"bad\nname"+end}){
+            try{CoopConnectionInvite.parse(bad);throw new AssertionError("malformed invite accepted");}
+            catch(IllegalArgumentException expected){if(expected.getMessage().contains(key))throw new AssertionError("secret echoed");}
+        }
+        System.out.println("PASS private invitation strict schema, current protocol, DNS/IPv6 and no secret echo");
+    }
     public static void main(String[] args)throws Exception{
+        invitationParser();
         boolean rejected=false;
         try(CoopNativeServer ignored=new CoopNativeServer(0,CoopNativeServer.newToken(),CoopNativeServer.newToken(),
                 InetAddress.getByName("0.0.0.0"),null)){

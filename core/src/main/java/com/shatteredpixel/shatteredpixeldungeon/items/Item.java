@@ -249,6 +249,31 @@ public class Item implements Bundlable {
 		}
 	}
 
+    /** Split only the accepted healing prefix while the original remains
+     * in its authority-checked heap. Restore exact provenance on a failed
+     * collect; never drop/merge the remainder with itself. */
+    public final boolean pickupTowerHealingPortion(Hero owner, int pos, int accepted) {
+        CoopParty party = CoopParty.active();
+        if (party == null || owner == null || !party.contains(owner) || party.incapacitated(owner)
+                || !Actor.isCurrentActor(owner) || owner.pos != pos || Dungeon.level == null
+                || getClass() != com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing.class
+                || accepted <= 0 || accepted >= quantity
+                || accepted != TowerPotionRules.pickupAmount(this, owner.belongings.backpack)) return false;
+        Heap heap = Dungeon.level.heaps.get(pos);
+        if (heap == null || heap.type != Heap.Type.HEAP || !heap.items.contains(this)) return false;
+        int originalQuantity = quantity;
+        List<GenerationSource> originalSources = generationSources;
+        Item portion = split(accepted);
+        if (portion == null) return false;
+        if (portion.doPickUp(owner, pos)) return true;
+        // Failed native collect left the temporary prefix unowned.
+        quantity = originalQuantity;
+        generationSources = originalSources;
+        portion.quantity = 0;
+        portion.generationSources = Collections.emptyList();
+        return false;
+    }
+
 	protected void finishPickup(Hero hero, int pos) {
 		GameScene.pickUp( this, pos );
 		if(hero.pointsNegative(Talent.ENDLESS_MALICE)>0 && Random.Int(10)<2+hero.pointsNegative(Talent.ENDLESS_MALICE)){

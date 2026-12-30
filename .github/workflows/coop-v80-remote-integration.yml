@@ -118,6 +118,16 @@ jobs:
             tasks: ":core:runCoopElementalLootSmoke"
           - scope: elemental-witness
             tasks: ":core:runCoopElementalWitnessSmoke"
+          - scope: elemental-displacement
+            tasks: ":core:runCoopElementalDisplacementSmoke"
+          - scope: elemental-pressure
+            tasks: ":core:runCoopElementalPressureSmoke"
+          - scope: elemental-explosive
+            tasks: ":core:runCoopElementalExplosiveSmoke"
+          - scope: tower-potion-custody
+            tasks: ":core:runCoopTowerPotionCustodySmoke"
+          - scope: private-invitation
+            tasks: ":core:runCoopNativeTlsSmoke"
           - scope: tower-chaos
             tasks: ":core:runCoopTowerChaosSmoke"
           - scope: tower-fury

@@ -10,7 +10,7 @@ from pathlib import Path
 import re
 import sys
 
-HEROS = {"WARRIOR", "MAGE", "ROGUE", "HUNTRESS", "DUELIST", "CLERIC", "FREEMAN", "FRIAR", "PRINCESS"}
+HEROS = {"WARRIOR", "MAGE", "ROGUE", "HUNTRESS", "DUELIST", "CLERIC", "FREEMAN", "FRIAR", "PRINCESS", "DM400"}
 FIELDS = {"sshHost", "sshPort", "sshUser", "sshIdentityFile", "gameHost",
           "gameExternalPort", "gameInternalPort", "seed", "hero0", "hero1"}
 

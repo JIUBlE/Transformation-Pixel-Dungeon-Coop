@@ -17,6 +17,9 @@ from coop_portable_handoff import (PROVENANCE_NAME, SOURCE_INPUT_NAME, PORTABLE_
                                     UNIT_NAME, PREFLIGHT_NAME, verify_source_checkout, unpack_package,
                                     verify_provenance, verify_source_archive, verify_package)
 from coop_deployment_plan import make_plan
+from coop_make_invite import make_invitation, write_private_invitation
+import os
+import secrets
 
 
 class CandidatePackageTest(unittest.TestCase):
@@ -185,7 +188,7 @@ class CandidatePackageTest(unittest.TestCase):
         self.assertFalse(plan["deploymentAllowed"])
         self.assertIn("StrictHostKeyChecking=yes", plan["sshPreflightArgvAfterApproval"])
         for seat in ("hero0", "hero1"):
-            for hero in ("FRIAR", "PRINCESS"):
+            for hero in ("FRIAR", "PRINCESS", "DM400"):
                 class_plan = make_plan(dict(config, **{seat: hero}), self.commit)
                 self.assertFalse(class_plan["releaseReady"])
                 self.assertFalse(class_plan["deploymentAllowed"])
@@ -193,6 +196,39 @@ class CandidatePackageTest(unittest.TestCase):
                        {"sshHost": "bad host"}, {"rootPassword": "synthetic-secret"}):
             with self.assertRaises(ValueError):
                 make_plan(dict(config, **change), self.commit)
+
+    def test_private_single_seat_invitation(self):
+        # Runtime fixture only. No real addresses or tokens in test source/output.
+        pin, key, other = [secrets.token_hex(32) for _ in range(3)]
+        config = {"protocol": 81, "host": "game.example.invalid", "port": 27182,
+                  "seat": 0, "certificateFingerprint": pin, "seatToken": key}
+        one = make_invitation(config, 81)
+        two = make_invitation(dict(config, seat=1, seatToken=other), 81)
+        self.assertEqual(one.split("|")[:5], ["TPDCOOP1", "81", "game.example.invalid", "27182", "0"])
+        self.assertTrue(key in one and other not in one and other in two and key not in two)
+        self.assertTrue("[::1]" not in make_invitation(dict(config, host="::1"), 81))
+        for change in ({"protocol": 80}, {"port": 65536}, {"port": True}, {"seat": 2},
+                       {"seat": False}, {"host": "bad host"}, {"host": "127.1"},
+                       {"host": "fe80::1%eth0"}, {"certificateFingerprint": ""},
+                       {"host": "bad|host"}, {"seatToken": ""}, {"otherSeatToken": other}):
+            with self.assertRaises(ValueError):
+                make_invitation(dict(config, **change), 81)
+        private = self.root / "local-private"
+        private.mkdir(mode=0o700)
+        source = private / "seat.json"
+        source.write_text(json.dumps(config), encoding="utf-8")
+        if os.name != "nt":
+            source.chmod(0o600)
+        output = private / "invitation.txt"
+        write_private_invitation(source, output, 81, windows_private_acl_confirmed=True)
+        self.assertEqual(output.read_text(encoding="ascii"), one + "\n")
+        if os.name != "nt":
+            self.assertEqual(output.stat().st_mode & 0o777, 0o600)
+        with self.assertRaises(ValueError):
+            write_private_invitation(source, output, 81, windows_private_acl_confirmed=True)
+        with self.assertRaises(ValueError):
+            write_private_invitation(source, self.root / "source-fixture" / "invite.txt", 81,
+                                     windows_private_acl_confirmed=True)
 
     def test_reject_incomplete_or_invalid_reports(self):
         for mutate in (

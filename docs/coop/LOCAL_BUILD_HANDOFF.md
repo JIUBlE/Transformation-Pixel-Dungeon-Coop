@@ -82,6 +82,18 @@ adb -s <设备B序列号> reverse tcp:27182 tcp:27182
 
 分别安装 debug APK，主菜单打开“双人联机 → 原版地牢联机（开发版）”，输入 `127.0.0.1:27182`、席位、该席位 token。两人进入同一个服务端随机生成的首层，服务器等待两人连接后才推进存活玩家的 Actor。先不要连接 VPS。Java 服务端的可选强制 TLS 监听及证书指纹验证已有本机定向测试；公网部署仍属于后续，不能因 NAT 已配置就直接暴露本机端口。独立 ZIP 的运行方式见 [NATIVE_SERVER_RUNTIME.md](NATIVE_SERVER_RUNTIME.md)。
 
+### 私人联机邀请码（可选，使用实际 TLS 房间）
+
+新 APK 的“原版地牢联机 → 读取剪贴板邀请码”只在玩家主动点击时读取剪贴板，先验证邀请码与客户端协议版本、地址、端口、席位及必填 TLS SHA-256 指纹，然后显示地址/席位/指纹，请玩家确认。令牌不显示、不写入配置或日志、不在菜单自动连接；仍可手动连接。本机明文测试只能手动输入回环地址。邀请码是一项私人席位凭据，不能公开分享；不要把它打入 APK。
+
+在真实房间已经通过本地或获授权的远端 TLS 双席验收后，部署 agent 在源码目录外的私有目录，给每名玩家分别创建一份 JSON（精确六个字段：protocol、host、port、seat、certificateFingerprint、seatToken；仅含该席位令牌）。protocol 必须是当前固定提交中的 CoopNativeProtocol.VERSION；seat 为 0 或 1；指纹和令牌均为小写 64 位十六进制。在 POSIX 上配置文件权限 0600、输出目录 0700。在 Windows 上先确保配置文件及目录 ACL 仅允许当前用户，再附加 --windows-private-acl-confirmed。不要在命令行传入令牌。
+
+```bash
+python scripts/coop_make_invite.py --private-config <本人私有JSON路径> --output <本人私有邀请码文本路径>
+```
+
+脚本仅离线生成单席位文本、不打印邀请码、不覆盖文件、不连接 VPS。两份文本应分别私发对应玩家；玩家复制本人文件完整一行后，在游戏内读取并确认。TLS 指纹需与可信部署记录独立核对。清空使用后的系统剪贴板（由玩家自行决定），不要上传邀请码或 JSON。这不是发布或部署授权。
+
 ## 构建 Agent 应回传
 
 - Git 提交、JDK/SDK/Gradle 版本、完整构建与原生回归日志、debug APK 和 SHA-256。

@@ -3916,9 +3916,27 @@ public final class CoopRogueSmoke {
             CoopFirstShopSmoke.untilDue(r,h);
             int cell=ShadowCloneSmoke.safeCell(r,h,1,1);Rat enemy=CoopWandAreaSmoke.rat(r,cell,5000,5000);
             Actor.rebaseCoopActor(enemy,250f);r.party.refreshVision();
-            float before=blade.crystalDurability();
+            // ATTACK is a scheduled action, not a guarantee that the original
+            // accuracy/evasion roll hits. The CI fixture occasionally
+            // missed: no target HP loss, no owner damage, no Crystal wear.
+            // Exercise both outcomes explicitly using native Focus and a zero-
+            // evasion passive fixture; never alter actual attack/wear code.
+            Buff.affect(enemy,com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MonkEnergy.MonkAbility.Focus.FocusBuff.class);
+            float before=blade.crystalDurability();int hp=enemy.HP;
+            long dealt=r.party.combatStats().run(seat).dealt;
+            check(h.belongings.attackingWeapon()==blade,"actual owner physical Crystal weapon");
             act(r,h,Kind.ATTACK,enemy.id(),0,true);
-            check(blade.crystalDurability()<before,"actual owner native Crystal weapon attack consumes original wear");
+            check(enemy.HP==hp&&r.party.combatStats().run(seat).dealt==dealt&&blade.crystalDurability()==before,
+                    "original native evasion spends the real turn but does not damage or wear Crystal");
+            ShadowCloneThirdGearSmoke.remove(r,enemy);
+            CoopFirstShopSmoke.untilDue(r,h);
+            cell=ShadowCloneSmoke.safeCell(r,h,1,1);enemy=CoopWandAreaSmoke.rat(r,cell,5000,5000);
+            enemy.defenseSkill=0;Actor.rebaseCoopActor(enemy,250f);r.party.refreshVision();
+            before=blade.crystalDurability();hp=enemy.HP;dealt=r.party.combatStats().run(seat).dealt;
+            act(r,h,Kind.ATTACK,enemy.id(),0,true);
+            check(enemy.HP<hp&&r.party.combatStats().run(seat).dealt-dealt==hp-enemy.HP
+                    &&blade.crystalDurability()<before,
+                    "actual owner native Crystal weapon hit consumes original wear and attributes all real damage");
             ShadowCloneThirdGearSmoke.remove(r,enemy);
             return blade;
         }
