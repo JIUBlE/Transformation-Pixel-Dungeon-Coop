@@ -158,6 +158,45 @@ PUBLIC_COOP_PATHS = frozenset({
     "docs/coop/WAND_AUTHORITY.md",
     "server/coop/test_coop_server.py",
 })
+# Historical-only fixture objects classified in public diagnostic run 52721745767.
+# Exact path AND immutable blob: changed or reintroduced current files stay blocked.
+# Recheck the same test content against the classifier before accepting a historical object.
+HISTORICAL_FIXTURE_BLOBS = frozenset({
+    ("core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/actors/CoopCloneMultiplicitySmoke.java", "402e41197e372e4bc0d917a10982df00717dcf25"),
+    ("core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/actors/CoopGlyphAuraSmoke.java", "b13d8c8f7263168b345bf056a80e7a56e30ad725"),
+    ("core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/actors/CoopNovaReturnCrossSmoke.java", "0ca90a47814e564cc1d2ea6d98c7172e59ee6b45"),
+    ("core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/actors/CoopNovaReturnEntranceSmoke.java", "29da5e30d01bde5dd0eae1401b9a180eccc5d96d"),
+    ("core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/actors/CoopOvergrowthSmoke.java", "79e9fad11853558658709c6362b29146b84b3907"),
+    ("core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/actors/CoopUnblessedAscentSmoke.java", "3da6fe8bcaf29d28f45935ffbeac534754206824"),
+    ("core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/actors/CoopUnblessedAscentSmoke.java", "e235df69dcb026928066cbbfd379cdf27b2a2140"),
+    ("core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/actors/CoopUnblessedLandingSmoke.java", "226e8c63aad0669377cc960c28cd6b1c3f12ff4d"),
+    ("core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/actors/CoopUnblessedProductionSmoke.java", "722c896096e904b8c6d8ea3a85a89fdae4054689"),
+    ("core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/actors/CoopUnblessedProductionSmoke.java", "8737f0cff4d3bbc017a5c69516b0f5f65664a66c"),
+    ("core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/actors/CoopUnblessedProductionSmoke.java", "a4260850c4adde7ca241b0a02821df44cc4f066d"),
+    ("core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/actors/CoopWondrousDomainSmoke.java", "59bfb8e532e72817a2c3414a55de483a4aabc1f9"),
+    ("core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/actors/CoopWondrousDomainSmoke.java", "9ec36b73d604cd3da434c3bb6bc5c8b963a44b2f"),
+    ("core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/actors/CoopWondrousGlyphSmoke.java", "3902c23409e31430788a2f787191c8e427a64caa"),
+    ("core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/actors/CoopWondrousMetamorphSmoke.java", "87ad22de6863be0397811b1d2ac2322179beded4"),
+    ("core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/actors/CoopWondrousReturnSaveRejectSmoke.java", "4cc0101b00c4fd97034268e2630b9d60c26bd6b0"),
+    ("core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/actors/CoopWondrousReturnSaveRejectSmoke.java", "ad0f01d7266fd1e75e0a1464360b79866f2cf870"),
+    ("core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/actors/CoopWondrousReturnSmoke.java", "41e6cb1dcea32a9ef437d202358806fc29756c20"),
+    ("core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/actors/CoopWondrousWeaponSmoke.java", "d52d68ba40607652f53c5a7124cae020e817e6b7"),
+    ("core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/services/coop/CoopCloneMultiplicityNetworkSmoke.java", "849bf7fc6e56f44a9037b3cd92b953a8e7866453"),
+    ("core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/services/coop/CoopOvergrowthNetworkSmoke.java", "ed24aa40525a21cd2a291b4a6a03f456d1e882a5"),
+    ("core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/services/coop/CoopUnblessedAscentNetworkSmoke.java", "bb16b1773b8e205386088714ab0a64848d5584fe"),
+    ("core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/services/coop/CoopUnblessedProductionNetworkSmoke.java", "4f1675afc2fec33fd892b6a6a3748b8b79c22d9c"),
+    ("core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/services/coop/CoopWondrousDomainNetworkSmoke.java", "5cce99a4effae4b00c6e90796c42e84b15b4940d"),
+    ("core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/services/coop/CoopWondrousDomainNetworkSmoke.java", "f1a15a5dc22041b3dafdef72a70c88385094879f"),
+    ("core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/services/coop/CoopWondrousGlyphNetworkSmoke.java", "4ad188a0104b7c5f0ae6ac6e3c3bc925efff9a08"),
+    ("core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/services/coop/CoopWondrousMetamorphNetworkSmoke.java", "0775bf1073b2874858a48ddfbdd269e5775b38b5"),
+    ("core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/services/coop/CoopWondrousReturnNetworkSmoke.java", "83a6fcf209a5bb3eb48b26d211f9f00ddfec7e0f"),
+    ("core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/services/coop/CoopWondrousWeaponNetworkSmoke.java", "4dc7663f85cf3d3cd3a3ef775f8fd299a06784e5"),
+    ("desktop/src/test/java/com/shatteredpixel/shatteredpixeldungeon/desktop/CoopGraphicalUnblessedSmoke.java", "8bb708e7361d8f7bb33c7011e8d4c7c1710d4333"),
+    ("desktop/src/test/java/com/shatteredpixel/shatteredpixeldungeon/desktop/CoopGraphicalWondrousDisguiseSmoke.java", "c1e0f2c7c0c755a6a5fee8cf8a1f5c3890a1eeac"),
+    ("desktop/src/test/java/com/shatteredpixel/shatteredpixeldungeon/desktop/CoopGraphicalWondrousReturnSmoke.java", "8b5ece232411872a46ac15f087ce5d88b1aa62c4"),
+    ("desktop/src/test/java/com/shatteredpixel/shatteredpixeldungeon/desktop/CoopGraphicalWondrousWeaponFizzleSmoke.java", "0d7ab49c88f69cacf32da0f07e0e5d78efa06a52"),
+})
+
 ROOT_DOCUMENTS = {"AGENTS.md", "README.md", "PRIVACY.md"}
 SCRATCH_NAMES = {
     "%tmp", "customkeys.txt", "items_changed_zh.txt", "items_missing_ko.txt",
@@ -212,6 +251,18 @@ def git(*arguments):
     return subprocess.check_output(["git", "-c", "core.quotePath=false", *arguments])
 
 
+def reviewed_history_fixture(path, oid):
+    if (path, oid) not in HISTORICAL_FIXTURE_BLOBS:
+        return False
+    sys.dont_write_bytecode = True
+    from coop_history_fixture_audit import classify
+    if git("cat-file", "-t", oid).strip() != b"blob":
+        return False
+    if int(git("cat-file", "-s", oid)) > 2*1024*1024:
+        return False
+    return not classify(path, git("cat-file", "blob", oid))
+
+
 def scan(revision=None, history=False):
     if history:
         lines = git("rev-list", "--objects", "--all").decode("utf-8", "surrogateescape").splitlines()
@@ -226,6 +277,8 @@ def scan(revision=None, history=False):
             if not sep:
                 continue
             if path in public_trees and git("cat-file", "-t", oid).strip() == b"tree":
+                continue
+            if reviewed_history_fixture(path, oid):
                 continue
             paths.append(path)
     else:

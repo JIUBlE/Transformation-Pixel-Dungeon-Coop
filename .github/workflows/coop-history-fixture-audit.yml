@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - coop/v116-history-audit
+      - coop/v116-history-verified
   workflow_dispatch:
 permissions:
   contents: read

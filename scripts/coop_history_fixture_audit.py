@@ -98,6 +98,33 @@ def selftest():
     assert "non-test-size-or-binary" in classify(path,good+b"\0")
     assert classify(path,good+b'// 127.0.0.1')==[]
     print("PASS six synthetic historical-audit classifier checks")
+    # Exercise the exact object rule without writing synthetic objects to Git.
+    import sys
+    sys.dont_write_bytecode=True
+    import privacy_guard as guard
+    assert len(guard.HISTORICAL_FIXTURE_BLOBS)==33
+    assert all(guard.forbidden_path(p) for p in TARGETS)
+    path,oid=next(iter(guard.HISTORICAL_FIXTURE_BLOBS))
+    fixture=("package "+TARGETS[path]+";\npublic class "+PurePosixPath(path).stem+
+             " { public static void main(String[] argv){} }\n").encode()
+    original=guard.git
+    payload=[fixture]
+    def synthetic_git(*args):
+        assert args[-1]==oid
+        return {"-t":b"blob\n","-s":str(len(payload[0])).encode(),"blob":payload[0]}[args[1]]
+    guard.git=synthetic_git
+    try:
+        assert guard.reviewed_history_fixture(path,oid)
+        assert not guard.reviewed_history_fixture(path,"0"*40)
+        other=next(p for p in TARGETS if p!=path)
+        assert not guard.reviewed_history_fixture(other,oid)
+        payload[0]=fixture+b'// non-loopback endpoint 192.0.2.10'
+        assert not guard.reviewed_history_fixture(path,oid)
+        payload[0]=fixture+b'\nString token = "synthetic-test-example";'
+        assert not guard.reviewed_history_fixture(path,oid)
+    finally:guard.git=original
+    print("PASS exact historical hash-only guard checks; current paths remain blocked")
+
 
 if __name__=="__main__":
     import argparse
