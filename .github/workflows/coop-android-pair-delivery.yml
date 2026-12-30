@@ -55,7 +55,7 @@ jobs:
         run: |
           set -euo pipefail
           for seat in 0 1; do
-            xvfb-run -a --server-args="-screen 0 1920x1080x24" python3 scripts/coop_graphical_smoke.py --recall-fixture "seat$seat" --recall-checkpoint "core/build/coop-graphics/recall-$seat" --server core/build/distributions/tpd-coop-native-*.zip --classpath desktop/build/coop-graphics/classpath.txt
+            xvfb-run -a --server-args="-screen 0 1920x1080x24" python3 scripts/coop_graphical_smoke.py --recall-fixture "seat$seat" --recall-checkpoint "core/build/coop-graphics/recall-$seat/coop-room-v1.dat" --server core/build/distributions/tpd-coop-native-*.zip --classpath desktop/build/coop-graphics/classpath.txt
           done
   paired-local-install:
     if: github.ref_name == 'coop/android-pair-lost-cell-fix'
