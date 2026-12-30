@@ -38,6 +38,8 @@ jobs:
           java -Xmx600m -cp "$cp" "$main" read-active "${args[@]}" "$save/active"
           java -Xmx600m -cp "$cp" "$main" write-returned "${args[@]}" "$save/returned"
           java -Xmx600m -cp "$cp" "$main" read-returned "${args[@]}" "$save/returned"
+          java -Xmx600m -cp "$cp" "$main" wire-enter "${args[@]}"
+          java -Xmx600m -cp "$cp" "$main" wire-return "${args[@]}"
   ordinary:
     runs-on: ubuntu-22.04
     timeout-minutes: 45

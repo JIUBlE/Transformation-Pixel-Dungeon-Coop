@@ -325,7 +325,7 @@ public final class CoopTransitionSmoke {
             check(floor.heaps.get(cell)!=null&&floor.heaps.get(cell).peek() instanceof Gold
                     &&floor.heaps.get(cell).peek().quantity()==amount,"exact floor retained marker");
         }
-        static Fixture prepare(int seat,int quest)throws Exception{
+        static Fixture prepareMain(int seat,int quest)throws Exception{
             CoopGeneratedRun run=null;
             for(long seed=1;seed<=24&&run==null;seed++)for(int depth=12;depth<=14&&run==null;depth++){
                 CoopGeneratedRun attempt=CoopGeneratedRun.startMiningDiagnostic(seed,HeroClass.WARRIOR,HeroClass.MAGE,depth);
@@ -352,6 +352,14 @@ public final class CoopTransitionSmoke {
             given.setBoolean(null,true);
             com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith.Quest.pickaxe=null;
             int markerCell=dropMarker(main,entry.cell(),439);
+            return new Fixture(run,main,markerCell,-1,depth,seat);
+        }
+        static Fixture prepare(int seat,int quest)throws Exception{
+            Fixture initial=prepareMain(seat,quest);
+            CoopGeneratedRun run=initial.run;Level main=initial.main;
+            int depth=initial.depth,markerCell=initial.mainCell;
+            LevelTransition entry=stair(main,LevelTransition.Type.BRANCH_EXIT);
+            Item pick=run.party.heroes()[seat].belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.quest.Pickaxe.class);
             submit(run,seat,Kind.TRANSITION,entry.cell());
             check(run.party.votedTransition()==null,"one seat vote insufficient");
             run.party.inputs().setConnected(1-seat,false);
@@ -414,8 +422,108 @@ public final class CoopTransitionSmoke {
             b.put("id0",f.run.party.heroes()[0].id());b.put("id1",f.run.party.heroes()[1].id());
             return b;
         }
+        private static final class WireSeat implements AutoCloseable{
+            final CoopNativeClient client;
+            final java.util.HashMap<Long,Boolean> acknowledgements=new java.util.HashMap<>();
+            WireSeat(int port,int slot,String token){client=new CoopNativeClient("127.0.0.1",port,"",slot,token);}
+            com.badlogic.gdx.utils.JsonValue frame(){return client.latest();}
+            void pump(){
+                for(int i=0;i<256;i++){
+                    com.badlogic.gdx.utils.JsonValue p=client.poll();
+                    if(p==null)break;
+                    String type=p.getString("type");
+                    check(!"transport_error".equals(type),"actual TCP transport failure");
+                    check(!"status".equals(type)||!"NATIVE_FAILURE".equals(p.getString("code","")),"authority native failure");
+                    if("input_ack".equals(type))acknowledgements.put(p.getLong("sequence"),p.getBoolean("queued"));
+                }
+            }
+            boolean ack(long seq){return Boolean.TRUE.equals(acknowledgements.get(seq));}
+            @Override public void close(){client.close();}
+        }
+        static void waitWire(java.util.function.BooleanSupplier checkReady,WireSeat... clients)throws Exception{
+            long until=System.nanoTime()+15_000_000_000L;
+            while(System.nanoTime()<until){
+                for(WireSeat seat:clients)seat.pump();
+                if(checkReady.getAsBoolean())return;
+                Thread.sleep(10);
+            }
+            throw new AssertionError("actual TCP branch state timeout");
+        }
+        static boolean stableWire(WireSeat a,WireSeat b){
+            return a.client.ready()&&b.client.ready()&&!a.frame().getBoolean("paused")&&!b.frame().getBoolean("paused")
+                    &&a.frame().getString("stream").equals(b.frame().getString("stream"))
+                    &&a.frame().getLong("revision")==b.frame().getLong("revision")
+                    &&a.frame().getLong("inputEpoch")==b.frame().getLong("inputEpoch");
+        }
+        static void wire(int seat,int quest,boolean entering)throws Exception{
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);
+            java.util.concurrent.atomic.AtomicReference<Throwable> error=new java.util.concurrent.atomic.AtomicReference<>();
+            int[] proof=new int[4];
+            Thread auth=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-mine-wire-"),"0.3.2fix1",1006);
+                    Fixture f=entering?prepareMain(seat,quest):prepare(seat,quest);
+                    try(CoopGeneratedRun run=f.run){
+                        LevelTransition t=stair(run.floor,entering?LevelTransition.Type.BRANCH_EXIT:LevelTransition.Type.BRANCH_ENTRANCE);
+                        if(!entering)place(run,t);
+                        untilHero(run);
+                        run.party.inputs().invalidateWorldInput();
+                        proof[0]=t.cell();proof[1]=f.depth;
+                        Hero[] heroes=run.party.heroes();proof[2]=heroes[0].id();proof[3]=heroes[1].id();
+                        Item pick=heroes[seat].belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.quest.Pickaxe.class);
+                        ready.countDown();server.serve(run);
+                        check(Dungeon.branch==(entering?1:0)&&Dungeon.depth==f.depth&&run.party.heroes()[0]==heroes[0]
+                                &&run.party.heroes()[1]==heroes[1],"actual authoritative TCP branch transition settled same party");
+                        marker(f.main,f.mainCell,439);
+                        if(entering)check(run.floor!=f.main&&run.floor instanceof com.shatteredpixel.shatteredpixeldungeon.levels.MiningLevel
+                                &&heroes[seat].belongings.contains(pick),"native mine and exact pick carried");
+                        else check(run.floor==f.main&&com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith.Quest.pickaxe==pick
+                                &&com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith.Quest.favor==1750,
+                                "actual TCP return consumed ore and returned exact pick once");
+                    }
+                }catch(Throwable t){error.set(t);ready.countDown();server.close();}
+            },"mining-native-authority");auth.start();
+            try{
+                check(ready.await(40,java.util.concurrent.TimeUnit.SECONDS),"real mine wire fixture ready");
+                if(error.get()!=null)throw new AssertionError("real mine wire fixture",error.get());
+                try(WireSeat a=new WireSeat(server.port(),0,t0);WireSeat b=new WireSeat(server.port(),1,t1)){
+                    WireSeat first=seat==0?a:b,other=seat==0?b:a;
+                    waitWire(()->stableWire(a,b),a,b);
+                    int from=entering?0:1,to=1-from;
+                    long generation=first.frame().getLong("floorGeneration");
+                    String stream=first.frame().getString("stream");
+                    check(a.frame().getInt("branch")==from&&b.frame().getInt("branch")==from,"real original branch wire snapshot");
+                    long one=first.client.submit(Kind.TRANSITION,proof[0],0);
+                    check(one>=0,"first actual TCP vote");
+                    String voteField=seat==0?"firstTransitionVote":"secondTransitionVote";
+                    waitWire(()->first.ack(one)&&first.frame().getInt(voteField)==proof[0],a,b);
+                    check(a.frame().getInt("branch")==from&&b.frame().getInt("branch")==from,"one authenticated seat cannot cross branch");
+                    long two=other.client.submit(Kind.TRANSITION,proof[0],0);
+                    check(two>=0,"second actual TCP vote");
+                    waitWire(()->other.ack(two)&&stableWire(a,b)&&a.frame().getInt("branch")==to&&b.frame().getInt("branch")==to,a,b);
+                    check(a.frame().getInt("depth")==proof[1]&&b.frame().getInt("depth")==proof[1]
+                            &&a.frame().getLong("floorGeneration")==generation+1
+                            &&b.frame().getLong("floorGeneration")==generation+1
+                            &&!a.frame().getString("stream").equals(stream),"same depth but actual new branch stream on both clients");
+                    for(int i=0;i<2;i++){
+                        int expected=proof[2+i];boolean observed=false;
+                        for(com.badlogic.gdx.utils.JsonValue e:a.frame().get("entities"))if(e.getInt("slot",-1)==i&&e.getInt("id")==expected)observed=true;
+                        check(observed,"actual preserved hero identity in branch frame");
+                    }
+                }
+            }finally{server.close();auth.join(12000);}
+            check(!auth.isAlive(),"native authority stopped");
+            if(error.get()!=null)throw new AssertionError(error.get());
+        }
         public static void main(String[] args)throws Exception{
             String mode=args[0];int seat=Integer.parseInt(args[1]),quest=Integer.parseInt(args[2]);
+            if(mode.startsWith("wire-")){
+                wire(seat,quest,mode.equals("wire-enter"));
+                System.out.println("PASS actual TCP mining "+mode+" seat="+seat+" quest="+quest);
+                return;
+            }
             CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-coop-mine-"),"0.3.2fix1",1006);
             if(mode.startsWith("read")){
                 com.watabou.utils.Bundle b;

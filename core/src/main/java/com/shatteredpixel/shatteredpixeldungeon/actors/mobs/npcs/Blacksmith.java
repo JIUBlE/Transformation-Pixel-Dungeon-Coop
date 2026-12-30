@@ -690,7 +690,7 @@ public class Blacksmith extends NPC {
                 throw new IllegalStateException("Invalid cooperative mining completion");
             Hero owner=coopMiningPickOwner(party);
             Pickaxe pick=owner.belongings.getItem(Pickaxe.class);
-            if(pick==null)throw new IllegalStateException("Pickaxe not accessible");
+            if(pick==null||pick.getClass()!=Pickaxe.class)throw new IllegalStateException("Pickaxe not accessible");
             long goldCount=0;
             for(Hero h:party.heroes())for(DarkGold gold:h.belongings.getAllItems(DarkGold.class))
                 goldCount+=gold.quantity();

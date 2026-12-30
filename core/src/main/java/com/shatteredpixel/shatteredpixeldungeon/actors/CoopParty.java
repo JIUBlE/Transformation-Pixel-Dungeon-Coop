@@ -1849,9 +1849,15 @@ public final class CoopParty implements AutoCloseable {
                 com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition.Type.BRANCH_EXIT;
         com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition.Type exit=
                 com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition.Type.BRANCH_ENTRANCE;
-        if(Dungeon.branch==0)return floor.getClass()==com.shatteredpixel.shatteredpixeldungeon.levels.CavesLevel.class
-                &&t.type==entry&&t.destType==exit&&t.destBranch==1
-                &&!com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith.Quest.started();
+        if(Dungeon.branch==0){
+            if(floor.getClass()!=com.shatteredpixel.shatteredpixeldungeon.levels.CavesLevel.class
+                    ||t.type!=entry||t.destType!=exit||t.destBranch!=1
+                    ||com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith.Quest.started())return false;
+            // Native entry also requires the actual live quest giver.
+            for(Mob mob:floor.mobs)if(mob.getClass()==com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith.class
+                    &&mob.isAlive()&&Actor.findById(mob.id())==mob)return true;
+            return false;
+        }
         return Dungeon.branch==1&&floor.getClass()==com.shatteredpixel.shatteredpixeldungeon.levels.MiningLevel.class
                 &&t.type==exit&&t.destType==entry&&t.destBranch==0
                 &&com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith.Quest.started();
