@@ -40,8 +40,40 @@ import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 
 public class Freezing extends OwnedFlame {
+    // A bottle can break synchronously while this very blob is walking
+    // its old grid. Native Blob.seed writes cur (and changes volume), which
+    // would lose already-scanned cells at the upcoming cur/off swap.
+    // Cooperative shatter appends to the next native grid exactly once.
+    private transient boolean coopEvolving;
+    private transient int[] pendingCold,pendingCasters;
+
     public static Freezing seedFromCast(int cell,int amount,Char caster){
+        Freezing current=(Freezing)Dungeon.level.blobs.get(Freezing.class);
+        if(CoopParty.active()!=null&&current!=null&&current.coopEvolving){
+            current.queueCold(cell,amount,caster);
+            return current;
+        }
         return seedOwned(cell,amount,Freezing.class,caster);
+    }
+    private void queueCold(int cell,int amount,Char caster){
+        if(amount<=0)return;
+        if(!Dungeon.level.insideMap(cell))throw new IllegalArgumentException("Invalid cold shatter seed");
+        if(pendingCold==null){pendingCold=new int[cur.length];pendingCasters=new int[cur.length];}
+        int id=CoopParty.active().contains(caster)?caster.id():0;
+        if(pendingCold[cell]==0)pendingCasters[cell]=id;
+        else if(pendingCasters[cell]!=id)pendingCasters[cell]=0;
+        pendingCold[cell]+=amount;
+    }
+    private void commitPendingCold(){
+        if(pendingCold==null)return;
+        for(int cell=0;cell<pendingCold.length;cell++)if(pendingCold[cell]>0){
+            int id=pendingCasters[cell];
+            int source=off[cell]==0?id:casterAt(cell)==id?id:0;
+            if(source>0&&casters==null)casters=new int[cur.length];
+            if(casters!=null)casters[cell]=source;
+            off[cell]+=pendingCold[cell];volume+=pendingCold[cell];
+            area.union(cell%Dungeon.level.width(),cell/Dungeon.level.width());
+        }
     }
 
 	/** Releases one frost potion's worth of cold around a cell on the active level. */
@@ -62,6 +94,14 @@ public class Freezing extends OwnedFlame {
 	
 	@Override
 	protected void evolve() {
+        if(CoopParty.active()==null){evolveNative();return;}
+        coopEvolving=true;
+        java.util.Arrays.fill(off,0);
+        try{evolveNative();commitPendingCold();}
+        finally{coopEvolving=false;pendingCold=null;pendingCasters=null;}
+    }
+
+    private void evolveNative() {
 		
 		int cell;
 		
