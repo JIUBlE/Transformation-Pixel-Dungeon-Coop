@@ -897,10 +897,24 @@ public final class CoopTalismanNetworkSmoke {
                 try{
                     CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-private-return-npc-"),"0.3.2fix1",1006);
                     long seed=com.shatteredpixel.shatteredpixeldungeon.actors.CoopDwarfKingRecoverySmoke.seed();
-                    try(CoopGeneratedRun run=hard?CoopGeneratedRun.startVisionDiagnostic(seed,HeroClass.WARRIOR,HeroClass.MAGE)
-                            :CoopGeneratedRun.start(seed,HeroClass.WARRIOR,HeroClass.MAGE)){
-                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopDwarfKingRecoverySmoke.privateReturnD24(run);
-                        id[0]=com.shatteredpixel.shatteredpixeldungeon.actors.CoopHuntressSmoke.GreatShoperConsentSmoke.prepare(run,seat);
+                    // Execute the original shared-mode route fixture and
+                    // set only an isolated checkpoint's diagnostic policy.
+                    com.watabou.utils.Bundle fixture;
+                    try(CoopGeneratedRun route=CoopGeneratedRun.start(seed,HeroClass.WARRIOR,HeroClass.MAGE)){
+                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopDwarfKingRecoverySmoke.privateReturnD24(route);
+                        id[0]=com.shatteredpixel.shatteredpixeldungeon.actors.CoopHuntressSmoke.GreatShoperConsentSmoke.prepare(route,seat);
+                        fixture=route.checkpoint();
+                    }
+                    if(hard){
+                        com.watabou.utils.Bundle state=fixture.getBundle("party");
+                        com.watabou.utils.Bundle seen=new com.watabou.utils.Bundle();
+                        seen.put("seat0",new String[0]);seen.put("seat1",new String[0]);
+                        state.put("private_vision",true);state.put("personal_type_knowledge",seen);
+                        fixture.put("party",state);
+                    }
+                    try(CoopGeneratedRun run=hard?CoopGeneratedRun.restoreVisionDiagnostic(fixture):CoopGeneratedRun.restore(fixture)){
+                        check(run.party.privateVision()==hard&&run.party.eligibleReturnBoss(0)==id[0]
+                                &&run.party.eligibleReturnBoss(1)==id[0],"native restored visible return merchant under selected policy");
                         com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.ShopBoss npc=
                                 (com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.ShopBoss)
                                         com.shatteredpixel.shatteredpixeldungeon.actors.Actor.findById(id[0]);
