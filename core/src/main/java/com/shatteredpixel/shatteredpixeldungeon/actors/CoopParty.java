@@ -1819,6 +1819,9 @@ public final class CoopParty implements AutoCloseable {
         return canTrade(h)&&!hasPendingRead(h)
                 &&com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.DamageGear.canFixForCoop(h,item);
     }
+    public boolean ankhBlessAllowed(Hero h,Item item){
+        return canTrade(h)&&!hasPendingRead(h)&&com.shatteredpixel.shatteredpixeldungeon.items.Ankh.canBlessForCoop(h,item);
+    }
     public boolean torchAllowed(Hero h,Item item){
         return canTrade(h)&&!hasPendingRead(h)&&Torch.canLightForCoop(h,item);
     }
@@ -1869,6 +1872,7 @@ public final class CoopParty implements AutoCloseable {
         if(kind.alchemyAction())return CoopAlchemy.canUse(this,h,kind,cell,quantity);
         if(kind==Kind.RAVENS_INSPECT)return quantity==0&&ravenInspectCost(h,quickSlotItem(h,cell))>0;
         if(kind==Kind.FIX_DAMAGE_GEAR)return quantity==0&&damageGearFixAllowed(h,quickSlotItem(h,cell));
+        if(kind==Kind.BLESS_ANKH)return quantity==0&&ankhBlessAllowed(h,quickSlotItem(h,cell));
         if(kind==Kind.LIGHT_TORCH)return quantity==0&&torchAllowed(h,quickSlotItem(h,cell));
         if(kind==Kind.LOAD_TATTEKI){
             Item gun=quickSlotItem(h,cell);
@@ -2074,6 +2078,13 @@ public final class CoopParty implements AutoCloseable {
             Item item=quickSlotItem(h,cell);
             if(!(item instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.DamageGear)
                     ||!((com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.DamageGear)item).fixForCoop(h))return false;
+            itemAccess.invalidate(item);
+            return true;
+        }
+        if(kind==Kind.BLESS_ANKH){
+            Item item=quickSlotItem(h,cell);
+            if(!(item instanceof com.shatteredpixel.shatteredpixeldungeon.items.Ankh)
+                    ||!((com.shatteredpixel.shatteredpixeldungeon.items.Ankh)item).blessForCoop(h))return false;
             itemAccess.invalidate(item);
             return true;
         }

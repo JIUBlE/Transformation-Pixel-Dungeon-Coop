@@ -210,6 +210,7 @@ final class CoopItemAccess {
                 && (item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.Torch.class||item instanceof Food||item instanceof Scroll||item instanceof Potion
                 ||item instanceof com.shatteredpixel.shatteredpixeldungeon.plants.Plant.Seed
                 ||item instanceof com.shatteredpixel.shatteredpixeldungeon.items.stones.Runestone
+                ||item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.Ankh.class&&item.quantity()==1
                 ||item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.quest.GooBlob.class
                 ||inertBomb(item)
                 ||item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.Honeypot.class

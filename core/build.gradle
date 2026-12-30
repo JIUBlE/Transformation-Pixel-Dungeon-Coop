@@ -4171,3 +4171,33 @@ tasks.register('runCoopWaterWellSmoke') {
     }
 }
 tasks.named('runCoopHuntressSmoke') { dependsOn tasks.named('runCoopWaterWellSmoke') }
+
+/** Original native personal Ankh action, physical well/pickup, lethal damage and reconnect. */
+tasks.register('runCoopAnkhSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        ['0','1'].each { seat ->
+            def room = java.nio.file.Files.createTempDirectory('tpd-ankh-room-').toFile()
+            try {
+                ['write','read'].each { phase ->
+                    javaexec {
+                        classpath = sourceSets.test.runtimeClasspath
+                        mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopHuntressSmoke$AnkhSmoke'
+                        workingDir = rootProject.projectDir
+                        args seat, phase, room.absolutePath
+                        systemProperty 'file.encoding','UTF-8'
+                    }
+                }
+            } finally { delete room }
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke$AnkhNetworkSmoke'
+                workingDir = rootProject.projectDir
+                args seat
+                systemProperty 'file.encoding','UTF-8'
+            }
+        }
+    }
+}
+tasks.named('runCoopHuntressSmoke') { dependsOn tasks.named('runCoopAnkhSmoke') }

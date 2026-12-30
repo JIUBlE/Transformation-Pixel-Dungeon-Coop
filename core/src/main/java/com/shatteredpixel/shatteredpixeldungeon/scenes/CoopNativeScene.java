@@ -1221,6 +1221,7 @@ public final class CoopNativeScene extends PixelScene {
             case "ALCHEMY_REASON":return "理智炼金";
             case "FIX_DAMAGE_GEAR":return Messages.get(com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.DamageGear.class,"ac_fix");
             case "LIGHT_TORCH":return "点燃火把";
+            case "BLESS_ANKH":return "祝福十字架";
             case "READ_SCROLL":case "READ_TARGET_SCROLL":case "RESOLVE_PENDING_SCROLL":case "CANCEL_PENDING_SCROLL":return "读卷";
             case "STEAL_OFFER":return "偷窃商品";
             case "STEAL_ENEMY":return "扒窃";
@@ -1599,6 +1600,10 @@ public final class CoopNativeScene extends PixelScene {
     }
     public void beginDragonBreath(int handle){
         beginZap(handle,"GROUND");aimedKind=Kind.DRAGON_BREATH;notice="选择本人视野内的喷吐方向，取消键退出；注意当前友伤设置";
+    }
+    public void beginAnkhWell(int handle){
+        beginZap(handle,"GROUND");aimedKind=Kind.THROW_ITEM;
+        notice="选择本人可见且无占用的生命之井，祝福后拾回十字架";
     }
     public void beginWaterskinWell(int handle){
         beginZap(handle,"GROUND");aimedKind=Kind.THROW_ITEM;

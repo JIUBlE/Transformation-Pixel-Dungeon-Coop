@@ -599,6 +599,11 @@ public final class CoopNativeClient implements AutoCloseable {
             JsonValue torch=item.get("torchAllowed");
             if(torch==null||!torch.isBoolean()||torch.asBoolean()&&!"Torch".equals(throwType))
                 throw new IllegalArgumentException("native torch permission");
+            JsonValue ankhBless=item.get("ankhBlessAllowed"),ankhBlessed=item.get("ankhBlessed");
+            if(ankhBless==null||!ankhBless.isBoolean()||ankhBlessed==null||!ankhBlessed.isBoolean()
+                    ||(ankhBless.asBoolean()||ankhBlessed.asBoolean())&&(!"Ankh".equals(throwType)||item.getInt("quantity")!=1||item.getBoolean("equipped"))
+                    ||ankhBless.asBoolean()&&ankhBlessed.asBoolean())
+                throw new IllegalArgumentException("native personal ankh blessing permission");
             JsonValue raven=item.get("ravenInspectCost");
             if(raven==null||!raven.isLong()||(raven.asLong()!=0&&raven.asLong()!=20&&raven.asLong()!=30)
                     ||raven.asLong()>0&&(item.getBoolean("curseKnown")||throwType!=null&&!throwType.isEmpty()))

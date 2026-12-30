@@ -1,5 +1,13 @@
 package com.shatteredpixel.shatteredpixeldungeon.actors;
 
+import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
+import com.shatteredpixel.shatteredpixeldungeon.levels.traps.RockfallTrap;
+import com.shatteredpixel.shatteredpixeldungeon.items.Waterskin;
+import com.shatteredpixel.shatteredpixeldungeon.items.Ankh;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Invulnerability;
+import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.WaterOfHealth;
+import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
+import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Invisibility;
@@ -1259,6 +1267,84 @@ public final class CoopHuntressSmoke {
                 else {drink(r,seat);shieldAndFull(r,seat);}
             }
             System.out.println("PASS actual native physical dew, own water volume, timing and private inventory seat="+seat+" mode="+mode);
+        }
+    }
+
+    /** Actual native Ankh owner mechanics and resurrection. */
+    public static final class AnkhSmoke {
+        public static Ankh get(Hero hero,boolean blessed){
+            for(Ankh a:hero.belongings.getAllItems(Ankh.class))if(a.isBlessed()==blessed)return a;
+            return null;
+        }
+        public static int fixture(CoopGeneratedRun r,int seat){
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            CoopTransitionSmoke.clearThreats(r);int c=CoopWandAreaSmoke.blastCenter(r);
+            CoopFirstShopSmoke.moveFixture(r,h,c-1);CoopFirstShopSmoke.moveFixture(r,peer,c+r.floor.width());
+            h.talents.get(0).put(Talent.MILITARY_WATERSKIN,1);
+            CoopHuntressSmoke.WaterskinSmoke.skin(h).volume=24;
+            CoopHuntressSmoke.WaterskinSmoke.skin(peer).volume=20;
+            check(new Ankh().collect(h.belongings.backpack)&&new Ankh().collect(peer.belongings.backpack),"physical native item fixture both seats");
+            Level.set(c,Terrain.WELL);GameScene.add(Blob.seed(c,1,WaterOfHealth.class));
+            r.party.refreshVision();return c;
+        }
+        private static void bless(CoopGeneratedRun r,int seat){
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            Waterskin water=CoopHuntressSmoke.WaterskinSmoke.skin(h),other=CoopHuntressSmoke.WaterskinSmoke.skin(peer);
+            Ankh item=get(h,false);int id=handle(r,h,item);check(id>0,"owner capability");
+            CoopEquipmentSmoke.act(r,peer,Kind.BLESS_ANKH,id,0,false);
+            water.volume=19;CoopEquipmentSmoke.act(r,h,Kind.BLESS_ANKH,id,0,false);
+            check(!item.isBlessed()&&water.volume==19&&other.volume==20,"no cross-owner or underfunded blessing");
+            water.volume=24;CoopConsumableSmoke.waitDue(r,h);
+            float before=Actor.absoluteTime()+h.cooldown(),peerTime=Actor.absoluteTime()+peer.cooldown();
+            CoopEquipmentSmoke.act(r,h,Kind.BLESS_ANKH,handle(r,h,item),0,true);
+            check(item.isBlessed()&&water.volume==4&&other.volume==20&&get(peer,false)!=null,
+                    "original own 20 decreases despite capacity35");
+            check(Math.abs(Actor.absoluteTime()+h.cooldown()-before-1f)<.001f
+                    &&Math.abs(Actor.absoluteTime()+peer.cooldown()-peerTime)<.001f,"one actual native action, peer clock untouched");
+            CoopEquipmentSmoke.act(r,h,Kind.BLESS_ANKH,handle(r,h,item),0,false);
+            check(water.volume==4,"already blessed cannot pay again");
+        }
+        private static void well(CoopGeneratedRun r,int seat,int c){
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            Ankh unit=new Ankh();check(unit.collect(h.belongings.backpack),"second physical unblessed ankh");
+            int id=handle(r,h,unit);
+            CoopEquipmentSmoke.act(r,h,Kind.THROW_ITEM,id,c,true);
+            check(unit.isBlessed()&&r.floor.map[c]==Terrain.EMPTY_WELL&&Blob.volumeAt(c,WaterOfHealth.class)==0
+                    &&r.floor.heaps.get(c).peek()==unit&&r.party.ownerOf(unit)==null,"native well blesses physical item independently");
+            CoopFirstShopSmoke.moveFixture(r,peer,c);
+            int ground=-1;for(CoopWorldJournal.HeapView hview:r.driver.journal().snapshot(1-seat).visibleHeaps)
+                if(hview.cell==c){ground=hview.itemHandle;check(hview.pickupSlotMask==3,"ordinary ankh freely transferable to either seat");}
+            check(ground>0,"actual ground item handle");
+            CoopEquipmentSmoke.act(r,peer,Kind.PICKUP_ITEM,ground,0,true);
+            check(get(peer,true)==unit&&r.party.ownerOf(unit)==peer&&CoopHuntressSmoke.WaterskinSmoke.skin(h).volume==4,"native shared physical blessed ankh custody, no water charge from well");
+        }
+        private static void lethal(CoopGeneratedRun r,int seat){
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            Ankh own=get(h,true),other=get(peer,true);
+            check(own!=null&&other!=null&&get(peer,false)!=null,"independent blessed and unblessed post-checkpoint items");
+            int hp=peer.HP,before=Statistics.ankhsUsed;
+            h.HP=1;h.damage(h.HT*4,new RockfallTrap(),DamageTag.UNAVOIDABLE);
+            check(r.party.life(seat)==CoopParty.Life.ACTIVE&&h.HP==h.HT/4&&get(h,true)==null
+                    &&h.buff(Invulnerability.class)!=null&&Statistics.ankhsUsed==before+1,"actual Hero.damage/die native blessed ankh consumes only own and revives at quarter HP");
+            check(peer.HP==hp&&get(peer,true)==other&&CoopHuntressSmoke.WaterskinSmoke.skin(peer).volume==20,"partner not consumed or healed");
+            Buff.detach(h,Invulnerability.class);h.HP=1;
+            h.damage(h.HT*4,new RockfallTrap(),DamageTag.UNAVOIDABLE);
+            check(r.party.life(seat)==CoopParty.Life.DOWNED&&get(peer,true)==other,"without own blessed ankh ordinary team rescue applies");
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String mode=args[1];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-native-ankh-"),"0.3.2fix1",1006);
+            if("read".equals(mode)){
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]));CoopGeneratedRun r=CoopGeneratedRun.restore(store.read())){
+                    for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                    check(CoopHuntressSmoke.WaterskinSmoke.skin(r.party.heroes()[seat]).volume==4,"original own water saved");lethal(r,seat);
+                }
+            }else try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.HUNTRESS,HeroClass.HUNTRESS)){
+                int c=fixture(r,seat);bless(r,seat);well(r,seat,c);
+                if("write".equals(mode))try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){store.write(r.checkpoint());}
+                else lethal(r,seat);
+            }
+            System.out.println("PASS native actual personal ankh blessing, health well custody and lethal resurrection seat="+seat+" "+mode);
         }
     }
 }

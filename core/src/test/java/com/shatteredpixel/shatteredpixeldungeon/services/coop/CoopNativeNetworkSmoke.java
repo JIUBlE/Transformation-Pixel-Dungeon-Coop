@@ -3132,4 +3132,69 @@ public final class CoopNativeNetworkSmoke {
             full();
         }
     }
+
+    public static final class AnkhNetworkSmoke {
+        private static JsonValue item(Remote r,String kind) {return FreemanStarterNetworkSmoke.item(r,kind);}
+        private static int blessed(Remote r){
+            int n=0;for(JsonValue row:r.f().get("inventory"))if("Ankh".equals(row.getString("knownType",""))&&row.getBoolean("ankhBlessed"))n++;
+            return n;
+        }
+        private static void act(Remote a,Remote b,int seat,Kind kind,int target,int value,boolean valid)throws Exception{
+            FreemanStarterNetworkSmoke.due(a,b,seat);Remote r=seat==0?a:b,p=seat==0?b:a;
+            int id=player(r.f(),seat).getInt("id");long rev=r.f().getLong("revision");
+            float start=player(r.f(),seat).getFloat("nextTime"),other=player(r.f(),1-seat).getFloat("nextTime");
+            long seq=r.client.submit(kind,target,value);check(seq>=0,"actual submitted "+kind);
+            if(!valid){await(()->r.rejected(seq)||r.ack(seq,false),a,b);return;}
+            await(()->FractionalClockNetworkSmoke.receipt(r,id,kind,rev)!=null&&FractionalClockNetworkSmoke.receipt(p,id,kind,rev)!=null,a,b);
+            if(kind==Kind.BLESS_ANKH){
+                JsonValue x=FractionalClockNetworkSmoke.receipt(r,id,kind,rev),y=FractionalClockNetworkSmoke.receipt(p,id,kind,rev);
+                FractionalClockNetworkSmoke.checkViews(x,y);
+                check(x.get("event").getLong("inputSequence")==seq&&y.get("event").getLong("inputSequence")==-1&&
+                        x.get("event").getInt("targetId")==-1&&y.get("event").getInt("targetId")==-1,"private handle never disclosed");
+                check(Math.abs(player(x,seat).getFloat("nextTime")-start-1f)<.001f&&
+                        Math.abs(player(x,1-seat).getFloat("nextTime")-other)<.001f,"one original turn only");
+            }
+            await(()->stable(a,b),a,b);
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);AtomicReference<Throwable> failure=new AtomicReference<>();
+            java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);int[] c={-1};
+            Thread auth=new Thread(()->{try{
+                CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-native-ankh-wire-"),"0.3.2fix1",1006);
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.HUNTRESS,HeroClass.HUNTRESS)){
+                    c[0]=com.shatteredpixel.shatteredpixeldungeon.actors.CoopHuntressSmoke.AnkhSmoke.fixture(r,seat);
+                    ready.countDown();server.serve(r);
+                }
+            }catch(Throwable t){failure.set(t);ready.countDown();server.close();}},"native-ankh-authority");auth.start();
+            try{
+                check(ready.await(45,java.util.concurrent.TimeUnit.SECONDS)&&failure.get()==null,"native ankh fixture");
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                    Remote r=seat==0?a:b,p=seat==0?b:a;
+                    FreemanStarterNetworkSmoke.due(a,b,seat);
+                    JsonValue own=item(r,"Ankh"),other=item(p,"Ankh");
+                    check(own!=null&&other!=null&&own.getInt("handle")!=other.getInt("handle")&&own.getBoolean("ankhBlessAllowed")
+                          &&item(r,"Waterskin").getString("displayName").contains("24/35"),"own original private capability");
+                    act(a,b,1-seat,Kind.BLESS_ANKH,own.getInt("handle"),0,false);
+                    act(a,b,seat,Kind.BLESS_ANKH,own.getInt("handle"),0,true);
+                    check(blessed(r)==1&&blessed(p)==0&&item(r,"Waterskin").getString("displayName").contains("4/35")&&
+                        item(p,"Waterskin").getString("displayName").contains("20/20"),"actual native individual consumption");
+                    act(a,b,seat,Kind.BLESS_ANKH,item(r,"Ankh").getInt("handle"),0,false);
+                    act(a,b,1-seat,Kind.THROW_ITEM,item(p,"Ankh").getInt("handle"),c[0],true);
+                    JsonValue heap=FreemanStarterNetworkSmoke.heap(r,c[0]);
+                    check(heap!=null&&heap.getInt("pickupSlotMask")==3&&item(p,"Ankh")==null,"native blessed physical shared heap");
+                    act(a,b,seat,Kind.CELL,c[0],0,true);
+                    act(a,b,seat,Kind.PICKUP_ITEM,FreemanStarterNetworkSmoke.heap(r,c[0]).getInt("itemHandle"),0,true);
+                    check(blessed(r)==2&&blessed(p)==0&&item(r,"Waterskin").getString("displayName").contains("4/35"),"actual transfer without second dew consumption");
+                    r.close();await(()->p.f().getBoolean("paused"),p);
+                    try(Remote resumed=new Remote(server.port(),seat,seat==0?t0:t1)){
+                        await(()->stable(resumed,p)&&resumed.client.ready(),resumed,p);
+                        check(blessed(resumed)==2&&blessed(p)==0&&item(resumed,"Waterskin").getString("displayName").contains("4/35"),"actual private reconnect preserves physical items");
+                    }
+                }
+            }finally{server.close();auth.join(10000);}
+            if(failure.get()!=null)throw new AssertionError(failure.get());
+            System.out.println("PASS actual dual TCP native independent Ankh blessing, well throw, physical transfer and reconnect seat="+seat);
+        }
+    }
 }

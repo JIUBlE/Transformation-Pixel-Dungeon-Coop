@@ -380,7 +380,8 @@ public class Item implements Bundlable {
                 &&(cls==com.shatteredpixel.shatteredpixeldungeon.items.food.Food.class
                 ||cls==com.shatteredpixel.shatteredpixeldungeon.items.food.SmallRation.class
                 ||cls==com.shatteredpixel.shatteredpixeldungeon.items.food.Pasty.class
-                ||cls==Waterskin.class&&((Waterskin)this).canThrowToCoopWell(owner));
+                ||cls==Waterskin.class&&((Waterskin)this).canThrowToCoopWell(owner)
+                ||cls==Ankh.class&&((Ankh)this).canWellBlessForCoop());
     }
 
     public final boolean coopCanGroundThrow(Hero owner,int cell){
@@ -389,7 +390,7 @@ public class Item implements Bundlable {
                 ||!owner.fieldOfView[cell]||Actor.findChar(cell)!=null
                 ||Dungeon.level.pit[cell]||Dungeon.level.traps.get(cell)!=null)return false;
         Heap heap=Dungeon.level.heaps.get(cell);
-        if(getClass()==Waterskin.class)return heap==null
+        if(getClass()==Waterskin.class||getClass()==Ankh.class)return heap==null
                 &&Dungeon.level.map[cell]==Terrain.WELL
                 &&Blob.volumeAt(cell,WaterOfHealth.class)>0&&throwPos(owner,cell)==cell;
         if(!Dungeon.level.passable[cell]||Dungeon.level.map[cell]==Terrain.WELL)return false;
@@ -413,7 +414,7 @@ public class Item implements Bundlable {
             owner.spend(delay);unit.onThrow(cell);
             // Headless Level.drop does not call pressCell. Apply native physical
             // well heap interaction once; it consumes the same blob.
-            if(unit.getClass()==Waterskin.class)WellWater.affectCell(cell);
+            if(unit.getClass()==Waterskin.class||unit.getClass()==Ankh.class)WellWater.affectCell(cell);
             CoopParty.active().recordWandTrace(owner,edges,0xFFC6D2E8);
             owner.next();return true;
         }finally{curUser=prevUser;curItem=prevItem;}

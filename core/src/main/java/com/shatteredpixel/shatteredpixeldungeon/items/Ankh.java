@@ -22,6 +22,11 @@
 package com.shatteredpixel.shatteredpixeldungeon.items;
 
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
+import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.Challenges;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.effects.CellEmitter;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Speck;
@@ -97,6 +102,31 @@ public class Ankh extends Item {
 		else
 			return super.desc();
 	}
+
+    public static boolean canBlessForCoop(Hero owner,Item item){
+        CoopParty party=CoopParty.active();
+        if(party==null||owner==null||item==null||item.getClass()!=Ankh.class||item.quantity()!=1
+                ||!party.mayGroundThrow(owner)||Dungeon.branch!=0||WarCommander.protects(owner)
+                ||party.ownerOf(item)!=owner||!owner.belongings.backpack.contains(item)
+                ||owner.belongings.lostInventory()||item.whaleOwner()!=0||item.isExtractionRaidLoot()
+                ||Challenges.isItemBlocked(item)||((Ankh)item).isBlessed())return false;
+        Waterskin skin=owner.belongings.getItem(Waterskin.class);
+        return skin!=null&&party.ownerOf(skin)==owner&&skin.isFull();
+    }
+    public boolean blessForCoop(Hero owner){
+        if(!Actor.isCurrentActor(owner)||owner.sprite!=null||!canBlessForCoop(owner,this))return false;
+        Waterskin skin=owner.belongings.getItem(Waterskin.class);
+        // Original action costs 20 drops even if Military Waterskin has a larger capacity.
+        bless();skin.volume-=20;
+        GLog.p(Messages.get(this,"bless"));
+        updateQuickslot();
+        owner.spendAndNext(1f);
+        return true;
+    }
+    public boolean canWellBlessForCoop(){
+        return !blessed&&quantity()==1&&!(Dungeon.isChallenged(Challenges.NO_HEALING)
+                &&Dungeon.isChallenged(Challenges.HARSH_ENVIRONMENT));
+    }
 
 	public boolean isBlessed(){
 		return blessed;
