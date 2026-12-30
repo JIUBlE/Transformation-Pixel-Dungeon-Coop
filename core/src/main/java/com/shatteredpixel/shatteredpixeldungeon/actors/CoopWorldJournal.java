@@ -60,6 +60,8 @@ public final class CoopWorldJournal {
     public static final class Entity {
         public final int id, cell, hp, maxHp, slot, hunger, heroLevel, heroStrength, armorTier, summonOwnerSlot, summonTier, summonFadeTicks;
         public final String type, spriteType, alignment;
+        public final String replicaAppearanceClass;
+        public final int replicaAppearanceTier;
         public final boolean hostile, standby, following;
         public final float nextTime, recoveryStarted, recoveryEnd, bleedoutDeadline, guardUntil;
         public final long recoveryActionId, rescueActionId;
@@ -84,6 +86,11 @@ public final class CoopWorldJournal {
                     ? ((com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfWarding.Ward)ch).tier : -1;
             summonFadeTicks=ch instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.PrismaticImage
                     ?((com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.PrismaticImage)ch).fadeTicksForCoop():-1;
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.HeroReplicaMob replica=
+                    ch instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.HeroReplicaMob
+                    ?(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.HeroReplicaMob)ch:null;
+            replicaAppearanceClass=replica==null||replica.coopAppearanceClass()==null?null:replica.coopAppearanceClass().name();
+            replicaAppearanceTier=replicaAppearanceClass==null?-1:replica.coopAppearanceTier();
             hostile = slot < 0 && Actor.isHostile(party.heroes()[0],ch);
             standby = slot >= 0 && party.inputs().standby(slot);
             following = slot >= 0 && party.inputs().follow(slot);
@@ -531,7 +538,8 @@ public final class CoopWorldJournal {
         public final boolean friendlyFire,firstFriendlyVote,secondFriendlyVote;
         public final boolean paused, partyFailed, partyWon, spectator, firstFinishVote, secondFinishVote;
         public final int amuletHolder,victoryDepth,ascentDepth;
-        public final boolean ascending,firstAscentVote,secondAscentVote;
+        public final boolean ascending,firstAscentVote,secondAscentVote,firstReturnBossVote,secondReturnBossVote;
+        public final int returnBossId;
         public final float ascentPressure;
         public final float victoryTime;
         public final int energy;
@@ -585,6 +593,9 @@ public final class CoopWorldJournal {
             firstFinishVote=party.inputs().finishVote(0);secondFinishVote=party.inputs().finishVote(1);
             ascending=party.ascending();ascentPressure=party.ascentPressure();ascentDepth=ascending?com.shatteredpixel.shatteredpixeldungeon.Statistics.highestAscent:0;
             firstAscentVote=party.inputs().ascentVote(0);secondAscentVote=party.inputs().ascentVote(1);
+            returnBossId=driver.recovery(0)==null&&driver.recovery(1)==null?party.eligibleReturnBoss(slot):-1;
+            firstReturnBossVote=returnBossId>0&&party.inputs().returnBossVote(0)==returnBossId;
+            secondReturnBossVote=returnBossId>0&&party.inputs().returnBossVote(1)==returnBossId;
             spectator = party.life(slot) == CoopParty.Life.LOST;
             int cameraSlot = spectator && !partyFailed ? 1-slot : slot;
             cameraTargetId = party.heroes()[cameraSlot].id();

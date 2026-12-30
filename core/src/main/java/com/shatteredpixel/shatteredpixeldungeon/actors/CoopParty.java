@@ -1523,6 +1523,44 @@ public final class CoopParty implements AutoCloseable {
         installed = null;
     }
 
+    /** Optional native City return boss. No single seat, spectator, rescue
+     * obligation, unowned Amulet or unsafe arena can start the encounter. */
+    public boolean canVoteReturnBoss(int slot,int id){
+        if(slot<0||slot>1||active()!=this||won||failed()||!ascending()||amuletHolder<0
+                ||Dungeon.depth!=20||Dungeon.branch!=0||!(floor instanceof com.shatteredpixel.shatteredpixeldungeon.levels.CityBossLevel)
+                ||floor.locked||rescue!=null||activeAnkhRecoveryOutstanding()||!bothActive()
+                ||inputs.paused()||inputs.mode()!=CoopActorInputs.Mode.EXPLORATION||hasThreat()
+                ||heroes()[amuletHolder].belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.Amulet.class)==null)return false;
+        com.shatteredpixel.shatteredpixeldungeon.levels.CityBossLevel city=
+                (com.shatteredpixel.shatteredpixeldungeon.levels.CityBossLevel)floor;
+        com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.ShopBoss npc=city.coopReturnNpc();
+        if(npc==null||npc.id()!=id||!city.coopCanStartReturn(npc))return false;
+        for(Hero h:heroes()){
+            if(!h.isAlive()||frozen(h)||h.rooted||h.belongings.lostInventory()||hasPendingRead(h)
+                    ||h.buff(com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.Stasis.StasisBuff.class)!=null
+                    ||Actor.findChar(h.pos)!=h||!city.coopArenaCell(h.pos)||!floor.passable[h.pos]||floor.pit[h.pos]
+                    ||!floor.adjacent(h.pos,npc.pos)||h.fieldOfView==null||!h.fieldOfView[npc.pos])return false;
+        }
+        return true;
+    }
+
+    public int eligibleReturnBoss(int slot){
+        if(!(floor instanceof com.shatteredpixel.shatteredpixeldungeon.levels.CityBossLevel))return -1;
+        com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.ShopBoss npc=
+                ((com.shatteredpixel.shatteredpixeldungeon.levels.CityBossLevel)floor).coopReturnNpc();
+        return npc!=null&&canVoteReturnBoss(slot,npc.id())?npc.id():-1;
+    }
+
+    public int votedReturnBoss(){
+        int id=inputs.returnBossVote(0);
+        return id>0&&id==inputs.returnBossVote(1)&&canVoteReturnBoss(0,id)&&canVoteReturnBoss(1,id)?id:-1;
+    }
+
+    public boolean startReturnBoss(int id){
+        if(Actor.processing()||id<=0||id!=votedReturnBoss())return false;
+        return ((com.shatteredpixel.shatteredpixeldungeon.levels.CityBossLevel)floor).coopStartReturn(id);
+    }
+
     public boolean canVoteAscent(int slot,int cell){
         if(slot<0||slot>1||active()!=this||won||ascending()||amuletHolder<0||Dungeon.depth!=25||Dungeon.branch!=0||activeAnkhRecoveryOutstanding()
                 ||!(floor instanceof com.shatteredpixel.shatteredpixeldungeon.levels.HallsBossLevel)||floor.locked||rescue!=null
@@ -1952,7 +1990,8 @@ public final class CoopParty implements AutoCloseable {
         int slot = slotOf(h);
         if (rescue != null && oldCell != h.pos && (rescue.source == slot || rescue.target == slot))
             cancelRescue(slot);
-        if (slot >= 0 && oldCell != h.pos && (inputs.transitionVote(slot) >= 0 || inputs.finishVote(slot)))
+        if (slot >= 0 && oldCell != h.pos && (inputs.transitionVote(slot) >= 0 || inputs.finishVote(slot)
+                ||inputs.returnBossVote(0)>0||inputs.returnBossVote(1)>0))
             inputs.invalidateWorldInput();
     }
     public int guardDamage(Hero h, int damage, Object source, boolean unavoidable) {
@@ -2261,7 +2300,7 @@ public final class CoopParty implements AutoCloseable {
             case OVER_TIME: case DEADLY_GAS: case DISCHARGE_HAPPY:
             case OVER_EXTEND: case TERROR_MACH: case STRONG_PERSERVE:
             case PROCESS_EXTEND: case GLORIOUS_DEAD: case UPON_WAVE:
-            case ROYAL_PRIVILEGE: case ROYAL_INTUITION: case KINGS_WISDOM: case NOBLE_CAUSE: case RK_ROYAL_MEAL: case RESTORATION:
+            case ROYAL_PRIVILEGE: case ROYAL_INTUITION: case KINGS_WISDOM: case NOBLE_CAUSE: case RK_ROYAL_MEAL: case RESTORATION: case KINGS_VISION:
             case HEARTY_MEAL: case VETERANS_INTUITION: case IRON_STOMACH: case LIQUID_WILLPOWER:
             case IRON_WILL: case RUNIC_TRANSFERENCE:
             case EMPOWERING_MEAL: case BACKUP_BARRIER: case ENERGIZING_MEAL: case INSCRIBED_POWER: case WAND_PRESERVATION:
@@ -2297,7 +2336,7 @@ public final class CoopParty implements AutoCloseable {
         if(!canTrade(h)||hasPendingRead(h)||Dungeon.branch!=0||WarCommander.protects(h)
                 ||h.paralysed>0||id<=0||id>NATIVE_TALENTS.length)return false;
         Talent talent=NATIVE_TALENTS[id-1];
-        if(!portedTalent(talent)||(talent==Talent.ROYAL_PRIVILEGE||talent==Talent.ROYAL_INTUITION||talent==Talent.KINGS_WISDOM||talent==Talent.NOBLE_CAUSE||talent==Talent.RK_ROYAL_MEAL||talent==Talent.RESTORATION)&&h.heroClass!=HeroClass.RATKING||talent==Talent.PERFECT_COPY&&(h.heroClass!=HeroClass.ROGUE||!(h.armorAbility instanceof ShadowClone))||freemanPotential(talent)&&h.heroClass!=HeroClass.FREEMAN
+        if(!portedTalent(talent)||(talent==Talent.ROYAL_PRIVILEGE||talent==Talent.ROYAL_INTUITION||talent==Talent.KINGS_WISDOM||talent==Talent.NOBLE_CAUSE||talent==Talent.RK_ROYAL_MEAL||talent==Talent.RESTORATION||talent==Talent.KINGS_VISION)&&h.heroClass!=HeroClass.RATKING||talent==Talent.PERFECT_COPY&&(h.heroClass!=HeroClass.ROGUE||!(h.armorAbility instanceof ShadowClone))||freemanPotential(talent)&&h.heroClass!=HeroClass.FREEMAN
                 ||(talent==Talent.VARIED_CHARGE||talent==Talent.TWIN_UPGRADES||talent==Talent.COMBINED_LETHALITY)
                     &&(h.heroClass!=HeroClass.DUELIST||h.subClass!=HeroSubClass.CHAMPION)
                 ||(talent==Talent.ELEMENTAL_REACH||talent==Talent.STRIKING_FORCE||talent==Talent.DIRECTED_POWER)

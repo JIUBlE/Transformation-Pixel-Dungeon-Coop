@@ -1267,4 +1267,124 @@ public final class CoopGraphicalBrawlerSmoke {
             },config);
         }
     }
+    /** Actual two independent GL clients, authentic native Tower replicas.
+     * Mixed original classes, original atlas tiles/tints and Myriad overlay. */
+    public static final class TowerReplicaAppearanceGraphicalSmoke {
+        private static Object auraTexture;
+        private static boolean near(float a,float b){return Math.abs(a-b)<.0001f;}
+        private static void checkDrawn(CoopNativeScene scene,JsonValue e)throws Exception{
+            java.util.Map<?,?> drawn=(java.util.Map<?,?>)field("drawn").get(scene);
+            Object object=drawn.get(e.getInt("id"));check(object instanceof com.watabou.noosa.Image,"actual visible original replica on the GL scene");
+            com.watabou.noosa.Image im=(com.watabou.noosa.Image)object;
+            String type=e.getString("type"),cl=e.getString("replicaAppearanceClass");
+            com.watabou.noosa.Image original=com.shatteredpixel.shatteredpixeldungeon.sprites.HeroSprite.avatar(
+                    HeroClass.valueOf(cl),e.getInt("replicaAppearanceTier"),0);
+            try{
+                com.watabou.utils.RectF a=im.frame(),b=original.frame();
+                check(im.texture==original.texture&&near(a.left,b.left)&&near(a.top,b.top)
+                        &&near(a.right,b.right)&&near(a.bottom,b.bottom)&&im.width==original.width&&im.height==original.height,
+                        "real original shipped class and armor avatar frame, not local hero or fallback mark");
+            }finally{original.destroy();}
+            check(e.getInt("summonOwnerSlot")==-1,"hostile observed silhouette not player-owned");
+            Field auraField=im.getClass().getDeclaredField("aura");auraField.setAccessible(true);
+            com.shatteredpixel.shatteredpixeldungeon.effects.Flare aura=(com.shatteredpixel.shatteredpixeldungeon.effects.Flare)auraField.get(im);
+            check(aura.camera()==im.camera()&&near(aura.angularSpeed,90f)&&near(aura.x,im.center().x)
+                    &&near(aura.y,im.center().y),"real original aura at moving avatar center");
+            Field textureField=aura.getClass().getDeclaredField("texture");textureField.setAccessible(true);
+            Object actualAuraTexture=textureField.get(aura);
+            if(auraTexture==null)auraTexture=actualAuraTexture;
+            check(actualAuraTexture==auraTexture,"repeated committed GL frames reuse one actual native flare texture");
+            if("MyriadBlackShadow".equals(type)){
+                check(near(im.am,.94f)&&near(im.rm,.06f),"actual native black tint/alpha");
+                Field field=im.getClass().getDeclaredField("overlay");field.setAccessible(true);
+                com.watabou.noosa.Image overlay=(com.watabou.noosa.Image)field.get(im);
+                check(overlay.texture==com.watabou.gltextures.TextureCache.get(com.shatteredpixel.shatteredpixeldungeon.Assets.Sprites.MYRIAD_BLACK_SHADOW_OVERLAY)
+                        &&overlay.width==16&&overlay.height==16&&overlay.camera()==im.camera(),
+                        "actual native authored 16px overlay follows real sprite camera");
+                check(near(overlay.x,im.x+(im.width-overlay.width)*im.scale.x*.5f)
+                        &&near(overlay.y,im.y+(im.height-overlay.height)*im.scale.y),
+                        "actual Myriad overlay center and floor anchor");
+            }else if("TwistedMirror".equals(type)){
+                check(near(im.am,.52f)&&near(im.rm,.20f),"actual native violet transparency");
+            }else{
+                check(near(im.am,1f)&&near(im.rm,.28f),"actual original guard tint/alpha");
+            }
+        }
+        public static void main(String[] args)throws Exception{
+            if("authority".equals(args[0])){
+                int source=Integer.parseInt(args[2]);boolean black=Boolean.parseBoolean(args[3]);
+                CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Paths.get(args[1]),"0.3.2fix1",1006);
+                com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke.TowerPrismaticSourceSmoke.appearanceFixture(source,black,true);
+                Class<?> ctorType=com.shatteredpixel.shatteredpixeldungeon.levels.Level.class;
+                Constructor<CoopGeneratedRun> ctor=CoopGeneratedRun.class.getDeclaredConstructor(ctorType,
+                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.class);ctor.setAccessible(true);
+                try(CoopGeneratedRun run=ctor.newInstance(com.shatteredpixel.shatteredpixeldungeon.Dungeon.level,
+                        com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke.TowerPrismaticSourceSmoke.networkParty());
+                    CoopNativeServer server=new CoopNativeServer(0,System.getenv("TPD_NATIVE_SLOT0_TOKEN"),System.getenv("TPD_NATIVE_SLOT1_TOKEN"))){
+                    System.out.println("native authority listening on 127.0.0.1:"+server.port()+" (loopback plaintext)");
+                    server.serve(run);
+                }
+                return;
+            }
+            int port=Integer.parseInt(args[0]),slot=Integer.parseInt(args[1]),source=Integer.parseInt(args[3]);
+            boolean black=Boolean.parseBoolean(args[4]);Path root=Paths.get(args[2]);Path profile=root.resolve("profile-"+slot);
+            java.nio.file.Files.createDirectories(profile);
+            String token=System.getenv("TPD_GRAPHICAL_TEST_TOKEN");check(token!=null&&token.matches("[0-9a-f]{64}"),"ephemeral fixture token");
+            String base=profile.toAbsolutePath()+File.separator;
+            Game.version="0.3.2fix1";Game.versionCode=1006;
+            SPDSettings.set(new Lwjgl3Preferences(new Lwjgl3FileHandle(base+SPDSettings.DEFAULT_PREFS_FILE,Files.FileType.Absolute)));
+            FileUtils.setDefaultFileProperties(Files.FileType.Absolute,base);
+            Lwjgl3ApplicationConfiguration config=new Lwjgl3ApplicationConfiguration();
+            config.setTitle("Original Tower replica seat "+slot);
+            config.setWindowedMode(slot==0?360:900,slot==0?720:600);
+            config.setPreferencesConfig(base,Files.FileType.Absolute);config.disableAudio(true);config.setForegroundFPS(30);
+            Field pending=field("pending");
+            new Lwjgl3Application(new ShatteredPixelDungeon(new DesktopPlatformSupport(){@Override public void updateSystemUI(){}}){
+                final long deadline=System.nanoTime()+100_000_000_000L;
+                int settled=0;boolean guardSeen=false,mirrorSeen=black,done=false;
+                int startA=-1,startB=-1;
+                @Override public void create(){super.create();CoopNativeScene.connect("127.0.0.1",port,"",slot,token);}
+                @Override public void render(){
+                    super.render();
+                    try{
+                        check(System.nanoTime()<deadline,"actual graphical replica timeout guard="+guardSeen+" mirror="+mirrorSeen);
+                        if(done){if(java.nio.file.Files.exists(root.resolve("stop")))com.badlogic.gdx.Gdx.app.exit();return;}
+                        if(!(Game.scene() instanceof CoopNativeScene))return;
+                        CoopNativeScene scene=(CoopNativeScene)Game.scene();JsonValue f=scene.frame();
+                        if(f==null||f.getBoolean("paused"))return;
+                        if(startA<0){startA=hero(f,0).getInt("cell");startB=hero(f,1).getInt("cell");}
+                        check(startA==hero(f,0).getInt("cell")&&startB==hero(f,1).getInt("cell"),"actual original wait never moves two heroes");
+                        CoopNativeClient client=(CoopNativeClient)field("client").get(scene);
+                        boolean ready=f.getInt("dueSlot")==slot&&pending.getLong(scene)<0&&client.ready()
+                                &&client.latest().getLong("revision")==f.getLong("revision");
+                        java.util.Map<?,?> drawn=(java.util.Map<?,?>)field("drawn").get(scene);
+                        for(JsonValue e:f.get("entities")){
+                            String type=e.getString("type");
+                            if(e.get("replicaAppearanceClass").isNull()||!drawn.containsKey(e.getInt("id")))continue;
+                            if((black?"MyriadBlackShadow":"AlienatedPrismaticGuard").equals(type)
+                                    &&e.getString("replicaAppearanceClass").equals(source==0?"WARRIOR":"MAGE")){
+                                check(e.getInt("replicaAppearanceTier")==hero(f,source).getInt("armorTier"),
+                                        "actual original observed visible class and tier");
+                                checkDrawn(scene,e);guardSeen=true;
+                            }
+                            if(!black&&"TwistedMirror".equals(type)){
+                                checkDrawn(scene,e);mirrorSeen=true;
+                            }
+                        }
+                        if(guardSeen&&mirrorSeen&&!java.nio.file.Files.exists(root.resolve("replica-complete-"+slot))){
+                            if(++settled<4)return;
+                            capture(root,"game-Tower-replica-"+(black?"myriad":"guard-mirror")+"-source-"+source+"-seat-"+slot);
+                            marker(root,"replica-complete-"+slot,"ok");
+                        }
+                        if(both(root,"replica-complete")&&client.rttMillis()>=0){
+                            marker(root,"seat-"+slot+".done",f.getString("stream")+" "+startA+" "+startB+" "+slot+" "+f.getLong("revision")+" "+client.rttMillis());
+                            done=true;System.out.println("PASS actual GL replica native observed hero atlas/tint and Myriad overlay or Twisted Mirror seat="+slot+" source="+source);return;
+                        }
+                        if(ready&&!both(root,"replica-complete"))check(scene.send(Kind.WAIT,-1,0),"actual original native wait for observation");
+                    }catch(Throwable e){e.printStackTrace();System.exit(2);}
+                }
+            },config);
+        }
+    }
+
 }

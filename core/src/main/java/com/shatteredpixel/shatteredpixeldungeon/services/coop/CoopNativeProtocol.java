@@ -10,7 +10,7 @@ import java.nio.charset.StandardCharsets;
 /** Versioned explicit wire projection: only journal fields intended for this recipient.
  * No reflection or native live-world objects enter a packet. */
 public final class CoopNativeProtocol {
-    public static final int VERSION=82;
+    public static final int VERSION=84;
     public static final int ETERNAL_FIRE_WALL=1<<26, ETERNAL_FIRE_HEAT=1<<27;
     public static final int KEY_WALL=1<<28;
     public static final int SMOKE_SCREEN=1<<29, STORM_CLOUD=1<<30;
@@ -78,7 +78,7 @@ public final class CoopNativeProtocol {
         for(CoopWorldJournal.TalentView t:f.talents)talents.addChild(object("id",t.id,"tier",t.tier,"rank",t.rank,"max",t.max,"ported",t.ported,"upgradeAllowed",t.upgradeAllowed,"metamorphTypeMask",t.metamorphTypeMask));
         for(CoopWorldJournal.Entity e:f.entities)es.addChild(object(
                 "id",e.id,"slot",e.slot,"cell",e.cell,"hp",e.hp,"maxHp",e.maxHp,"shield",e.shield,"hunger",e.hunger,"type",e.type,
-                "heroLevel",e.heroLevel,"heroStrength",e.heroStrength,"armorTier",e.armorTier,"summonOwnerSlot",e.summonOwnerSlot,"summonTier",e.summonTier,"summonFadeTicks",e.summonFadeTicks,"spriteType",e.spriteType,"alignment",e.alignment,"hostile",e.hostile,
+                "heroLevel",e.heroLevel,"heroStrength",e.heroStrength,"armorTier",e.armorTier,"summonOwnerSlot",e.summonOwnerSlot,"summonTier",e.summonTier,"summonFadeTicks",e.summonFadeTicks,"replicaAppearanceClass",e.replicaAppearanceClass,"replicaAppearanceTier",e.replicaAppearanceTier,"spriteType",e.spriteType,"alignment",e.alignment,"hostile",e.hostile,
                 "life",e.life,"nextTime",e.nextTime,"bleedoutDeadline",e.bleedoutDeadline,"guardUntil",e.guardUntil,
                 "standby",e.standby,"following",e.following,
                 "recoveryKind",e.recoveryKind,"recoveryActionId",e.recoveryActionId,"recoveryStarted",e.recoveryStarted,"recoveryEnd",e.recoveryEnd,
@@ -128,6 +128,7 @@ public final class CoopNativeProtocol {
                 "firstFinishVote",f.firstFinishVote,"secondFinishVote",f.secondFinishVote,
                 "ascending",f.ascending,"ascentPressure",f.ascentPressure,"ascentDepth",f.ascentDepth,
                 "firstAscentVote",f.firstAscentVote,"secondAscentVote",f.secondAscentVote,
+                "returnBossId",f.returnBossId,"firstReturnBossVote",f.firstReturnBossVote,"secondReturnBossVote",f.secondReturnBossVote,
                 "spectator",f.spectator,"cameraTargetId",f.cameraTargetId,"rescueEligibility",f.rescueEligibility.name(),"recallEligibility",f.recallEligibility.name(),"recallMerchantId",f.recallMerchantId,"ankhOfferToken",f.ankhOfferToken,"ankhConfirmed",f.ankhConfirmed,"ankhExpired",f.ankhExpired,"ankhKeepHandles",f.ankhKeepHandles(),"pendingScrollToken",f.pendingScrollToken,"pendingScrollType",f.pendingScrollType,"pendingScrollName",f.pendingScrollName,"metamorphOld",f.metamorphOld,"metamorphTier",f.metamorphTier,"metamorphRank",f.metamorphRank,"metamorphChoices",f.metamorphChoices(),"stoneChoiceRank",f.stoneChoiceRank,"stoneChoiceTarget",f.stoneChoiceTarget,"stoneChoiceWeapon",f.stoneChoiceWeapon,"stoneChoiceRoyal",f.stoneChoiceRoyal,"stoneChoices",java.util.Arrays.asList(f.stoneChoices()),
                 "divinationSerial",f.divinationSerial,"divinationNames",f.divinationNames,"divinationImages",f.divinationImages(),
                 "firstTransitionVote",f.firstTransitionVote,"secondTransitionVote",f.secondTransitionVote,

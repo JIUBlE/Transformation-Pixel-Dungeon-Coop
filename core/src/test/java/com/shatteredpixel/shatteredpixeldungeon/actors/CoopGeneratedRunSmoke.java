@@ -852,4 +852,104 @@ public final class CoopGeneratedRunSmoke {
             System.out.println("PASS original Rat King Restoration seat="+seat+" rank="+rank+" "+mode);
         }
     }
+    /** Native King's Vision: projectile, searching and personal hidden-target vision. */
+    public static final class RatkingVisionSmoke {
+        static final Talent VISION=Talent.KINGS_VISION;
+        static final Talent[] GROUP={Talent.IMPROVISED_PROJECTILES,Talent.ARCANE_VISION,Talent.WIDE_SEARCH,Talent.HEIGHTENED_SENSES};
+        public static Rat prepare(CoopGeneratedRun r,int seat){
+            Rat rat=RatkingRoyalMealSmoke.prepare(r,seat);Hero h=r.party.heroes()[seat];
+            require(new Food().collect(h.belongings.backpack),"second exact physical food for improvised cooldown");
+            RatkingStarterSmoke.staff(h).wand().curCharges=RatkingStarterSmoke.staff(h).wand().maxCharges;
+            return rat;
+        }
+        static void action(CoopGeneratedRun r,Hero h,Kind k,int id,int value,boolean valid){RatkingStarterSmoke.act(r,h,k,id,value,valid);}
+        static void train(CoopGeneratedRun r,Hero h,int rank){
+            int budget=h.talentPointsAvailable(2);require(budget>=rank,"native earned second-tier budget");
+            for(int n=0;n<rank;n++)action(r,h,Kind.UPGRADE_TALENT,VISION.ordinal()+1,n,true);
+            require(h.rawTalentPoints(VISION)==rank&&h.talentPointsAvailable(2)==budget-rank,"actual native group rank");
+            for(Talent t:GROUP)require(h.rawTalentPoints(t)==0&&h.pointsInTalent(t)==rank,"actual original mapped vision "+t);
+        }
+        static int food(Level l,int cell){
+            com.shatteredpixel.shatteredpixeldungeon.items.Heap heap=l.heaps.get(cell);
+            if(heap==null)return 0;
+            int n=0;for(Item i:heap.items)if(i.getClass()==Food.class)n+=i.quantity();return n;
+        }
+        static void wall(Level l,int center,boolean solid){
+            // Controlled local geometry in the actual native generated map.
+            for(int dy=-2;dy<=2;dy++)Level.set(center+dy*l.width(),solid?Terrain.WALL:Terrain.EMPTY);
+        }
+        static com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TalismanOfForesight.CharAwareness awareness(Hero h){
+            return h.buff(com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TalismanOfForesight.CharAwareness.class);
+        }
+        static boolean personal(Hero h,int c){return h.fieldOfView!=null&&h.fieldOfView[c];}
+        static Bundle exercise(CoopGeneratedRun r,int seat,int rank){
+            Rat rat=prepare(r,seat);Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];int center=rat.pos,w=r.floor.width();
+            train(r,h,rank);
+            Food own=h.belongings.getItem(Food.class),peer=p.belongings.getItem(Food.class);
+            require(own.quantity()==2&&peer.quantity()==1,"physical independent original ration");
+            action(r,p,Kind.THROW_ITEM,RatkingStarterSmoke.handle(r,p,peer),rat.pos,false);
+            action(r,h,Kind.THROW_ITEM,RatkingStarterSmoke.handle(r,h,own),p.pos,false);
+            int hp=rat.HP;
+            action(r,h,Kind.THROW_ITEM,RatkingStarterSmoke.handle(r,h,own),rat.pos,true);
+            Talent.ImprovisedProjectileCooldown cd=h.buff(Talent.ImprovisedProjectileCooldown.class);
+            com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Blindness blind=rat.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Blindness.class);
+            require(rat.HP==hp&&own.quantity()==1&&food(r.floor,rat.pos)==1&&cd!=null&&Math.abs(cd.cooldown()-20)<.001f
+                    &&blind!=null&&Math.abs(blind.cooldown()-(1+rank))<.001f&&p.buff(Talent.ImprovisedProjectileCooldown.class)==null,
+                    "actual harmless thrown food lands, native target blind and exact owner cooldown");
+            float end=Actor.absoluteTime()+cd.cooldown(),blindEnd=Actor.absoluteTime()+blind.cooldown();
+            action(r,h,Kind.THROW_ITEM,RatkingStarterSmoke.handle(r,h,own),rat.pos,true);
+            require(h.belongings.getItem(Food.class)==null&&food(r.floor,rat.pos)==2&&rat.HP==hp&&p.belongings.getItem(Food.class)==peer
+                    &&Math.abs(Actor.absoluteTime()+cd.cooldown()-end)<.001f&&Math.abs(Actor.absoluteTime()+blind.cooldown()-blindEnd)<.001f,
+                    "cooldown does not prevent native physical throw and never refreshes blindness");
+            int cardinal=h.pos-2,diagonal=h.pos-2+2*w;
+            Level.set(cardinal,Terrain.SECRET_DOOR);Level.set(diagonal,Terrain.SECRET_DOOR);r.party.refreshVision();
+            require(personal(h,cardinal)&&personal(h,diagonal),"original visible secret-door surfaces");
+            action(r,p,Kind.SEARCH,-1,0,true);
+            require(r.floor.map[cardinal]==Terrain.SECRET_DOOR&&r.floor.map[diagonal]==Terrain.SECRET_DOOR,"unranked peer cannot search beyond own reach");
+            action(r,h,Kind.SEARCH,-1,0,true);
+            require(r.floor.map[cardinal]==Terrain.DOOR&&r.floor.map[diagonal]==(rank==1?Terrain.SECRET_DOOR:Terrain.DOOR),
+                    "actual original circle versus square radius-2 manual search rank "+rank+" tiles "+r.floor.map[cardinal]+"/"+r.floor.map[diagonal]);
+            // Two native mind-vision routes, before and after the real wand.
+            Level.set(cardinal,Terrain.EMPTY);Level.set(diagonal,Terrain.EMPTY);
+            p.move(center-2);rat.move(center+rank);wall(r.floor,center,true);r.party.refreshVision();
+            require(r.floor.distance(h.pos,rat.pos)==rank+1&&personal(h,rat.pos)&&!personal(p,rat.pos)&&awareness(h)==null,
+                    "native heightened senses sees through the wall at owner range only");
+            rat.move(center+3);r.party.refreshVision();
+            require(!personal(h,rat.pos)&&!personal(p,rat.pos),"beyond original heightened senses range, neither personal view sees enemy");
+            wall(r.floor,center,false);rat.move(center);r.party.refreshVision();
+            action(r,h,Kind.ZAP_WAND,RatkingStarterSmoke.handle(r,h,RatkingStarterSmoke.staff(h)),rat.pos,true);
+            com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TalismanOfForesight.CharAwareness a=awareness(h);
+            require(a!=null&&a.charID==rat.id()&&Math.abs(a.cooldown()-(5+5*rank))<.001f&&awareness(p)==null,"actual native wand hit creates only owner's original awareness");
+            rat.move(center+3);wall(r.floor,center,true);r.party.refreshVision();
+            require(personal(h,rat.pos)&&!personal(p,rat.pos),"native arcane awareness observes target outside heightened range");
+            Bundle b=new Bundle();b.put("target",rat.id());b.put("center",center);return b;
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]),rank=Integer.parseInt(args[1]);String mode=args[2],path=args[3];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-ratking-vision-"),"0.3.2fix1",1006);
+            if(mode.equals("read")){
+                try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore st=new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(Paths.get(path));CoopGeneratedRun r=CoopGeneratedRun.restore(st.read())){
+                    for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                    CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                    Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];Bundle b=st.read().getBundle("vision");
+                    Rat rat=(Rat)Actor.findById(b.getInt("target"));r.party.refreshVision();
+                    require(rat!=null&&h.rawTalentPoints(VISION)==rank&&p.rawTalentPoints(VISION)==0&&h.belongings.getItem(Food.class)==null
+                            &&p.belongings.getItem(Food.class).quantity()==1&&food(r.floor,b.getInt("center"))==2
+                            &&awareness(h)!=null&&awareness(h).charID==rat.id()&&awareness(p)==null
+                            &&h.buff(Talent.ImprovisedProjectileCooldown.class)!=null&&p.buff(Talent.ImprovisedProjectileCooldown.class)==null
+                            &&personal(h,rat.pos)&&!personal(p,rat.pos),"fresh actual physical drops, owner awareness/visibility and cooldown");
+                    for(int n=0;n<21;n++)action(r,h,Kind.WAIT,-1,0,true);
+                    r.party.refreshVision();
+                    require(awareness(h)==null&&h.buff(Talent.ImprovisedProjectileCooldown.class)==null&&!personal(h,rat.pos)&&!personal(p,rat.pos),
+                            "native independent timed awareness and cooldown expire, actual hidden target no longer visible");
+                }
+            }else{
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.RATKING,HeroClass.RATKING)){
+                    Bundle b=exercise(r,seat,rank),checkpoint=r.checkpoint();checkpoint.put("vision",b);
+                    try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore st=new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(Paths.get(path))){st.write(checkpoint);}
+                }
+            }
+            System.out.println("PASS original Rat King Kings Vision seat="+seat+" rank="+rank+" "+mode);
+        }
+    }
 }

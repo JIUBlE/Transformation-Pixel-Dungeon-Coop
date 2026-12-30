@@ -2925,12 +2925,15 @@ public final class CoopConsumableSmoke {
         public static Wand[] wands=new Wand[2];
         public static int[] targets=new int[2];
         public static void generation(com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerChaosController.Event event)throws Exception {
-            com.shatteredpixel.shatteredpixeldungeon.GamesInProgress.selectedClass=HeroClass.WARRIOR;
+            generation(event,HeroClass.WARRIOR,HeroClass.WARRIOR);
+        }
+        private static void generation(com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerChaosController.Event event,HeroClass first,HeroClass second)throws Exception {
+            com.shatteredpixel.shatteredpixeldungeon.GamesInProgress.selectedClass=first;
             Dungeon.seed=5006L;Dungeon.daily=Dungeon.dailyReplay=false;Dungeon.customSeedText="";
             Dungeon.init();com.watabou.utils.Random.initCoopBase();
             Dungeon.branch=com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerLevel.BRANCH;Dungeon.depth=2;
             Hero peer=new Hero();peer.enableIndependentQuickSlots();peer.live();
-            HeroRandomizer.setupNewRun(peer,HeroClass.WARRIOR);HeroClass.WARRIOR.initHero(peer);
+            HeroRandomizer.setupNewRun(peer,second);second.initHero(peer);
             tower=(com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerLevel)Dungeon.newLevel();
             check(tower.feeling==com.shatteredpixel.shatteredpixeldungeon.levels.Level.Feeling.CHAOS
                     &&!(tower instanceof com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossLevel),
@@ -5337,10 +5340,21 @@ public final class CoopConsumableSmoke {
         public static int networkActor(){return actor;}
         public static int networkOrigin(){return origin;}
         public static void prepare(int first,boolean black)throws Exception{
+            prepare(first,black,false);
+        }
+        private static void prepare(int first,boolean black,boolean mixed)throws Exception{
             seat=first;rare=black;
-            TowerChaosSmoke.generation(com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerChaosController.Event.FORESIGHT);
+            TowerChaosSmoke.generation(com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerChaosController.Event.FORESIGHT,
+                    HeroClass.WARRIOR,mixed?HeroClass.MAGE:HeroClass.WARRIOR);
             party=TowerChaosSmoke.party;driver=TowerChaosSmoke.driver;
-            for(int s=0;s<2;s++)gear(party.heroes()[s],s);
+            for(int s=0;s<2;s++){
+                Hero h=party.heroes()[s];
+                // Real mixed Mage fixture: preserve his equipped staff and its native
+                // charging actor in normal custody before replacing test gear.
+                if(mixed&&h.belongings.weapon instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff)
+                    check(h.belongings.weapon.doUnequip(h,true,false),"native starter staff remains physically owned with charger");
+                gear(h,s);
+            }
             for(int n=0;n<4096;n++){
                 com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob mob=com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerMobRules.createNaturalSpawn();
                 if(mob.getClass()==(black?com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.MyriadBlackShadow.class:
@@ -5365,6 +5379,40 @@ public final class CoopConsumableSmoke {
             Dungeon.level.mobs.add(guard);Actor.add(guard);guard.postpone(1f);actor=guard.id();
             guard.aggro(party.heroes()[seat]);party.refreshVision();driver.journal().snapshot(0);driver.journal().snapshot(1);
             check(guard.observedHero()==null,"native monster has not observed any hero yet");
+        }
+        public static void appearanceFixture(int first,boolean black,boolean bothVisible)throws Exception{
+            prepare(first,black,true);
+            check(party.heroes()[0].heroClass==HeroClass.WARRIOR&&party.heroes()[1].heroClass==HeroClass.MAGE,
+                    "actual independently selected original starting classes");
+            if(bothVisible){
+                Hero peer=party.heroes()[1-seat];int near=-1;
+                // Both actual personal fields see the guard, but the designated
+                // target starts strictly closer (the original attack may retarget).
+                for(int c=0;c<Dungeon.level.length();c++)if(free(c)&&Dungeon.level.distance(c,guard.pos)==3){
+                    peer.pos=c;party.refreshVision();
+                    if(peer.fieldOfView[guard.pos]){near=c;break;}
+                }
+                check(near>=0,"second legal visible but more distant seat");
+                peer.pos=near;
+                party.refreshVision();driver.journal().snapshot(0);driver.journal().snapshot(1);
+            }
+            assertAppearance(guard,null,-1);
+        }
+        private static void assertAppearance(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.HeroReplicaMob mob,
+                                             HeroClass cl,int tier){
+            check(mob.coopAppearanceClass()==cl&&mob.coopAppearanceTier()==tier,
+                    "committed public silhouette class/tier");
+            for(int s=0;s<2;s++){
+                CoopWorldJournal.Entity found=null;
+                for(CoopWorldJournal.Entity e:driver.journal().snapshot(s).entities){
+                    if(e.id==mob.id())found=e;
+                    if(e.slot>=0)check(e.replicaAppearanceClass==null&&e.replicaAppearanceTier==-1,
+                            "ordinary Hero never gets a replica projection");
+                }
+                check(found!=null&&java.util.Objects.equals(found.replicaAppearanceClass,cl==null?null:cl.name())
+                        &&found.replicaAppearanceTier==tier&&found.summonOwnerSlot==-1&&found.slot==-1,
+                        "both public world frames exact native observed silhouette, not ownership");
+            }
         }
         private static void due(){
             for(int n=0;n<2000&&driver.due()!=guard;n++)TowerChaosSmoke.step();
@@ -5455,6 +5503,8 @@ public final class CoopConsumableSmoke {
                         &&party.ownerOf(r.weapon())==null&&h.quickSlots().getItem(0)==h.belongings.weapon
                         &&source.cooldown()>0&&Math.abs(source.cooldown()-source.attackDelay())<.001f
                         &&p.HP==php&&h.actionSpendCount()==qsBefore,"actual source-aware native physical damage interval and no physical slot mutation");
+                check(source.coopAppearanceClass()==h.heroClass&&source.coopAppearanceTier()==h.tier(),
+                        "native attack observes actual target class and visible armor tier, including weapon-only mirror");
                 if(child)check(r.armor()==null&&r.ringBonus(com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfHaste.Haste.class,true)==0
                         &&r.ringBonus(com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfFuror.Furor.class,true)==0,
                         "original native mirror copies weapon ONLY");
@@ -5551,6 +5601,9 @@ public final class CoopConsumableSmoke {
             b.put("party",party.checkpoint(visited));b.put("schedule",Actor.coopSchedule());b.put("driver",driver.checkpoint());
             b.put("guard",guard.id());b.put("rng",com.watabou.utils.Random.coopBaseState());b.put("due",guard.cooldown());b.put("now",Actor.absoluteTime());b.put("delay",guard.attackDelay());
             com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.HeroEquipmentReplica view=copied(guard);
+            if(guard.coopAppearanceClass()!=null){
+                b.put("expectedVisibleClass",guard.coopAppearanceClass());b.put("expectedVisibleTier",guard.coopAppearanceTier());
+            }
             b.put("cachedWeapon",view.weapon().getClass().getName());b.put("cachedWeaponLevel",view.weapon().level());
             b.put("cachedArmor",view.armor().getClass().getName());b.put("cachedArmorLevel",view.armor().level());
             b.put("cachedStrength",view.strength());
@@ -5577,6 +5630,10 @@ public final class CoopConsumableSmoke {
                 guard=(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.AlienatedPrismaticGuard)Actor.findById(b.getInt("guard"));
                 check(guard!=null&&guard.cooldown()==b.getFloat("due")&&Actor.absoluteTime()==b.getFloat("now")
                         &&guard.observedHero()==party.heroes()[seat],"fresh JVM exact native actor deadline and observed identity");
+                if(b.contains("expectedVisibleClass")){
+                    party.refreshVision();
+                    assertAppearance(guard,b.getEnum("expectedVisibleClass",HeroClass.class),b.getInt("expectedVisibleTier"));
+                }
                 long rng=com.watabou.utils.Random.coopBaseState();
                 check(Math.abs(guard.attackDelay()-b.getFloat("delay"))<.001f&&rng==com.watabou.utils.Random.coopBaseState(),"actual saved virtual gear snapshot and exact clock reconstructed without consuming native RNG");
                 if(b.contains("cachedFuse"))check(virtualFuse()==b.getInt("cachedFuse")
@@ -5596,6 +5653,7 @@ public final class CoopConsumableSmoke {
                     // Only actual next native enemy actor now observes changed gear.
                     guard.state=guard.PASSIVE;due();check(driver.advanceOne()==CoopFloorDriver.Result.ADVANCED,"actual next enemy native turn");
                     validate(seat);
+                    party.refreshVision();assertAppearance(guard,h.heroClass,h.tier());
                     check(guard.attackDelay()!=b.getFloat("delay"),"next actual enemy turn naturally observes new weapon and ring");
                     System.out.println("PASS fresh JVM actual intervening equipment swap retains prior snapshot until native enemy acts");
                 }else{
@@ -5816,7 +5874,24 @@ public final class CoopConsumableSmoke {
             String mode=args[0];seat=Integer.parseInt(args[1]);rare=Boolean.parseBoolean(args[2]);java.nio.file.Path path=Paths.get(args[3]);
             CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-replica-smoke-"),"0.3.2fix1",1006);
             try{
-                if(mode.equals("read")){restore(path,false);timer();}
+                if(mode.equals("appearance-read"))restore(path,true);
+                else if(mode.startsWith("appearance-")){
+                    appearanceFixture(seat,rare,false);
+                    first(!mode.equals("appearance-child"));
+                    Hero h=party.heroes()[seat];
+                    assertAppearance(guard,h.heroClass,h.tier());
+                    if(mode.equals("appearance-write")){
+                        int old=h.tier();exchangeBeforeSave();
+                        check(h.tier()!=old,"owner has physically changed visible tier");
+                        assertAppearance(guard,h.heroClass,old);save(path);
+                    }else if(mode.equals("appearance-switch")){
+                        switchOwner();party.refreshVision();h=party.heroes()[1-seat];
+                        assertAppearance(guard,h.heroClass,h.tier());
+                    }else if(mode.equals("appearance-child"))attackCopy(true);
+                    else throw new AssertionError("unknown appearance test mode");
+                    System.out.println("PASS actual observed class and tier projection/cache seat="+seat+" rare="+rare+" mode="+mode);
+                }
+                else if(mode.equals("read")){restore(path,false);timer();}
                 else if(mode.equals("cache-read"))restore(path,true);
                 else if(mode.equals("magic-read")||mode.equals("glyph-read")){
                     restore(path,false);highHealth();

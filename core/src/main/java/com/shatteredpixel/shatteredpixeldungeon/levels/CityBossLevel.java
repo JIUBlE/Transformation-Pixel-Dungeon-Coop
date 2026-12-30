@@ -385,6 +385,47 @@ public class CityBossLevel extends Level {
         return true;
     }
 
+    /** The physical post-Dwarf-King merchant is the only challenge capability.
+     * A successful challenge retires this NPC and cannot be farmed on return. */
+    public ShopBoss coopReturnNpc(){
+        if(CoopParty.active()==null||Dungeon.depth!=20||Dungeon.branch!=0||locked||!Statistics.subLimation[3]
+                ||map[topDoor]!=Terrain.DOOR||map[bottomDoor]!=Terrain.DOOR)return null;
+        ShopBoss npc=null;
+        for(Mob mob:mobs){
+            if(mob instanceof GreatShoper||mob instanceof DwarfKing||mob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GoldBoss)return null;
+            if(mob.getClass()==ShopBoss.class){
+                if(npc!=null||!mob.isAlive()||Actor.findById(mob.id())!=mob||!coopArenaCell(mob.pos))return null;
+                npc=(ShopBoss)mob;
+            }
+        }
+        return npc;
+    }
+    public boolean coopCanStartReturn(ShopBoss npc){
+        if(npc==null||npc!=coopReturnNpc()||coopFreeArenaCell(throne,npc)<0
+                ||heaps.get(topDoor)!=null||heaps.get(bottomDoor)!=null)return false;
+        // Unlike the solo reseal, never execute another seat's owned
+        // allies or wipe unrelated live actors. Clear threats normally.
+        for(Mob mob:mobs)
+            if(mob.isAlive()&&mob.alignment==Char.Alignment.ENEMY&&coopArenaCell(mob.pos))return false;
+        return true;
+    }
+    public boolean coopStartReturn(int id){
+        CoopParty party=CoopParty.active();
+        ShopBoss npc=coopReturnNpc();
+        if(Actor.processing()||party==null||npc==null||id!=npc.id()||party.votedReturnBoss()!=id||!coopCanStartReturn(npc))return false;
+        int cell=coopFreeArenaCell(throne,npc);
+        if(heaps.get(topDoor)!=null||heaps.get(bottomDoor)!=null)return false; // don't seal physical items in a door
+        GreatShoper boss=new GreatShoper();
+        npc.die(null);
+        if(Actor.findById(id)==npc||mobs.contains(npc))return false;
+        super.reseal();
+        set(bottomDoor,Terrain.LOCKED_DOOR);set(topDoor,Terrain.LOCKED_DOOR);
+        for(Hero h:party.heroes())Buff.affect(h,GreatShoper.GoldCurse.class);
+        coopRegisterSubject(boss,cell,1f);BossHealthBar.assignBoss(boss);
+        party.refreshVision();party.inputs().invalidateWorldInput();
+        return true;
+    }
+
     /** Nearest legal native arena cell; no overlapping or teleporting a downed member. */
     public int coopFreeArenaCell(int preferred,Char moving) {
         int best=-1;float distance=Float.POSITIVE_INFINITY;

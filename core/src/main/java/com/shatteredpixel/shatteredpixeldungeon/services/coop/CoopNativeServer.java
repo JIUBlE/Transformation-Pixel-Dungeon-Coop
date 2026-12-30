@@ -335,12 +335,13 @@ public final class CoopNativeServer implements AutoCloseable {
                 CoopWorldJournal.Frame frame=room.driver.journal().snapshot(p.slot);
                 queued=frame.stream.equals(stream)&&(!kind.sharedPickup()||cell>0)&&(kind!=CoopActorInputs.Kind.OPEN_CHEST&&kind!=CoopActorInputs.Kind.UNLOCK||amount>0)&&(kind!=CoopActorInputs.Kind.FINISH_RUN||room.party.canVoteFinish(p.slot))
                         &&(kind!=CoopActorInputs.Kind.START_ASCENT||room.party.canVoteAscent(p.slot,cell))
+                        &&(kind!=CoopActorInputs.Kind.START_RETURN_BOSS||(room.driver.recovery(0)==null&&room.driver.recovery(1)==null&&room.party.canVoteReturnBoss(p.slot,cell)))
                         &&(kind!=CoopActorInputs.Kind.PIT_DESCENT||(room.driver.recovery(0)==null&&room.driver.recovery(1)==null&&room.party.canVoteFall(p.slot,cell)))
                         &&room.party.inputs().submit(p.slot,sequence,epoch,kind,cell,amount);
             }
             send(p,object("type","input_ack","sequence",sequence,"queued",queued,"epoch",room.party.inputs().epoch()));
             // Votes/automation are live input state, not additional world events.
-            if(!frozen&&queued&&(kind==CoopActorInputs.Kind.TRANSITION||kind==CoopActorInputs.Kind.PIT_DESCENT||kind==CoopActorInputs.Kind.FINISH_RUN||kind==CoopActorInputs.Kind.START_ASCENT||kind==CoopActorInputs.Kind.STANDBY_ON
+            if(!frozen&&queued&&(kind==CoopActorInputs.Kind.TRANSITION||kind==CoopActorInputs.Kind.PIT_DESCENT||kind==CoopActorInputs.Kind.FINISH_RUN||kind==CoopActorInputs.Kind.START_ASCENT||kind==CoopActorInputs.Kind.START_RETURN_BOSS||kind==CoopActorInputs.Kind.STANDBY_ON
                     ||kind==CoopActorInputs.Kind.STANDBY_OFF||kind==CoopActorInputs.Kind.FOLLOW||kind==CoopActorInputs.Kind.CANCEL||kind.friendlyFireOption()))
                 publish(true);
         }catch(IllegalArgumentException error){p.close();}

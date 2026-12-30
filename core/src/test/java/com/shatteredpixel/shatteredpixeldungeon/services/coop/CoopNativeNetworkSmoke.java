@@ -3857,6 +3857,71 @@ public final class CoopNativeNetworkSmoke {
 
     /** Real wire seats observe the native final-stage falling gold warning,
      * then actually wait into its scheduled damage/paralysis receipt. */
+    public static final class GreatShoperConsentNetworkSmoke {
+        static boolean vote(Remote r,int slot){return r.f()!=null&&r.f().getBoolean(slot==0?"firstReturnBossVote":"secondReturnBossVote");}
+        static boolean has(Remote r,String type){
+            if(r.f()!=null)for(JsonValue actor:r.f().get("entities"))if(type.equals(actor.getString("type")))return true;
+            return false;
+        }
+        static boolean curse(Remote r,int seat){
+            if(r.f()!=null)for(JsonValue b:player(r.f(),seat).get("buffs"))if("GoldCurse".equals(b.asString()))return true;
+            return false;
+        }
+        static void first(Remote one,Remote other,int id,int seat)throws Exception{
+            long seq=one.client.submit(Kind.START_RETURN_BOSS,id,0);check(seq>=0,"actual first authenticated consent sent");
+            await(()->one.ack(seq,true)&&vote(one,seat)&&vote(other,seat),one,other);
+            check(!vote(one,1-seat)&&!vote(other,1-seat)&&has(one,"ShopBoss")&&has(other,"ShopBoss")
+                    &&!has(one,"GreatShoper")&&!has(other,"GreatShoper")&&!curse(one,seat)&&!curse(other,1-seat),
+                    "single actual socket receipt never summons native body or applies curses");
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);AtomicReference<Throwable> failure=new AtomicReference<>();
+            java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);int[] npc={-1};
+            Thread auth=new Thread(()->{try{
+                CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-greatshoper-consent-wire-"),"0.3.2fix1",1006);
+                try(CoopGeneratedRun run=com.shatteredpixel.shatteredpixeldungeon.actors.CoopYogBossSmoke.restore(Paths.get(args[1]))){
+                    npc[0]=com.shatteredpixel.shatteredpixeldungeon.actors.CoopHuntressSmoke.GreatShoperConsentSmoke.prepare(run,seat);
+                    ready.countDown();server.serve(run);
+                }
+            }catch(Throwable t){failure.set(t);ready.countDown();server.close();}},"native-greatshoper-consent-authority");auth.start();
+            try{
+                check(ready.await(45,java.util.concurrent.TimeUnit.SECONDS)&&failure.get()==null,"actual native optional merchant room: "+failure.get());
+                try(Remote one=new Remote(server.port(),seat,seat==0?t0:t1);Remote other=new Remote(server.port(),1-seat,seat==0?t1:t0)){
+                    await(()->stable(one,other)&&one.f().getInt("returnBossId")==npc[0]&&other.f().getInt("returnBossId")==npc[0],one,other);
+                    int c0=player(one.f(),0).getInt("cell"),c1=player(one.f(),1).getInt("cell");
+                    long wrong=one.client.submit(Kind.START_RETURN_BOSS,Integer.MAX_VALUE,0);
+                    check(wrong>=0,"counterfeit NPC capability actually sent");
+                    await(()->one.ack(wrong,false),one,other);
+                    first(one,other,npc[0],seat);
+                    long cancel=one.client.submit(Kind.CANCEL,-1,0);
+                    check(cancel>=0,"actual withdrawal sent");await(()->one.ack(cancel,true)&&!vote(one,seat)&&!vote(other,seat),one,other);
+                    first(one,other,npc[0],seat);
+                    long epoch=one.f().getLong("inputEpoch");other.close();
+                    await(()->one.f()!=null&&one.f().getBoolean("paused")&&!vote(one,seat),one);
+                    try(Remote resumed=new Remote(server.port(),1-seat,seat==0?t1:t0)){
+                        await(()->stable(one,resumed)&&one.f().getInt("returnBossId")==npc[0]&&resumed.f().getInt("returnBossId")==npc[0],one,resumed);
+                        check(one.f().getLong("inputEpoch")>epoch&&!vote(one,seat)&&!vote(resumed,seat),"actual reconnect revokes prior vote and epoch");
+                        first(one,resumed,npc[0],seat);
+                        long agree=resumed.client.submit(Kind.START_RETURN_BOSS,npc[0],0);
+                        check(agree>=0,"actual authenticated second consent sent");
+                        await(()->resumed.ack(agree,true)&&has(one,"GreatShoper")&&has(resumed,"GreatShoper")&&!has(one,"ShopBoss")&&!has(resumed,"ShopBoss")
+                                &&curse(one,seat)&&curse(resumed,1-seat),one,resumed);
+                        check(one.f().getInt("returnBossId")==-1&&resumed.f().getInt("returnBossId")==-1
+                                &&!vote(one,seat)&&!vote(resumed,1-seat)&&player(one.f(),0).getInt("cell")==c0
+                                &&player(resumed.f(),1).getInt("cell")==c1&&one.f().getInt("amuletHolder")==seat&&resumed.f().getInt("amuletHolder")==seat
+                                &&one.f().get("boss")!=null&&!one.f().get("boss").isNull()&&resumed.f().get("boss")!=null&&!resumed.f().get("boss").isNull(),
+                                "actual both sockets see committed original boss/curse, unchanged positions and one physical owner");
+                        long stale=one.client.submit(Kind.START_RETURN_BOSS,npc[0],0);check(stale>=0,"stale merchant capability actually sent");
+                        await(()->one.ack(stale,false),one,resumed);
+                    }
+                }
+            }finally{server.close();auth.join(15000);}
+            if(failure.get()!=null)throw new AssertionError("native authority",failure.get());
+            check(!auth.isAlive(),"native authority stopped");System.out.println("PASS actual GreatShoper dual consent TCP seat="+seat);
+        }
+    }
+
     public static final class GreatShoperNetworkSmoke {
         static boolean warned(JsonValue f,int at){
             if(f==null)return false;JsonValue pairs=f.get("hazards");
@@ -4790,4 +4855,94 @@ public final class CoopNativeNetworkSmoke {
                 if(failure.get()!=null)throw new AssertionError("native hostile proc authority failure",failure.get());}
         }
     }
+    /** Protocol-84 actual native hostile replica silhouette, shared revision,
+     * strict client schema, no private source slot/gear in the entity. */
+    public static final class TowerReplicaAppearanceNetworkSmoke {
+        static void appearance(JsonValue e,String expected,int tier){
+            check(e!=null&&java.util.Objects.equals(e.getString("replicaAppearanceClass",null),expected)
+                    &&e.getInt("replicaAppearanceTier")==tier&&e.getInt("summonOwnerSlot")==-1
+                    &&e.getInt("slot")==-1&&e.getBoolean("hostile")
+                    &&e.get("replicaSourceSlot")==null&&e.get("replicaSourceItem")==null,
+                    "actual public observed silhouette independent of summon ownership expected="+expected+"/"+tier+" got="+e);
+        }
+        static void invalid(JsonValue original,int id,String key,JsonValue replacement){
+            JsonValue copy=new com.badlogic.gdx.utils.JsonReader().parse(CoopNativeProtocol.encode(original));
+            JsonValue e=TowerPrismaticSourceNetworkSmoke.entity(copy,id);
+            e.remove(key);
+            if(replacement!=null)e.addChild(key,replacement);
+            boolean rejected=false;
+            try{CoopNativeClient.validateFrame(copy,copy.getInt("slot"));}catch(IllegalArgumentException expected){rejected=true;}
+            check(rejected,"native client rejects malformed appearance "+key);
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);boolean rare=Boolean.parseBoolean(args[1]);
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);AtomicReference<Throwable> failure=new AtomicReference<>();
+            java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);
+            int[] guard=new int[1];
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-native-replica-appearance-"),"0.3.2fix1",1006);
+                    com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke.TowerPrismaticSourceSmoke.appearanceFixture(seat,rare,true);
+                    guard[0]=com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke.TowerPrismaticSourceSmoke.networkActor();
+                    java.lang.reflect.Constructor<CoopGeneratedRun> ctor=CoopGeneratedRun.class.getDeclaredConstructor(Level.class,CoopParty.class);ctor.setAccessible(true);
+                    try(CoopGeneratedRun run=ctor.newInstance(Dungeon.level,
+                            com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke.TowerPrismaticSourceSmoke.networkParty())){
+                        ready.countDown();server.serve(run);
+                    }
+                }catch(Throwable e){failure.set(e);ready.countDown();server.close();}
+            },"native-appearance-auth");authority.start();
+            try{
+                check(ready.await(60,java.util.concurrent.TimeUnit.SECONDS)&&failure.get()==null,"actual replica appearance authority ready");
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                    await(()->stable(a,b)&&a.client.ready()&&b.client.ready(),a,b);
+                    appearance(TowerPrismaticSourceNetworkSmoke.entity(a.f(),guard[0]),null,-1);
+                    appearance(TowerPrismaticSourceNetworkSmoke.entity(b.f(),guard[0]),null,-1);
+                    int ah=TowerPrismaticSourceNetworkSmoke.gear(a.f()).getInt("handle"),bh=TowerPrismaticSourceNetworkSmoke.gear(b.f()).getInt("handle");
+                    check(ah!=bh&&!TowerFuryBurnFreezeNetworkSmoke.hasHandle(a.f(),bh)&&!TowerFuryBurnFreezeNetworkSmoke.hasHandle(b.f(),ah),"two owner private native equipment capabilities");
+                    long revision=a.f().getLong("revision");
+                    for(int n=0;n<20;n++){
+                        if(TowerPrismaticSourceNetworkSmoke.split(a,guard[0],rare,revision)!=null
+                                &&TowerPrismaticSourceNetworkSmoke.split(b,guard[0],rare,revision)!=null)break;
+                        await(()->stable(a,b)&&a.client.ready()&&b.client.ready(),a,b);
+                        Remote due=a.f().getInt("dueSlot")==0?a:b;
+                        int actor=player(due.f(),due.client.slot()).getInt("id");long prior=due.f().getLong("revision");
+                        long seq=due.client.submit(Kind.WAIT,-1,0);check(seq>=0,"authenticated original wait");
+                        await(()->due.ack(seq,true)&&due.event(actor,"WAIT",prior)!=null,a,b);
+                    }
+                    await(()->TowerPrismaticSourceNetworkSmoke.split(a,guard[0],rare,revision)!=null
+                            &&TowerPrismaticSourceNetworkSmoke.split(b,guard[0],rare,revision)!=null,a,b);
+                    JsonValue x=TowerPrismaticSourceNetworkSmoke.split(a,guard[0],rare,revision),y=TowerPrismaticSourceNetworkSmoke.split(b,guard[0],rare,revision);
+                    check(x.getLong("revision")==y.getLong("revision"),"actual same observation WORLD revision");
+                    JsonValue e=TowerPrismaticSourceNetworkSmoke.entity(x,guard[0]),p=TowerPrismaticSourceNetworkSmoke.entity(y,guard[0]);
+                    String cls=seat==0?"WARRIOR":"MAGE";
+                    int tier=player(x,seat).getInt("armorTier");
+                    check(tier==player(y,seat).getInt("armorTier")&&tier!=player(x,1-seat).getInt("armorTier")
+                            &&x.getString("renderFov").charAt(e.getInt("cell"))=='1'&&y.getString("renderFov").charAt(p.getInt("cell"))=='1',
+                            "both local actual views see same native replica and distinct genuine hero tiers");
+                    appearance(e,cls,tier);appearance(p,cls,tier);
+                    if(!rare){
+                        appearance(TowerPrismaticSourceNetworkSmoke.child(x,guard[0],false),null,-1);
+                        appearance(TowerPrismaticSourceNetworkSmoke.child(y,guard[0],false),null,-1);
+                    }
+                    check(TowerPrismaticSourceNetworkSmoke.gear(x).getInt("handle")==ah
+                            &&TowerPrismaticSourceNetworkSmoke.gear(y).getInt("handle")==bh
+                            &&!TowerFuryBurnFreezeNetworkSmoke.hasHandle(x,bh)&&!TowerFuryBurnFreezeNetworkSmoke.hasHandle(y,ah),
+                            "real publicly visible replica still contains no cross-seat equipment capability");
+                    invalid(x,guard[0],"replicaAppearanceClass",null);
+                    invalid(x,guard[0],"replicaAppearanceClass",new JsonValue("NOT_A_CLASS"));
+                    invalid(x,guard[0],"replicaAppearanceTier",new JsonValue(7L));
+                    invalid(x,guard[0],"replicaAppearanceClass",new JsonValue(JsonValue.ValueType.nullValue));
+                    invalid(x,guard[0],"spriteType",new JsonValue("CrabSprite"));
+                    invalid(x,player(x,0).getInt("id"),"replicaAppearanceClass",new JsonValue("WARRIOR"));
+                    System.out.println("PASS actual dual TCP observed native silhouette "+cls+" tier="+tier+" rare="+rare
+                            +", strict receiver schema and physical owner privacy");
+                }
+            }finally{
+                server.close();authority.join(10000);check(!authority.isAlive(),"actual replica appearance authority stopped");
+                if(failure.get()!=null)throw new AssertionError("native replica appearance authority failure",failure.get());
+            }
+        }
+    }
+
 }

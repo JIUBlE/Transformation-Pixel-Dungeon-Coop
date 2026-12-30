@@ -4072,6 +4072,144 @@ public final class CoopHuntressSmoke {
     /** Complete native GreatShoper core without opening the optional NPC gate.
      * Diagnostics create the actual actor on its real returned arena, not a
      * fabricated phase flag. Every phase advances via native damage/death. */
+    /** True optional return NPC path, not the diagnostic body registration. */
+    public static final class GreatShoperConsentSmoke {
+        static com.shatteredpixel.shatteredpixeldungeon.levels.CityBossLevel city(CoopGeneratedRun r){
+            return (com.shatteredpixel.shatteredpixeldungeon.levels.CityBossLevel)r.floor;
+        }
+        static com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.ShopBoss npc(CoopGeneratedRun r){
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.ShopBoss n=city(r).coopReturnNpc();
+            check(n!=null&&Actor.findById(n.id())==n,"actual post-victory native return merchant");return n;
+        }
+        static void eligible(CoopGeneratedRun r,int id){
+            check(!r.floor.locked&&r.party.canVoteReturnBoss(0,id)&&r.party.canVoteReturnBoss(1,id)
+                    &&r.party.eligibleReturnBoss(0)==id&&r.party.eligibleReturnBoss(1)==id
+                    &&r.driver.journal().snapshot(0).returnBossId==id&&r.driver.journal().snapshot(1).returnBossId==id,
+                    "both independently eligible actual visible NPC: locked="+r.floor.locked+" mode="+r.party.inputs().mode()
+                    +" area="+city(r).coopArenaCell(r.party.heroes()[0].pos)+","+city(r).coopArenaCell(r.party.heroes()[1].pos)
+                    +" threat="+r.party.hasThreat()+" depths="+Dungeon.depth+" asc="+r.party.ascending()+" npc="+id
+                    +" cell="+npc(r).pos+" occupants="+r.party.heroes()[0].pos+","+r.party.heroes()[1].pos);
+        }
+        public static int prepare(CoopGeneratedRun r,int seat){
+            GoldCurseSmoke.reachCity(r,seat);GoldMonkSmoke.reducePressure(r);CoopTransitionSmoke.clearThreats(r);
+            Hero a=r.party.heroes()[0],b=r.party.heroes()[1];a.HP=a.HT=b.HP=b.HT=2000;Dungeon.gold=100000;
+            int id=npc(r).id();
+            CoopTransitionSmoke.untilHero(r);r.party.refreshVision();
+            eligible(r,id);return id;
+        }
+        static void oneVote(CoopGeneratedRun r,int seat,int id){
+            CoopTransitionSmoke.untilHero(r);
+            long epoch=r.party.inputs().epoch();float time=Actor.absoluteTime();
+            CoopTransitionSmoke.submit(r,seat,Kind.START_RETURN_BOSS,id);
+            check(r.driver.advanceOne()==CoopFloorDriver.Result.NEED_INPUT&&Actor.absoluteTime()==time&&r.party.inputs().epoch()==epoch
+                    &&r.party.inputs().returnBossVote(seat)==id&&r.party.inputs().returnBossVote(1-seat)==-1
+                    &&r.party.votedReturnBoss()==-1&&!r.floor.locked&&npc(r).id()==id,
+                    "one real vote cannot spend time, seal, spawn or move a player");
+        }
+        static void start(CoopGeneratedRun r,int seat,int id){
+            Hero a=r.party.heroes()[0],b=r.party.heroes()[1];int p0=a.pos,p1=b.pos,ash=CoopTenguSmoke.countAsh(r);
+            check(r.party.inputs().returnBossVote(seat)==id&&r.party.votedReturnBoss()==-1,"first real vote retained");
+            CoopTransitionSmoke.submit(r,1-seat,Kind.START_RETURN_BOSS,id);
+            check(r.party.votedReturnBoss()==id,"both actual independent votes now agree");
+            check(r.driver.advanceOne()==CoopFloorDriver.Result.ADVANCED&&r.floor.locked&&Actor.findById(id)==null
+                    &&a.pos==p0&&b.pos==p1&&GreatShoperSmoke.boss(r).coopPhase()==1&&GreatShoperSmoke.boss(r).HP==1500
+                    &&CoopParty.isRewardBoss(GreatShoperSmoke.boss(r))&&GoldCurseSmoke.curse(a)!=null&&GoldCurseSmoke.curse(b)!=null
+                    &&a.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LockedFloor.class)!=null
+                    &&b.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LockedFloor.class)!=null
+                    &&r.floor.map[GreatShoperSmoke.door(r,true)]==Terrain.LOCKED_DOOR&&r.floor.map[GreatShoperSmoke.door(r,false)]==Terrain.LOCKED_DOOR
+                    &&r.party.inputs().returnBossVote(0)==-1&&r.party.inputs().returnBossVote(1)==-1
+                    &&CoopEndgameSmoke.amuletCount(r)==1&&CoopTenguSmoke.countAsh(r)==ash,
+                    "true two-seat native NPC retirement, doors/curse, physical Amulet, original boss, no displacement or premature reward");
+            check(!r.party.startReturnBoss(id)&&!r.party.canVoteReturnBoss(seat,id),"stale challenge cannot start a second boss");
+        }
+        static void cancelled(CoopGeneratedRun r,int seat,int id){
+            oneVote(r,seat,id);
+            CoopTransitionSmoke.submit(r,seat,Kind.CANCEL,-1);
+            check(r.driver.advanceOne()==CoopFloorDriver.Result.NEED_INPUT&&r.party.inputs().returnBossVote(seat)==-1&&!r.floor.locked,"actual vote withdrawal leaves native floor unchanged");
+            oneVote(r,seat,id);
+            long epoch=r.party.inputs().epoch();
+            r.party.inputs().setConnected(1-seat,false);
+            check(r.party.inputs().paused()&&r.party.inputs().returnBossVote(seat)==-1&&!r.floor.locked,"disconnect revokes live votes");
+            r.party.inputs().setConnected(1-seat,true);
+            check(r.party.inputs().epoch()!=epoch&&!r.party.inputs().submit(seat,++CoopTransitionSmoke.seq,epoch,Kind.START_RETURN_BOSS,id),"old connection epoch rejected");
+            eligible(r,id);
+            oneVote(r,seat,id);
+            Hero mate=r.party.heroes()[1-seat];int old=mate.pos,dest=-1;
+            for(int c=0;c<r.floor.length();c++)if(city(r).coopArenaCell(c)&&r.floor.passable[c]&&!r.floor.pit[c]
+                    &&r.floor.traps.get(c)==null&&r.floor.distance(c,npc(r).pos)>2&&Actor.findChar(c)==null){dest=c;break;}
+            check(dest>=0,"actual legal distant square");
+            CoopFirstShopSmoke.moveFixture(r,mate,dest);r.party.refreshVision();
+            check(r.driver.advanceOne()==CoopFloorDriver.Result.ADVANCED&&r.party.inputs().returnBossVote(seat)==-1&&!r.floor.locked,
+                    "movement invalidates stale first vote");
+            CoopFirstShopSmoke.moveFixture(r,mate,old);r.party.refreshVision();eligible(r,id);
+            // Even a legal adjacent native step that keeps both inside
+            // the arena revokes the pending meeting-position agreement.
+            CoopTransitionSmoke.untilHero(r);
+            Hero mover=(Hero)r.driver.due();int moverSlot=r.party.slotOf(mover),from=mover.pos,to=-1;
+            for(int c=0;c<r.floor.length();c++)if(city(r).coopArenaCell(c)&&r.floor.passable[c]&&!r.floor.pit[c]
+                    &&r.floor.traps.get(c)==null&&Actor.findChar(c)==null&&r.floor.adjacent(from,c)&&r.floor.adjacent(c,npc(r).pos)){to=c;break;}
+            check(to>=0,"actual legal neighboring square at the same NPC");
+            oneVote(r,1-moverSlot,id);
+            CoopTransitionSmoke.submit(r,moverSlot,Kind.CELL,to);
+            check(r.driver.advanceOne()==CoopFloorDriver.Result.ADVANCED&&mover.pos==to&&!r.floor.locked
+                    &&r.party.inputs().returnBossVote(1-moverSlot)==-1,"actual ordinary adjacent motion revokes the other seat's pending vote");
+            r.party.refreshVision();eligible(r,id);CoopTransitionSmoke.untilHero(r);
+        }
+        static void battle(CoopGeneratedRun r,int seat){
+            // After genuine consent use the same actual native actor
+            // sequence already exercised by the body-only diagnostics.
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GreatShoper body=GreatShoperSmoke.boss(r);
+            int at=-1,peerAt=-1;
+            for(int c=0;c<r.floor.length();c++)if(city(r).coopArenaCell(c)&&r.floor.passable[c]&&!r.floor.pit[c]
+                    &&r.floor.traps.get(c)==null&&Actor.findChar(c)==null&&r.floor.distance(c,body.pos)==2
+                    &&new com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica(body.pos,c,
+                    com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica.PROJECTILE).collisionPos==c){
+                if(at<0)at=c;else{peerAt=c;break;}
+            }
+            check(at>=0&&peerAt>=0,"native legal two-cell ranged attack test positions");
+            CoopFirstShopSmoke.moveFixture(r,r.party.heroes()[seat],at);CoopFirstShopSmoke.moveFixture(r,r.party.heroes()[1-seat],peerAt);
+            r.party.refreshVision();body.aggro(r.party.heroes()[seat]);
+            Actor.rebaseCoopActor(body,1000);
+            for(Hero h:r.party.heroes())Actor.rebaseCoopActor(GoldCurseSmoke.curse(h),1000);
+            GreatShoperSmoke.firstPhase(r,seat);GreatShoperSmoke.barrier(r,seat);
+            GreatShoperSmoke.nextPhase(r,seat);GreatShoperSmoke.finalPhase(r,seat);
+            GreatShoperSmoke.fallingDamage(r,seat);GreatShoperSmoke.finish(r,seat);
+            check(city(r).coopReturnNpc()==null&&r.party.eligibleReturnBoss(seat)==-1,"native optional encounter cannot be farmed after victory");
+            Hero a=r.party.heroes()[0],b=r.party.heroes()[1];Buff.detach(a,Paralysis.class);Buff.detach(b,Paralysis.class);
+            UnblessedCustodySmoke.travel(r,ReturnBlacksmithGuardSmoke.UP);
+            check(Dungeon.depth==19&&r.party.bothActive()&&r.party.ascending()&&CoopEndgameSmoke.amuletCount(r)==1
+                    &&GoldCurseSmoke.curse(a)==null&&GoldCurseSmoke.curse(b)==null,"actual ascent resumes after native victory, no lingering optional lock");
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String mode=args[1];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-greatshoper-consent-"),"0.3.2fix1",1006);
+            try(CoopGeneratedRun r=CoopYogBossSmoke.restore(Paths.get(args[2]))){
+                int id;
+                if("read-vote".equals(mode)){
+                    id=npc(r).id();
+                    check(r.party.inputs().returnBossVote(0)==-1&&r.party.inputs().returnBossVote(1)==-1&&!r.floor.locked,
+                            "fresh JVM never persists a half-vote");
+                    r.party.inputs().setConnected(0,true);r.party.inputs().setConnected(1,true);
+                    r.party.refreshVision();eligible(r,id);oneVote(r,seat,id);start(r,seat,id);battle(r,seat);
+                }else if("read-fight".equals(mode)){
+                    check(r.floor.locked&&GreatShoperSmoke.boss(r).coopPhase()==1&&r.party.votedReturnBoss()==-1
+                            &&GoldCurseSmoke.curse(r.party.heroes()[0])!=null&&GoldCurseSmoke.curse(r.party.heroes()[1])!=null,
+                            "fresh JVM restores committed actual fight and both native curses, no transient votes");
+                    r.party.inputs().setConnected(0,true);r.party.inputs().setConnected(1,true);battle(r,seat);
+                }else{
+                    id=prepare(r,seat);cancelled(r,seat,id);oneVote(r,seat,id);
+                    if("write-vote".equals(mode)){try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[3]))){store.write(r.checkpoint());}}
+                    else{
+                        start(r,seat,id);
+                        if("write-fight".equals(mode)){try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[3]))){store.write(r.checkpoint());}}
+                        else battle(r,seat);
+                    }
+                }
+            }
+            System.out.println("PASS actual GreatShoper return consent seat="+seat+" "+mode);
+        }
+    }
+
     public static final class GreatShoperSmoke {
         static com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GreatShoper boss(CoopGeneratedRun r){
             for(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob m:r.floor.mobs)
@@ -4148,7 +4286,7 @@ public final class CoopHuntressSmoke {
             Actor.rebaseCoopActor(m,0);GoldCurseSmoke.waitDue(r,m);
             check(r.driver.advanceOne()==CoopFloorDriver.Result.ADVANCED&&m.coopPhase()==1
                     &&Math.abs(m.cooldown()-1f)<.001f&&gold(r)==gold+200&&m.enemy()==h,
-                    "actual first native original ranged turn and physical 200 gold");
+                     "actual first native original ranged turn and physical 200 gold cd="+m.cooldown()+" gold="+gold(r)+" before="+gold+" enemy="+m.enemy()+" target="+h);
             check(r.floor.mobs.size()==mobCount+1,"actual native first summon selects one random DK subject");
             for(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob a:r.floor.mobs)if(a!=m)Actor.rebaseCoopActor(a,1000);
             // Occupy both preferred stage pedestals; the original summons
@@ -4293,7 +4431,12 @@ public final class CoopHuntressSmoke {
             com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GreatShoper m=boss(r);
             com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GreatShoper.FallingGoldBuff fall=falling(r);
             GoldCurseSmoke.waitDue(r,fall);int before=gold(r),hp=m.HP,ownHP=h.HP+h.shielding(),peerHP=p.HP+p.shielding();
-            Random.pushGenerator(5777L);
+            // Native falling gold rolls Random.Int(20), including a legal zero.
+            // The older 5777 seed rolls zero for the second occupant on the
+            // generated D24 return route's warning layout. Use a positive-hit
+            // fixture seed (its first 96 bounded-20 draws are nonzero), so
+            // both health-loss assertions exercise actual damaging impacts.
+            Random.pushGenerator(5837L);
             try{
                 check(r.driver.advanceOne()==CoopFloorDriver.Result.ADVANCED&&m.buff(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GreatShoper.FallingGoldBuff.class)==null
                         &&h.buff(Paralysis.class)!=null&&p.buff(Paralysis.class)!=null&&m.HP==hp&&gold(r)>before

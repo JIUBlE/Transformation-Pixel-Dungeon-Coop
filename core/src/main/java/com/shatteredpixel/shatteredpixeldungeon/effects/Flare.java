@@ -50,13 +50,16 @@ public class Flare extends Visual {
 	private ShortBuffer indices;
 	
 	private int nRays;
+	// TextureCache uses the gradient array identity as its cache key.
+	// One immutable gradient shared by all identical flares prevents the
+	// network scene's repeated committed-frame rebuilds leaking GL textures.
+	private static final int[] GRADIENT={0xFFFFFFFF, 0xBBFFFFFF, 0x88FFFFFF, 0x00FFFF, 0x00FFFFFF};
 	
 	public Flare( int nRays, float radius ) {
 		
 		super( 0, 0, 0, 0 );
 
-		int gradient[] = {0xFFFFFFFF, 0xBBFFFFFF, 0x88FFFFFF, 0x00FFFF, 0x00FFFFFF};
-		texture = TextureCache.createGradient( gradient );
+		texture = TextureCache.createGradient( GRADIENT );
 		
 		this.nRays = nRays;
 		

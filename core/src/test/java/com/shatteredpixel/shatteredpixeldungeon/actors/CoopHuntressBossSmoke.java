@@ -219,23 +219,134 @@ public final class CoopHuntressBossSmoke {
         hud(r,b);
         System.out.println("PASS native plant claim through occupyCell");
     }
+    static void assertFadeleafPair(CoopGeneratedRun r,HuntressBoss b,Hero target,Hero bystander,
+                                   int bossBefore,int targetBefore,int bystanderBefore,int previousDistance){
+        check(bystander.pos==bystanderBefore&&target.pos!=targetBefore&&b.pos!=bossBefore
+                &&r.floor.distance(b.pos,target.pos)>previousDistance&&target.pos!=bystander.pos&&b.pos!=target.pos
+                &&b.pos!=bystander.pos&&Actor.findChar(b.pos)==b&&Actor.findChar(target.pos)==target
+                &&floor(r).coopSealedCombatCell(b.pos)&&floor(r).coopSealedCombatCell(target.pos)
+                &&r.floor.passable[b.pos]&&r.floor.passable[target.pos]&&!r.floor.pit[b.pos]&&!r.floor.pit[target.pos]
+                &&r.floor.traps.get(b.pos)==null&&r.floor.traps.get(target.pos)==null,
+                "only true target moved, original increased separation and legal distinct destinations"
+                +" before="+bystanderBefore+"/"+targetBefore+"/"+bossBefore+" distance="+previousDistance
+                +" after="+bystander.pos+"/"+target.pos+"/"+b.pos);
+    }
     static void teleport(CoopGeneratedRun r){
         HuntressBoss b=boss(r);Hero[] h=r.party.heroes();
         int near=CoopTransitionSmoke.adjacent(r.floor,b.pos);
-        moveFixture(r,h[1],near);int old=h[0].pos,dist=r.floor.distance(b.pos,h[1].pos);
-        String[] detail={""};
+        moveFixture(r,h[1],near);
+        int[] committed={-1,-1,-1};
         event(r,()->{
             b.aggro(h[1]);
-            detail[0]=" authority target="+(b.enemy()==h[1])+" before="+h[0].pos+"/"+h[1].pos+"/"+b.pos
-                    +" life="+r.party.life(0)+"/"+r.party.life(1)+" hp="+h[0].HP+"/"+h[1].HP;
-            check(floor(r).teleportBossAndHero(b),"actual Fadeleaf escape"+detail[0]);
-            detail[0]+=" after="+h[0].pos+"/"+h[1].pos+"/"+b.pos;
+            // The event may run after other due native actors. Capture
+            // all positions at the exact authority transaction, not before
+            // enqueueing the VFX actor; retain every original geometric check.
+            int bossBefore=b.pos,targetBefore=h[1].pos,peerBefore=h[0].pos;
+            int previousDistance=r.floor.distance(bossBefore,targetBefore);
+            check(b.enemy()==h[1]&&r.party.life(1)==CoopParty.Life.ACTIVE&&h[1].isAlive(),
+                    "original actual active targeted partner before teleport");
+            check(floor(r).teleportBossAndHero(b),"actual Fadeleaf escape");
+            assertFadeleafPair(r,b,h[1],h[0],bossBefore,targetBefore,peerBefore,previousDistance);
+            committed[0]=b.pos;committed[1]=h[1].pos;committed[2]=h[0].pos;
         });
-        check(h[0].pos==old&&h[1].pos!=near&&r.floor.distance(b.pos,h[1].pos)>dist
-                &&h[0].pos!=h[1].pos&&b.pos!=h[1].pos,"only target moved, separation and no collision"
-                +" fixture="+old+"/"+near+" distance="+dist+detail[0]+" committed="+h[0].pos+"/"+h[1].pos+"/"+b.pos);
+        check(b.pos==committed[0]&&h[1].pos==committed[1]&&h[0].pos==committed[2],
+                "actual committed atomic positions unchanged when callback finishes");
         System.out.println("PASS native Fadeleaf teleports actual targeted partner");
     }
+
+    /** Actual native target becomes downed at the authority callback, rather
+     * than assigning life or asserting against a stale pre-event fixture. */
+    public static final class FadeleafEligibilitySmoke {
+        static boolean safeCell(CoopGeneratedRun r,int c){
+            return safe(r,c)&&floor(r).coopSealedCombatCell(c)&&!r.floor.invalidHeroPos(c)
+                    &&r.floor.traps.get(c)==null&&r.floor.plants.get(c)==null&&r.floor.heaps.get(c)==null;
+        }
+        static int near(CoopGeneratedRun r,int center){
+            for(int c=0;c<r.floor.length();c++)if(safeCell(r,c)&&r.floor.adjacent(center,c))return c;
+            throw new AssertionError("controlled native sealed arena nearby safe cell near "+center);
+        }
+        static void pair(CoopGeneratedRun r,HuntressBoss b,Hero target,Hero other){
+            // Use the actual native boss's cell and non-colliding sealed
+            // geometry, with two close eligible targets. No terrain edits.
+            moveFixture(r,target,near(r,b.pos));
+            moveFixture(r,other,near(r,b.pos));
+            check(target.pos!=other.pos&&Actor.findChar(target.pos)==target&&Actor.findChar(other.pos)==other,
+                    "actual native registered hero positions");
+        }
+        static void down(Hero h,CoopGeneratedRun r){
+            // Real damage passes native Hero death checks and cooperative
+            // rescue lifecycle. No fabricated life state or enemy alias.
+            for(com.shatteredpixel.shatteredpixeldungeon.items.Item i:new java.util.ArrayList<>(h.belongings.backpack.items))
+                if(i instanceof com.shatteredpixel.shatteredpixeldungeon.items.Ankh
+                        &&((com.shatteredpixel.shatteredpixeldungeon.items.Ankh)i).isBlessed())i.detach(h.belongings.backpack);
+            h.damage(Math.max(1000,h.HT*4),new com.shatteredpixel.shatteredpixeldungeon.levels.traps.RockfallTrap(),DamageTag.UNAVOIDABLE);
+            int slot=r.party.slotOf(h);
+            check(r.party.life(slot)==CoopParty.Life.DOWNED&&r.party.incapacitated(h)&&h.HP==0
+                    &&Actor.findChar(h.pos)==h,"actual lethal native hit produces seated downed character, not spectator");
+        }
+        static void blockDowned(CoopGeneratedRun r,HuntressBoss b,Hero target,Hero other){
+            int bc=b.pos,tc=target.pos,oc=other.pos;
+            check(!floor(r).teleportBossAndTargetApart(b,target)
+                    &&b.pos==bc&&target.pos==tc&&other.pos==oc,
+                    "explicit downed target rejects both native moves atomically");
+        }
+        static void fallback(CoopGeneratedRun r,HuntressBoss b,Hero expired,Hero survivor){
+            check(r.party.incapacitated(expired)&&r.party.life(r.party.slotOf(survivor))==CoopParty.Life.ACTIVE
+                    &&survivor.isAlive(),"fallback only when another real member is active");
+            int bc=b.pos,tc=survivor.pos,oc=expired.pos,d=r.floor.distance(bc,tc);
+            check(floor(r).teleportBossAndHero(b),"real Fadeleaf selects active survivor after stale target");
+            assertFadeleafPair(r,b,survivor,expired,bc,tc,oc,d);
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String mode=args[1];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-fadeleaf-eligibility-"),"0.3.2fix1",1006);
+            try(CoopGeneratedRun r=CoopGeneratedRun.start(seed(),HeroClass.WARRIOR,HeroClass.MAGE)){
+                prepare(r,0);enter(r);aim(r);fire(r);warden(r);
+                HuntressBoss b=boss(r);Hero target=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+                // Isolate this native transaction from later autonomous
+                // plant interactions. Native Warden activation occurred above.
+                Actor.rebaseCoopActor(b,1000);
+                for(Mob m:r.floor.mobs)if(m!=b)Actor.rebaseCoopActor(m,1000);
+                pair(r,b,target,peer);
+                int[] committed={-1,-1,-1};
+                event(r,()->{
+                    b.aggro(target);
+                    check(b.enemy()==target&&r.party.bothActive(),"actual target before authority eligibility change");
+                    if("active".equals(mode)){
+                        // Peer takes a real native move IN the same callback,
+                        // before the teleport; it must not be moved again.
+                        int old=peer.pos,step=near(r,old);
+                        peer.move(step,false);
+                        check(peer.pos==step&&peer.pos!=old&&Actor.findChar(step)==peer,"genuine peer move before transaction");
+                        int bc=b.pos,tc=target.pos,oc=peer.pos,d=r.floor.distance(bc,tc);
+                        check(floor(r).teleportBossAndHero(b),"actual chosen active target escape");
+                        assertFadeleafPair(r,b,target,peer,bc,tc,oc,d);
+                    }else{
+                        down(target,r);
+                        check(b.enemy()==target,"original stale targeted actor remains until native boss retarget");
+                        blockDowned(r,b,target,peer);
+                        if("both-down".equals(mode)){
+                            down(peer,r);
+                            int bc=b.pos,tc=target.pos,oc=peer.pos;
+                            check(!floor(r).teleportBossAndHero(b)&&b.pos==bc&&target.pos==tc&&peer.pos==oc,
+                                    "neither live seat available means no native teleport");
+                        }else{
+                            // Stale target is genuinely downed/registered. The
+                            // only legal fallback is the living peer.
+                            fallback(r,b,target,peer);
+                            check(r.party.life(seat)==CoopParty.Life.DOWNED&&Actor.findChar(target.pos)==target,
+                                    "downed body remains in original registered location");
+                        }
+                    }
+                    committed[0]=b.pos;committed[1]=target.pos;committed[2]=peer.pos;
+                });
+                check(b.pos==committed[0]&&target.pos==committed[1]&&peer.pos==committed[2],"exact native transaction positions after callback");
+                r.checkpoint();
+            }
+            System.out.println("PASS actual native Fadeleaf eligible fallback seat="+seat+" "+mode);
+        }
+    }
+
     static void finish(CoopGeneratedRun r,boolean downed){
         HuntressBoss b=boss(r);Hero[] h=r.party.heroes();
         for(int i=0;b.isAlive();i++){

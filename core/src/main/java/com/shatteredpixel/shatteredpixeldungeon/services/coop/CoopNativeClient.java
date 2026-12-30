@@ -187,6 +187,21 @@ public final class CoopNativeClient implements AutoCloseable {
                 ||!ascending&&(ascentDepth!=0||pressure!=0)
                 ||!p.get("firstAscentVote").isBoolean()||!p.get("secondAscentVote").isBoolean())
             throw new IllegalArgumentException("ascent receipt");
+        JsonValue returnBoss=p.get("returnBossId"),returnFirst=p.get("firstReturnBossVote"),returnSecond=p.get("secondReturnBossVote");
+        if(returnBoss==null||!returnBoss.isLong()||returnBoss.asLong()< -1||returnBoss.asLong()==0||returnBoss.asLong()>Integer.MAX_VALUE
+                ||returnFirst==null||!returnFirst.isBoolean()||returnSecond==null||!returnSecond.isBoolean()
+                ||returnBoss.asLong()<0&&(returnFirst.asBoolean()||returnSecond.asBoolean())
+                ||returnBoss.asLong()>0&&(!ascending||p.getInt("depth")!=20||p.getInt("branch")!=0||holder<0||won||failed
+                    ||p.getBoolean("paused")||p.getBoolean("spectator")||!"EXPLORATION".equals(p.getString("mode"))))
+            throw new IllegalArgumentException("return boss receipt");
+        if(returnBoss.asLong()>0){
+            boolean found=false;
+            JsonValue actors=p.get("entities");String fov=p.getString("personalFov","");
+            if(actors==null||!actors.isArray()||fov.length()!=w*h)throw new IllegalArgumentException("return boss visible capability");
+            for(JsonValue e:actors)if(e.getInt("id")==returnBoss.asInt()&&"ShopBoss".equals(e.getString("type"))
+                    &&e.getInt("cell")>=0&&e.getInt("cell")<fov.length()&&fov.charAt(e.getInt("cell"))=='1'){found=true;break;}
+            if(!found)throw new IllegalArgumentException("return boss visible capability");
+        }
         JsonValue boss=p.get("boss");
         if(boss!=null&&!boss.isNull()){
             if(!boss.isObject()||(boss.size!=6&&boss.size!=8&&boss.size!=9&&boss.size!=10&&boss.size!=11)||boss.getString("name").isEmpty()||boss.getString("name").length()>256
@@ -537,6 +552,22 @@ public final class CoopNativeClient implements AutoCloseable {
             if(fixMask==null||!fixMask.isLong()||fixMask.asLong()<0||fixMask.asLong()>3)throw new IllegalArgumentException("tatteki mark owner mask");
             boolean fix=false;for(JsonValue buff:buffs)if("Fix".equals(buff.asString()))fix=true;
             if(fixMask.asLong()!=0&&!fix)throw new IllegalArgumentException("invalid tatteki mark projection");
+            // This is a public observed silhouette, not an item capability or a source seat.
+            JsonValue appearance=entity.get("replicaAppearanceClass"),tier=entity.get("replicaAppearanceTier");
+            if(appearance==null||!appearance.isNull()&&!appearance.isString()||tier==null||!tier.isLong())
+                throw new IllegalArgumentException("replica appearance");
+            String spriteType=entity.getString("spriteType",null),mobType=entity.getString("type");
+            boolean replicaType="AlienatedPrismaticGuard".equals(mobType)||"TwistedMirror".equals(mobType)||"MyriadBlackShadow".equals(mobType);
+            boolean replicaSprite="AlienatedPrismaticGuardSprite".equals(spriteType)||"TwistedMirrorSprite".equals(spriteType)||"MyriadBlackShadowSprite".equals(spriteType);
+            if(replicaType!=replicaSprite||replicaType&&(!((mobType+"Sprite").equals(spriteType))||entity.getInt("slot")!=-1))
+                throw new IllegalArgumentException("replica sprite projection");
+            if(appearance.isNull()){
+                if(tier.asLong()!=-1)throw new IllegalArgumentException("missing replica appearance");
+            }else{
+                if(!replicaType||tier.asLong()<0||tier.asLong()>6)
+                    throw new IllegalArgumentException("invalid replica appearance");
+                com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass.valueOf(appearance.asString());
+            }
             JsonValue fade=entity.get("summonFadeTicks");
             if(fade==null||!fade.isLong())throw new IllegalArgumentException("summon fade projection");
             long ticks=fade.asLong();

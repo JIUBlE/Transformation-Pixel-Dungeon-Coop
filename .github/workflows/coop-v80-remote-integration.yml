@@ -103,9 +103,9 @@ jobs:
           - scope: slime-water-closed-diagnostic
             tasks: ":core:runCoopRapidWaterReclaimSmoke"
           - scope: native-virtual-equipment
-            tasks: ":core:runCoopTowerReplicaExplosiveSmoke :core:runCoopTowerReplicaProcSmoke"
+            tasks: ":core:runCoopTowerReplicaExplosiveSmoke :core:runCoopTowerReplicaProcSmoke :core:runCoopTowerReplicaAppearanceSmoke"
           - scope: greatshoper-closed-diagnostic
-            tasks: ":core:runCoopGreatShoperSmoke"
+            tasks: ":core:runCoopGreatShoperSmoke :core:runCoopGreatShoperConsentSmoke"
           - scope: reclaim-trap-closed-diagnostic
             tasks: ":core:runCoopReclaimTrapSmoke"
           - scope: native-d15-unblessed

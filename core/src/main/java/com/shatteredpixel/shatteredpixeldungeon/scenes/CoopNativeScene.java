@@ -1063,6 +1063,8 @@ public final class CoopNativeScene extends PixelScene {
         }
         if(shown.getBoolean("ascending",false)&&!shown.getBoolean("partyWon",false))mode+=" · 诅咒 "+shown.getFloat("ascentPressure")+" · 返程 "+shown.getInt("ascentDepth")+" 层";
         else if(shown.getInt("amuletHolder",-1)>=0&&!shown.getBoolean("partyWon",false))mode+=" · 护符已取得 "+(shown.getBoolean("firstFinishVote",false)?"1已":"1未")+"/"+(shown.getBoolean("secondFinishVote",false)?"2已":"2未");
+        if(shown.getBoolean("firstReturnBossVote",false)||shown.getBoolean("secondReturnBossVote",false))
+            mode+=" · 店主挑战 "+(shown.getBoolean("firstReturnBossVote",false)?"1已":"1未")+"/"+(shown.getBoolean("secondReturnBossVote",false)?"2已":"2未");
         if(shown.getBoolean("friendlyFire",false))mode+=" · 友伤开";
         else if(shown.getBoolean("firstFriendlyVote",false)||shown.getBoolean("secondFriendlyVote",false))mode+=" · 友伤待确认";
         if(shown.getInt("pendingScrollToken",0)>0)mode+=" · 选择卷轴目标";
@@ -1377,6 +1379,9 @@ public final class CoopNativeScene extends PixelScene {
             if((!visible(at,w,seen)&&!ownBody)||"LOST".equals(e.getString("life","")))continue;
             Image im=null;
             if(slot>=0)try{im=HeroSprite.avatar(HeroClass.valueOf(e.getString("type")),Math.max(0,Math.min(5,e.getInt("armorTier"))),0);}catch(RuntimeException ignored){}
+            else if(CoopNativeSpriteCatalog.replicaSprite(e.getString("spriteType",null))){
+                im=CoopNativeSpriteCatalog.replica(e.getString("spriteType"),e.getString("replicaAppearanceClass",null),e.getInt("replicaAppearanceTier"));
+            }
             else if("ShadowSprite".equals(e.getString("spriteType",null))){
                 im=HeroSprite.avatar(HeroClass.ROGUE,6,0);im.alpha(.8f);im.brightness(0f);
             }
@@ -1515,6 +1520,7 @@ public final class CoopNativeScene extends PixelScene {
             im.x+=(m.from%w-m.to%w)*TILE*rem;
             im.y+=(m.from/w-m.to/w)*TILE*rem;
             if(m.leap)im.y-=4*TILE*rem*(1-rem)*.65f;
+            if(im instanceof CoopNativeSpriteCatalog.ReplicaImage)((CoopNativeSpriteCatalog.ReplicaImage)im).moving(rem>0);
             if(rem<=0)iter.remove();
         }
     }
@@ -1628,7 +1634,7 @@ public final class CoopNativeScene extends PixelScene {
         notice="选择本人可见且无占用的鉴定之井或生命之井，之后拾回实际装备";
     }
     public void beginGroundThrow(int handle){
-        beginZap(handle,"GROUND");aimedKind=Kind.THROW_ITEM;notice="点击本人可见的安全空地投掷，取消键退出";
+        beginZap(handle,"GROUND");aimedKind=Kind.THROW_ITEM;notice="点击本人可见的安全空地；有即兴投掷天赋时可选择敌人，取消键退出";
     }
     public void beginMissile(int handle){
         beginZap(handle,"GROUND");aimedKind=Kind.THROW_MISSILE;notice="点击可见敌人或空地投掷，取消键退出";
@@ -1871,6 +1877,10 @@ public final class CoopNativeScene extends PixelScene {
                 });return;
             }
             if(e.getString("type").contains("Shopkeeper")){itemMenu("shopOffers");return;}
+            if("ShopBoss".equals(e.getString("type"))&&visibleToSelf(shown,cell)){
+                if(!near(my,cell,w)){notice="请与队友共同接近店主，再确认挑战";return;}
+                returnBossMenu(e.getInt("id"));return;
+            }
             if("DiedTengu".equals(e.getString("type"))&&near(my,cell,w)){
                 send(Kind.INTERACT_BOSS,e.getInt("id"),0);return;
             }
@@ -1929,6 +1939,31 @@ public final class CoopNativeScene extends PixelScene {
             case STAIR:transitionMenu(approach.cell,me.getInt("cell")==approach.cell);break;
         }
     }
+    private void returnBossMenu(int id){
+        clearPath();
+        final String stream=shown.getString("stream");
+        final long generation=shown.getLong("floorGeneration"),epoch=shown.getLong("inputEpoch");
+        if(shown.getInt("returnBossId",-1)!=id){notice="需在返程时与仍可行动的队友安全靠近店主";return;}
+        addToFront(new WndOptions("店主挑战","返程可选战斗。两名队员都确认后，原版店主将开战、两门封闭。双方都会受到贪婪诅咒，共享金币按真正世界时间扣除。可以取消尚未生效的同意。","同意挑战","撤回同意"){
+            {optionControlId(0,"coop.return.shopkeeper.start");optionControlId(1,"coop.return.shopkeeper.decline");}
+            @Override protected void onSelect(int index){
+                if(shown==null||!stream.equals(shown.getString("stream"))||generation!=shown.getLong("floorGeneration"))return;
+                if(index==1){
+                    if(epoch==shown.getLong("inputEpoch")&&shown.getInt("returnBossId",-1)==id
+                            &&shown.getBoolean(session.slot==0?"firstReturnBossVote":"secondReturnBossVote",false))send(Kind.CANCEL,-1,0);
+                    return;
+                }
+                JsonValue current=self(),npc=entity(shown,id);
+                if(index!=0||epoch!=shown.getLong("inputEpoch")||current==null||npc==null||!"ACTIVE".equals(current.getString("life"))
+                        ||shown.getInt("returnBossId",-1)!=id||!"ShopBoss".equals(npc.getString("type"))
+                        ||!visibleToSelf(shown,npc.getInt("cell"))||!near(current.getInt("cell"),npc.getInt("cell"),shown.getInt("width"))){
+                    notice="店主或队伍状态已变化，请重新确认";return;
+                }
+                if(send(Kind.START_RETURN_BOSS,id,0))notice="同意挑战，等待另一位队员";
+            }
+        });
+    }
+
     private void pitMenu(int cell){
         clearPath();
         final String stream=shown.getString("stream");

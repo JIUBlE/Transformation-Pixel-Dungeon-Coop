@@ -1,0 +1,37 @@
+name: Native mirror appearance graphical diagnostic (closed gate)
+on:
+  push:
+    branches:
+      - coop/v101-integrated-staging
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  real-two-gl:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        fixture: [seat0-guard, seat1-guard, seat0-myriad, seat1-myriad]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Current candidate privacy
+        run: python3 scripts/privacy_guard.py --revision HEAD
+      - name: Build original native authority and real graphical test harness
+        run: bash ./gradlew :core:verifyMessageEncoding :core:coopNativeServerDist :desktop:writeCoopGraphicsClasspath --no-problems-report --console=plain --no-daemon
+      - name: Real original sprites in two independent GL windows
+        run: xvfb-run -a --server-args="-screen 0 1920x1080x24" python3 scripts/coop_graphical_smoke.py --server core/build/distributions/tpd-coop-native-*.zip --classpath desktop/build/coop-graphics/classpath.txt --replica-appearance-fixture ${{ matrix.fixture }} --screenshots replica-graphics
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: replica-appearance-${{ matrix.fixture }}
+          path: replica-graphics/game-*.png
+          if-no-files-found: warn
+          retention-days: 14

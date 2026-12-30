@@ -5,6 +5,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander;
 import com.shatteredpixel.shatteredpixeldungeon.actors.DamageTag;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.DeceptiveHeroTarget;
@@ -34,6 +35,19 @@ public abstract class HeroReplicaMob extends Mob implements DeceptiveHeroTarget,
 
 	private static final String OBSERVED_HERO = "coop_observed_hero";
 	private int observedHeroId;
+	// Visible avatar only. Never claim summon ownership or serialize private equipment
+	// through the journal; this cache changes only when the actual native actor sees a hero.
+	private HeroClass replicaAppearanceClass;
+	private int replicaAppearanceTier=-1;
+	private static final String APPEARANCE_CLASS = "coop_replica_appearance_class";
+	private static final String APPEARANCE_TIER = "coop_replica_appearance_tier";
+
+	public HeroClass coopAppearanceClass(){return replicaAppearanceClass;}
+	public int coopAppearanceTier(){return replicaAppearanceTier;}
+	private void observeAppearance(Hero source){
+		replicaAppearanceClass=source==null?null:source.heroClass;
+		replicaAppearanceTier=source==null?-1:source.tier();
+	}
 	private transient boolean replicaPrepared;
 	private static final String REPLICA_SNAPSHOT = "coop_replica_snapshot";
 	private transient Bundle pendingReplicaSnapshot;
@@ -179,8 +193,13 @@ public abstract class HeroReplicaMob extends Mob implements DeceptiveHeroTarget,
 		if (CoopParty.active() != null) {
 			if (pendingReplicaSnapshot!=null) ensureReplica();
 			Hero source = visibleReplicaHero();
-			if (source != null) observedHeroId = source.id();
-			else if (observedHero() == null) observedHeroId = 0;
+			if (source != null) {
+				observedHeroId = source.id();
+				observeAppearance(source);
+			} else if (observedHero() == null) {
+				observedHeroId = 0;
+				observeAppearance(null);
+			}
 		}
 		refreshNativeReplica();
 		if (sprite instanceof MirrorSprite) {
@@ -200,10 +219,12 @@ public abstract class HeroReplicaMob extends Mob implements DeceptiveHeroTarget,
 
 	@Override
 	protected boolean doAttack(Char target) {
-		if (CoopParty.active() != null && target instanceof Hero && visibleHero((Hero) target)
-				&& target.id() != observedHeroId) {
-			observedHeroId = target.id();
-			refreshNativeReplica();
+		if (CoopParty.active() != null && target instanceof Hero && visibleHero((Hero) target)) {
+			observeAppearance((Hero)target);
+			if(target.id()!=observedHeroId){
+				observedHeroId = target.id();
+				refreshNativeReplica();
+			}
 		}
 		return super.doAttack(target);
 	}
@@ -211,6 +232,10 @@ public abstract class HeroReplicaMob extends Mob implements DeceptiveHeroTarget,
 	@Override public void storeInBundle(Bundle bundle) {
 		super.storeInBundle(bundle);
 		if (observedHeroId > 0) bundle.put(OBSERVED_HERO, observedHeroId);
+		if (replicaAppearanceClass!=null){
+			bundle.put(APPEARANCE_CLASS,replicaAppearanceClass);
+			bundle.put(APPEARANCE_TIER,replicaAppearanceTier);
+		}
 		if (pendingReplicaSnapshot != null) bundle.put(REPLICA_SNAPSHOT, pendingReplicaSnapshot);
 		else if (replicaPrepared && CoopParty.active() != null)
 			bundle.put(REPLICA_SNAPSHOT, snapshotWithSource());
@@ -219,6 +244,14 @@ public abstract class HeroReplicaMob extends Mob implements DeceptiveHeroTarget,
 	@Override public void restoreFromBundle(Bundle bundle) {
 		super.restoreFromBundle(bundle);
 		observedHeroId = Math.max(0, bundle.getInt(OBSERVED_HERO));
+		observeAppearance(null);
+		if(observedHeroId>0&&bundle.contains(APPEARANCE_CLASS)&&bundle.contains(APPEARANCE_TIER)){
+			int restoredTier=bundle.getInt(APPEARANCE_TIER);
+			if(restoredTier>=0&&restoredTier<=6){
+				replicaAppearanceClass=bundle.getEnum(APPEARANCE_CLASS,HeroClass.class);
+				replicaAppearanceTier=replicaAppearanceClass==null?-1:restoredTier;
+			}
+		}
 		replicaPrepared = false;
 		pendingReplicaSnapshot = bundle.contains(REPLICA_SNAPSHOT) ? bundle.getBundle(REPLICA_SNAPSHOT) : null;
 	}

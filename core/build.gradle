@@ -2419,6 +2419,17 @@ tasks.register('runCoopHuntressBossSmoke') {
         }
         run([])
         ['downed','challenge'].each { mode -> run([mode]) }
+        ['0','1'].each { seat ->
+            ['active','downed','both-down'].each { mode ->
+                javaexec {
+                    classpath = sourceSets.test.runtimeClasspath
+                    mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopHuntressBossSmoke$FadeleafEligibilitySmoke'
+                    workingDir = rootProject.projectDir
+                    args [seat,mode]
+                    systemProperty 'file.encoding','UTF-8'
+                }
+            }
+        }
         def room = java.nio.file.Files.createTempDirectory('tpd-huntressboss-persistence-').toFile()
         try {
             ['write-gale','read-gale','write-plant','read-plant'].each { phase -> run([phase,room.absolutePath]) }
@@ -5731,6 +5742,12 @@ tasks.register('runCoopRatkingStarterSmoke') {
                         run(true,'actors.CoopGeneratedRunSmoke$RatkingRestorationSmoke',[seat,rank,mode,restoration.absolutePath])
                     }
                     run(true,'services.coop.CoopFreemanContractNetworkSmoke$RatkingRestorationNetworkSmoke',[seat,rank])
+                    def vision = new File(scratch, "vision-${seat}-${rank}")
+                    vision.mkdirs()
+                    ['write','read'].each { mode ->
+                        run(true,'actors.CoopGeneratedRunSmoke$RatkingVisionSmoke',[seat,rank,mode,vision.absolutePath])
+                    }
+                    run(true,'services.coop.CoopFreemanContractNetworkSmoke$RatkingVisionNetworkSmoke',[seat,rank])
                 }
             }
         } finally { scratch.deleteDir() }
@@ -6069,3 +6086,72 @@ tasks.register('runCoopReclaimTrapSmoke') {
         } finally { scratch.deleteDir() }
     }
 }
+
+// Actual D20 optional merchant, two-seat consent and real native completion.
+tasks.register('runCoopGreatShoperConsentSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        def actor = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopHuntressSmoke$GreatShoperConsentSmoke'
+        def network = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke$GreatShoperConsentNetworkSmoke'
+        def run = { String main, List argv ->
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = main
+                workingDir = rootProject.projectDir
+                args argv
+                systemProperty 'file.encoding','UTF-8'
+            }
+        }
+        def root = java.nio.file.Files.createTempDirectory('tpd-greatshoper-consent-').toFile()
+        try {
+            def d24=new File(root,'actual-d24')
+            d24.mkdirs()
+            run('com.shatteredpixel.shatteredpixeldungeon.actors.CoopDwarfKingRecoverySmoke',['write-d24',d24.absolutePath])
+            ['0','1'].each { seat ->
+                run(actor,[seat,'direct',d24.absolutePath])
+                ['vote','fight'].each { phase ->
+                    def room=new File(root,seat+'-'+phase)
+                    room.mkdirs()
+                    run(actor,[seat,'write-'+phase,d24.absolutePath,room.absolutePath])
+                    run(actor,[seat,'read-'+phase,room.absolutePath])
+                }
+                run(network,[seat,d24.absolutePath])
+            }
+        } finally { delete root }
+    }
+}
+tasks.named('runCoopLostPackSmoke') { dependsOn tasks.named('runCoopGreatShoperConsentSmoke') }
+
+/** Original hostile visible silhouette, real source change and stale prior
+ * cached armor appearance persisted through a fresh JVM, both authenticated views. */
+tasks.register('runCoopTowerReplicaAppearanceSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        ['0','1'].each { seat ->
+            ['false','true'].each { rare ->
+                def room=java.nio.file.Files.createTempDirectory('tpd-hostile-replica-appearance-').toFile()
+                try {
+                    ['appearance-write','appearance-read','appearance-switch'].plus(rare=='false'?['appearance-child']:[]).each { mode ->
+                        javaexec {
+                            classpath = sourceSets.test.runtimeClasspath
+                            mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke$TowerPrismaticSourceSmoke'
+                            workingDir = rootProject.projectDir
+                            args mode,seat,rare,room.absolutePath
+                            systemProperty 'file.encoding','UTF-8'
+                        }
+                    }
+                } finally { delete room }
+                javaexec {
+                    classpath = sourceSets.test.runtimeClasspath
+                    mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke$TowerReplicaAppearanceNetworkSmoke'
+                    workingDir = rootProject.projectDir
+                    args seat,rare
+                    systemProperty 'file.encoding','UTF-8'
+                }
+            }
+        }
+    }
+}
+tasks.named('runCoopNativeWarEntrySmoke') { dependsOn tasks.named('runCoopTowerReplicaAppearanceSmoke') }

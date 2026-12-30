@@ -583,4 +583,75 @@ public final class CoopFreemanContractNetworkSmoke {
             }finally{server.close();auth.join(5000);if(failure.get()!=null)throw new AssertionError("authority",failure.get());check(!auth.isAlive(),"authority stopped");}
         }
     }
+    /** Actual masked TCP vision, native item delivery and search. */
+    public static final class RatkingVisionNetworkSmoke {
+        static JsonValue item(Remote r,String type){return RatkingStarterNetworkSmoke.item(r,type);}
+        static boolean buff(JsonValue f,int seat,String name){return CoopMissileNetworkSmoke.hasBuff(player(f,seat),name);}
+        static boolean sees(Remote r,int c){return r.f().getString("personalFov").charAt(c)=='1';}
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]),rank=Integer.parseInt(args[1]),group=com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.KINGS_VISION.ordinal()+1;
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();CountDownLatch ready=new CountDownLatch(1);
+            AtomicInteger enemy=new AtomicInteger(),hiddenCell=new AtomicInteger(),cardinal=new AtomicInteger(),diagonal=new AtomicInteger();
+            Thread auth=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-ratking-vision-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.RATKING,HeroClass.RATKING)){
+                        Rat rat=com.shatteredpixel.shatteredpixeldungeon.actors.CoopGeneratedRunSmoke.RatkingVisionSmoke.prepare(r,seat);
+                        int pos=r.party.heroes()[seat].pos,w=r.floor.width();
+                        for(int dx=-2;dx<=3;dx++)com.shatteredpixel.shatteredpixeldungeon.levels.Level.set(pos-w+dx,com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.WALL);
+                        Rat hidden=new Rat();hidden.pos=pos-2*w;hidden.HP=hidden.HT=500;hidden.state=hidden.PASSIVE;
+                        r.floor.mobs.add(hidden);com.shatteredpixel.shatteredpixeldungeon.actors.Actor.addDelayed(hidden,100);
+                        hiddenCell.set(hidden.pos);
+                        cardinal.set(pos-2);diagonal.set(pos-2+2*w);
+                        com.shatteredpixel.shatteredpixeldungeon.levels.Level.set(cardinal.get(),com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.SECRET_DOOR);
+                        com.shatteredpixel.shatteredpixeldungeon.levels.Level.set(diagonal.get(),com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.SECRET_DOOR);
+                        enemy.set(rat.id());r.party.refreshVision();ready.countDown();server.serve(r);
+                    }
+                }catch(Throwable t){failure.set(t);ready.countDown();server.close();}
+            },"ratking-vision-authority");auth.start();
+            if(!ready.await(60,TimeUnit.SECONDS)||failure.get()!=null){server.close();auth.join(5000);throw new AssertionError("native Rat King Vision fixture",failure.get());}
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                Remote h=seat==0?a:b,p=seat==0?b:a;CoopMissileNetworkSmoke.due(a,b,seat);
+                check(!sees(h,hiddenCell.get())&&!sees(p,hiddenCell.get()),"actual wall hides original target before rank");
+                for(int n=0;n<rank;n++)RatkingStarterNetworkSmoke.commit(a,b,seat,Kind.UPGRADE_TALENT,group,n);
+                check(RatkingStarterNetworkSmoke.talent(h,group).getInt("rank")==rank&&RatkingStarterNetworkSmoke.talent(p,group).getInt("rank")==0
+                        &&sees(h,hiddenCell.get())&&!sees(p,hiddenCell.get())&&h.f().getString("teamFov").charAt(hiddenCell.get())=='1'
+                        &&p.f().getString("teamFov").charAt(hiddenCell.get())=='1',"native height senses personal sight changes; team rendering shares union only");
+                CoopMissileNetworkSmoke.due(a,b,1-seat);
+                int charge=item(p,"MagesStaff").getInt("wandCharges");long bad=p.client.submit(Kind.ZAP_WAND,item(p,"MagesStaff").getInt("handle"),hiddenCell.get());
+                await(()->p.rejected(bad),a,b);check(item(p,"MagesStaff").getInt("wandCharges")==charge,"peer shared rendering cannot target through private vision");
+                int cell=entity(h.f(),enemy.get()).getInt("cell"),hp=entity(h.f(),enemy.get()).getInt("hp");
+                long badFood=p.client.submit(Kind.THROW_ITEM,item(p,"Food").getInt("handle"),cell);
+                await(()->p.rejected(badFood),a,b);check(item(p,"Food").getInt("quantity")==1,"unranked native peer hostile target denied");
+                JsonValue[] first=RatkingRestorationNetworkSmoke.cast(a,b,seat,Kind.THROW_ITEM,item(h,"Food").getInt("handle"),cell);
+                check(item(h,"Food").getInt("quantity")==1&&item(p,"Food").getInt("quantity")==1,"physical owner ration only");
+                for(JsonValue f:first)check(entity(f,enemy.get()).getInt("hp")==hp&&CoopMissileNetworkSmoke.hasBuff(entity(f,enemy.get()),"Blindness")
+                        &&buff(f,seat,"ImprovisedProjectileCooldown")&&!buff(f,1-seat,"ImprovisedProjectileCooldown"),
+                        "real original harmless physical impact and owner cooldown in each exact committed frame");
+                RatkingRestorationNetworkSmoke.cast(a,b,seat,Kind.THROW_ITEM,item(h,"Food").getInt("handle"),cell);
+                check(item(h,"Food")==null&&item(p,"Food").getInt("quantity")==1,"second exact thrown ration while cooldown active");
+                RatkingStarterNetworkSmoke.commit(a,b,1-seat,Kind.SEARCH,-1,0);
+                int door=com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.DOOR;
+                check(h.f().get("terrain").getInt(cardinal.get())!=door&&h.f().get("terrain").getInt(diagonal.get())!=door,"unranked search leaves hidden surfaces");
+                RatkingStarterNetworkSmoke.commit(a,b,seat,Kind.SEARCH,-1,0);
+                check(h.f().get("terrain").getInt(cardinal.get())==door&&p.f().get("terrain").getInt(cardinal.get())==door
+                        &&(h.f().get("terrain").getInt(diagonal.get())==door)==(rank==2)
+                        &&h.f().get("terrain").getInt(diagonal.get())==p.f().get("terrain").getInt(diagonal.get()),"actual native radius circle/square and shared map discovery");
+                JsonValue[] zap=RatkingRestorationNetworkSmoke.cast(a,b,seat,Kind.ZAP_WAND,item(h,"MagesStaff").getInt("handle"),cell);
+                for(JsonValue f:zap)check(entity(f,enemy.get()).getInt("hp")<hp&&buff(f,seat,"CharAwareness")&&!buff(f,1-seat,"CharAwareness"),
+                        "real wand strike grants only actual original owner awareness");
+                h.close();await(()->p.f().getBoolean("paused"),p);
+                try(Remote back=new Remote(server.port(),seat,seat==0?t0:t1)){
+                    await(()->stable(back,p),back,p);
+                    check(RatkingStarterNetworkSmoke.talent(back,group).getInt("rank")==rank&&item(back,"Food")==null
+                            &&buff(back.f(),seat,"CharAwareness")&&!buff(back.f(),1-seat,"CharAwareness")
+                            &&buff(back.f(),seat,"ImprovisedProjectileCooldown")&&sees(back,hiddenCell.get())&&!sees(p,hiddenCell.get()),
+                            "real reconnect exact remaining native effects and personal vision");
+                }
+                System.out.println("PASS original Rat King Kings Vision real TCP seat="+seat+" rank="+rank);
+            }finally{server.close();auth.join(5000);if(failure.get()!=null)throw new AssertionError("authority",failure.get());check(!auth.isAlive(),"authority stopped");}
+        }
+    }
 }

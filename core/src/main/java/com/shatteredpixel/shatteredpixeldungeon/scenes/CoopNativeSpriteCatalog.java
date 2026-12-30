@@ -2,9 +2,73 @@ package com.shatteredpixel.shatteredpixeldungeon.scenes;
 
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.watabou.noosa.Image;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
+import com.shatteredpixel.shatteredpixeldungeon.sprites.HeroSprite;
+import com.shatteredpixel.shatteredpixeldungeon.effects.Flare;
 
 /** Allow-list of existing sprite atlas first frames. Never load a path from the wire. */
 final class CoopNativeSpriteCatalog {
+    static boolean replicaSprite(String name){
+        return "AlienatedPrismaticGuardSprite".equals(name)||"TwistedMirrorSprite".equals(name)
+                ||"MyriadBlackShadowSprite".equals(name);
+    }
+    /**
+     * Use the shipped hero atlas and original replica tints. The native Myriad
+     * overlay follows the avatar's actual motion and camera at the same floor line.
+     * No local hero, item or protected source slot is used.
+     */
+    static Image replica(String name,String observedClass,int tier){
+        HeroClass cl=observedClass==null?HeroClass.WARRIOR:HeroClass.valueOf(observedClass);
+        Image avatar=HeroSprite.avatar(cl,observedClass==null?0:tier,0);
+        if("MyriadBlackShadowSprite".equals(name)){
+            avatar.tint(0f,0f,0f,.94f);avatar.alpha(.94f);
+        }else if("TwistedMirrorSprite".equals(name)){
+            avatar.tint(.025f,.01f,.06f,.80f);avatar.alpha(.52f);
+        }else{
+            avatar.tint(.02f,.06f,.10f,.72f);avatar.alpha(1f);
+        }
+        Image result=new ReplicaImage(avatar,name);avatar.destroy();return result;
+    }
+    static final class ReplicaImage extends Image {
+        private final Image overlay;
+        private final Flare aura;
+        private int overlayFrame;
+        ReplicaImage(Image source,String name){
+            super(source);
+            boolean myriad="MyriadBlackShadowSprite".equals(name),mirror="TwistedMirrorSprite".equals(name);
+            overlay=myriad?new Image(Assets.Sprites.MYRIAD_BLACK_SHADOW_OVERLAY,0,0,16,16):null;
+            // Original CharSprite AURA uses a five-ray light flare, 90 deg/s.
+            aura=new Flare(5,Math.max(Math.max(width,height)+4,16));
+            aura.angularSpeed=90;aura.color(myriad?0x24102E:mirror?0x7A36B5:0x79CFFF,true);
+        }
+        void moving(boolean moving){
+            if(overlay==null)return;
+            int next=moving?1:0;
+            if(next!=overlayFrame){
+                overlayFrame=next;
+                overlay.frame(16*next,0,16,16);
+            }
+        }
+        @Override public void update(){
+            super.update();aura.update();
+        }
+        @Override public void draw(){
+            aura.camera=camera();aura.point(center());aura.scale.set(scale);aura.draw();
+            super.draw();
+            if(overlay==null)return;
+            // Original authored overlay is 16x16; align the live avatar width
+            // and height (some heroes differ) at center and floor line.
+            overlay.camera=camera();overlay.scale.set(scale);
+            overlay.x=x+(width-overlay.width)*scale.x*.5f;
+            overlay.y=y+(height-overlay.height)*scale.y;
+            overlay.am=am;overlay.aa=aa;
+            if(overlay.flipHorizontal!=flipHorizontal){
+                overlay.flipHorizontal=flipHorizontal;overlay.frame(overlay.frame());
+            }
+            overlay.draw();
+        }
+        @Override public void destroy(){if(overlay!=null)overlay.destroy();aura.destroy();super.destroy();}
+    }
     static Image ward(int tier){
         int[][] frames={{0,0,9,10},{10,0,11,12},{22,0,15,16},{38,0,6,13},{45,0,6,15},{52,0,8,15}};
         if(tier<1||tier>6)return null;

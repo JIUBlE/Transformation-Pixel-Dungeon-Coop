@@ -154,8 +154,26 @@ public final class CoopFloorDriver {
         }
         party.refreshVision();
         reconcileModeAtBoundary();
+        for(int seat=0;seat<2;seat++){
+            int id=party.inputs().returnBossVote(seat);
+            if(id>0&&!party.canVoteReturnBoss(seat,id)){
+                party.inputs().invalidateWorldInput();
+                journal.commit(CoopWorldJournal.EventType.WORLD,null,null,journal.nextRevision(),-1,-1,-1,-1);
+                return Result.ADVANCED;
+            }
+        }
         Actor scheduled = due();
         if (scheduled == null) return Result.STOPPED;
+        if(scheduled instanceof Hero&&!recovering()&&party.votedReturnBoss()>0){
+            int id=party.votedReturnBoss();
+            try {
+                Actor.enterCoopBoundary(scheduled);
+                if(!party.startReturnBoss(id))throw new IllegalStateException("Unsafe native return challenge");
+                reconcileModeAtBoundary();
+                journal.commit(CoopWorldJournal.EventType.WORLD,null,Kind.START_RETURN_BOSS,journal.nextRevision(),-1,-1,-1,-1);
+                return Result.ADVANCED;
+            } catch(RuntimeException|Error failure){failed=true;party.inputs().invalidateWorldInput();throw failure;}
+        }
         if (scheduled instanceof Hero && !recovering() && party.votedFinish()) {
             Actor.enterCoopBoundary(scheduled);
             party.finishVictory();
