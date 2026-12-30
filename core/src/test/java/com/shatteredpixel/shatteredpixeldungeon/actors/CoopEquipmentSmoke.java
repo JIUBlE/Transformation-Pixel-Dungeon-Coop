@@ -11335,7 +11335,7 @@ public final class CoopEquipmentSmoke {
                 check(queued()!=null&&queued().quantity()==3&&cleared.isEmpty(),
                         "whole unsafe physical stack deferred, no partial status or item callback");return -1;
             }
-            if(queued()!=null||cleared.isEmpty()){
+            {
                 java.util.Map<String,Integer> reasons=new java.util.TreeMap<>();
                 int blocked=0,legal=0;
                 for(int center=0;center<r.floor.length();center++)if(r.floor.insideMap(center)&&!r.floor.solid[center]){

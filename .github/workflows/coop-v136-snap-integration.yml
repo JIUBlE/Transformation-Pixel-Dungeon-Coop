@@ -23,6 +23,11 @@ jobs:
         run: |
           cp=$(cat desktop/build/coop-graphics/classpath.txt)
           actor='com.shatteredpixel.shatteredpixeldungeon.actors.CoopEquipmentSmoke$ChasmSnapSmoke'
+          bad=0
           for seat in 0 1; do
-            java -Xmx512m -cp "$cp" "$actor" "$seat" random normal
+            for trial in 1 2 3 4 5 6 7 8; do
+              echo "Controlled independent JVM seat=$seat trial=$trial"
+              java -Xmx512m -cp "$cp" "$actor" "$seat" random normal || bad=1
+            done
           done
+          exit "$bad"
