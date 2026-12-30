@@ -1,0 +1,41 @@
+name: v128 original reclaimed disarm (diagnostic)
+on:
+  push:
+    branches: [coop/v128-reintegrated-ci]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  disarm:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        seat: [0, 1]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: python3 scripts/privacy_guard.py --revision HEAD
+      - run: bash ./gradlew :core:verifyMessageEncoding :desktop:writeCoopGraphicsClasspath --no-problems-report --console=plain --no-daemon
+      - name: Original trap, item identity, save-reload and two real TCP clients
+        run: |
+          set -euo pipefail
+          cp=$(cat desktop/build/coop-graphics/classpath.txt)
+          s=${{ matrix.seat }}
+          actor='com.shatteredpixel.shatteredpixeldungeon.actors.CoopEquipmentSmoke$ReclaimedDisarmSmoke'
+          prior='com.shatteredpixel.shatteredpixeldungeon.actors.CoopEquipmentSmoke$ReclaimSpellActorSmoke'
+          wire='com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke$ReclaimedDisarmNetworkSmoke'
+          for mode in off on self cursed flying empty ground blocked statue armored; do
+            java -Xmx600m -cp "$cp" "$actor" "$s" "$mode"
+          done
+          dir=$(mktemp -d)
+          java -Xmx600m -cp "$cp" "$actor" "$s" write "$dir"
+          java -Xmx600m -cp "$cp" "$actor" "$s" read "$dir"
+          for mode in safety friendly; do java -Xmx600m -cp "$cp" "$prior" "$s" "$mode"; done
+          for ff in false true; do java -Xmx600m -cp "$cp" "$wire" "$s" "$ff"; done

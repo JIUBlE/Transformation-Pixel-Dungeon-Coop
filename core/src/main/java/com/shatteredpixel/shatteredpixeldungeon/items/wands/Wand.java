@@ -466,7 +466,9 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
 
     /** Native, physical wand action for the cooperative authority. No selectors or graphics callbacks. */
     public boolean coopAimAllowed(Hero owner) {
-        return owner != null && cursedKnown && (privateWandKnowledge()?isKnown():!owner.randomMode||isKnown())
+        CoopParty party=CoopParty.active();
+        return owner != null && cursedKnown && (privateWandKnowledge()
+                ?party.knowsType(owner,getClass()):!owner.randomMode||isKnown())
                 && (staffOwner==null || cursed==(staffOwner.cursed||staffOwner.hasCurseEnchant())&&(!cursed||staffOwner.cursedKnown))
                 && (getClass() == WandOfMagicMissile.class || getClass() == WandOfFrost.class
                     || getClass() == WandOfPrismaticLight.class || getClass() == WandOfLightning.class
@@ -589,8 +591,8 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
             // Before an owned guardian can actually be summoned to this ground,
             // invisible actor IDs may not substitute for a disclosed direct target.
             // Ground attempts with sufficient armor retain original real impacts.
-            if(party.privateVision()&&victim!=null&&!party.nativeActorDisclosed(victim,owner.fieldOfView)
-                    &&!earth.coopGuardianTargetAllowed(owner,target,null))return false;
+            if(party.privateVision()&&!party.nativeActorDisclosed(victim,owner.fieldOfView))
+                return earth.coopPrivateGroundTargetAllowed(owner,target);
             if(victim==null||victim instanceof WandOfLivingEarth.EarthGuardian)
                 return earth.coopGuardianTargetAllowed(owner,target,victim);
         }
@@ -649,7 +651,7 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
                 fx(shot,()->{
                     if(completed[0])throw new IllegalStateException("Duplicate native wand completion");
                     completed[0]=true;
-                    if (this instanceof WandOfWarding && !canCastAt(shot))
+                    if (this instanceof WandOfWarding && !((WandOfWarding)this).prepareCoopPlacement(owner,shot))
                         throw new IllegalStateException("Validated ward placement changed");
                     int[] trace=coopCastTrace(shot);
                     applyZapEffect(shot,owner);

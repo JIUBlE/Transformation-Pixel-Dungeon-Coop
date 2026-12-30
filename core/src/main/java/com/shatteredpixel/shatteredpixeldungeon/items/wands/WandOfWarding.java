@@ -108,16 +108,71 @@ public class WandOfWarding extends Wand {
         // Match the physical cast's original wardTarget, not the raw click.
         // A non-Ward collision at distance >1 redirects to the previous
         // raster cell. Actual placement/upgrade still uses onZap.
-        Ballistica shot=new Ballistica(owner.pos,target,collisionProperties(target));
+        return coopPlacementAllowed(owner,new Ballistica(owner.pos,target,collisionProperties(target)));
+    }
+    /** Only disclosed terrain/fixtures may rule out both possible landings.
+     * Secret traps and undisclosed actor identities never enter this preview. */
+    private boolean publicPlacementCell(Hero owner,int cell) {
+        if(!Dungeon.level.insideMap(cell)||owner.fieldOfView==null||!owner.fieldOfView[cell])return false;
+        int tile=Dungeon.level.map[cell];
+        if(tile==com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.SECRET_DOOR)
+            tile=com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.WALL;
+        if(tile==com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.SECRET_TRAP)
+            tile=com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.EMPTY;
+        int flags=com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.flags[tile];
+        if((flags&com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.PASSABLE)==0
+                ||tile==com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.HIGH_GRASS
+                ||tile==com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.FURROWED_GRASS
+                ||Dungeon.level.plants.get(cell)!=null)return false;
+        com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap trap=Dungeon.level.traps.get(cell);
+        return trap==null||!trap.visible||trap.pos!=cell||trap.shape<0||trap.shape>6||trap.color<0||trap.color>8;
+    }
+    private boolean coopPlacementAllowed(Hero owner,Ballistica shot) {
         int landing=wardTarget(shot);
         CoopParty party=CoopParty.active();
+        boolean hard=party!=null&&party.privateVision();
         if(landing==owner.pos||!Dungeon.level.insideMap(landing)
-                ||party!=null&&party.privateVision()&&(owner.fieldOfView==null||!owner.fieldOfView[landing]))return false;
+                ||hard&&(owner.fieldOfView==null||!owner.fieldOfView[landing]))return false;
         int used=coopEnergy(owner),capacity=coopCapacity(owner);
-        Char occupant=Actor.findChar(landing);
-        if(occupant!=null)return occupant instanceof Ward && occupant.isAlive() && ((Ward)occupant).ownedBy(owner)
-                && (used<capacity || ((Ward)occupant).tier>3);
-        return coopSafeSummonCell(landing) && used+(owner.hasTalent(Talent.RECONSTRUCT_CRYSTAL)?2:1)<=capacity;
+        boolean enoughForNew=used+(owner.hasTalent(Talent.RECONSTRUCT_CRYSTAL)?2:1)<=capacity;
+        Char collision=Actor.findChar(shot.collisionPos),occupant=Actor.findChar(landing);
+        boolean apparentEmpty=hard&&!party.nativeActorDisclosed(collision,owner.fieldOfView);
+        if(apparentEmpty){
+            // The intended ground could be empty or could redirect to the
+            // previous cell. Check both publicly possible placements before
+            // inspecting actual occupancy; avoid a free visible hazard probe.
+            if(!enoughForNew||!publicPlacementCell(owner,shot.collisionPos))return false;
+            if(shot.dist>1){
+                int previous=shot.path.get(shot.dist-1);
+                if(!publicPlacementCell(owner,previous))return false;
+                Char prior=Actor.findChar(previous);
+                if(prior instanceof Ward&&party.nativeActorDisclosed(prior,owner.fieldOfView)
+                        &&!((Ward)prior).ownedBy(owner))return false;
+            }
+        }
+        if(occupant instanceof Ward)
+            return occupant.isAlive()&&((Ward)occupant).ownedBy(owner)
+                    &&(used<capacity||((Ward)occupant).tier>3);
+        if(occupant!=null){
+            // Original onZap accepts a non-Ward bad location after the normal
+            // energy/charge check, presses the collision cell, and creates no
+            // ward. Use that real paid attempt only on already safe terrain
+            // when a hidden actor prevented a publicly reasonable placement.
+            return hard&&enoughForNew&&(apparentEmpty||!party.nativeActorDisclosed(occupant,owner.fieldOfView))
+                    &&coopSafeSummonCell(landing)&&coopSafeSummonCell(shot.collisionPos);
+        }
+        return coopSafeSummonCell(landing)&&enoughForNew;
+    }
+    boolean prepareCoopPlacement(Hero owner,Ballistica shot){
+        if(!coopPlacementAllowed(owner,shot))return false;
+        Char occupant=Actor.findChar(wardTarget(shot));
+        if(occupant!=null&&!(occupant instanceof Ward)){
+            // The allowed hidden invalid-placement case is the actual native
+            // bad-location onZap branch, not a synthetic cast result.
+            wardAvailable=coopEnergy(owner)<castInputs().wardCapacity;
+            return wardAvailable;
+        }
+        return canCastAt(shot);
     }
     @Override protected void afterCoopCharge(Hero owner) {
         if(pendingUpgradeRefund){pendingUpgradeRefund=false;gainCharge(1f);}

@@ -1023,8 +1023,49 @@ public final class CoopNativeClient implements AutoCloseable {
                 throw new IllegalArgumentException("scroll action projection");
         }
         if(!matchingToolkit)throw new IllegalArgumentException("unbound personal alchemy wallet");
+        validateMining(p,w,h,slot);
         validateWar(p,w,h,privateItems,groundHandles,planIds,staffOfferIds);
 
+    }
+    private static void validateMining(JsonValue f,int w,int h,int slot){
+        JsonValue targets=f.get("miningTargets"),boss=f.get("miningBossBeaten");
+        int branch=f.getInt("branch"),npc=warInt(f,"miningNpcId",-1,Integer.MAX_VALUE),
+                quest=warInt(f,"miningQuestType",0,2),stair=warInt(f,"miningStairCell",-1,w*h-1),
+                graphic=warInt(f,"miningStairGraphic",0,3),transition=warInt(f,"miningTransitionCell",-1,w*h-1),
+                ore=warInt(f,"miningTeamOre",-1,Integer.MAX_VALUE);
+        if(targets==null||!targets.isArray()||targets.size>16||(targets.size&1)!=0||boss==null||!boss.isBoolean()
+                ||npc==0||npc>0&&(branch!=0||quest==0)||targets.size>0&&(branch!=1||quest==0)
+                ||ore>=0&&(branch!=1||quest==0)||ore<0&&boss.asBoolean()
+                ||stair<0&&graphic!=0||graphic==3&&branch!=1||graphic>0&&graphic<=2&&branch!=0
+                ||stair>=0&&(branch!=0&&branch!=1)||transition>=0&&(transition!=stair||quest==0)
+                ||quest>0&&npc<0&&transition<0&&ore<0)
+            throw new IllegalArgumentException("native mining capability");
+        JsonValue me=null,smith=null;
+        for(JsonValue e:f.get("entities")){
+            if(e.getInt("slot",-1)==slot)me=e;
+            if(e.getInt("id")==npc)smith=e;
+        }
+        String own=f.getString("personalFov"),render=f.getString("renderFov");
+        if(stair>=0&&(!"ACTIVE".equals(me.getString("life"))||own.charAt(stair)!='1'||render.charAt(stair)!='1'))
+            throw new IllegalArgumentException("private mining ladder geometry");
+        if(npc>0&&(smith==null||!"Blacksmith".equals(smith.getString("type"))||!"ACTIVE".equals(me.getString("life"))
+                ||smith.getInt("cell")<0||own.charAt(smith.getInt("cell"))!='1'||render.charAt(smith.getInt("cell"))!='1'
+                ||!mineAdjacent(me.getInt("cell"),smith.getInt("cell"),w)))
+            throw new IllegalArgumentException("private native mining NPC");
+        boolean pick=false;
+        for(JsonValue item:f.get("inventory"))if("Pickaxe".equals(item.getString("knownType",""))&&item.getInt("quantity")==1)pick=true;
+        java.util.HashSet<Integer> seen=new java.util.HashSet<>();
+        for(int i=0;i<targets.size;i+=2){
+            JsonValue at=targets.get(i),terrain=targets.get(i+1);
+            if(!pick||me==null||!"ACTIVE".equals(me.getString("life"))||!at.isLong()||at.asLong()<0||at.asLong()>=w*h
+                    ||!terrain.isLong()||terrain.asLong()!=terrain.asInt()||!CoopActorInputs.miningTerrain(terrain.asInt())||!seen.add(at.asInt())
+                    ||f.get("terrain").getInt(at.asInt())!=terrain.asInt()||own.charAt(at.asInt())!='1'||render.charAt(at.asInt())!='1'
+                    ||!mineAdjacent(me.getInt("cell"),at.asInt(),w))
+                throw new IllegalArgumentException("private native mining cell");
+        }
+    }
+    private static boolean mineAdjacent(int a,int b,int width){
+        return a>=0&&b>=0&&a!=b&&Math.abs(a%width-b%width)<=1&&Math.abs(a/width-b/width)<=1;
     }
     private static int warInt(JsonValue v,String key,int low,int high){
         JsonValue n=v.get(key);

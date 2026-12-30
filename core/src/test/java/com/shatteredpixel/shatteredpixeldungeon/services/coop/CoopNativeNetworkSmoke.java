@@ -6102,4 +6102,74 @@ public final class CoopNativeNetworkSmoke {
         }
     }
 
+
+    public static final class ChasmTypedBottleNetworkSmoke {
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String family=args[1];boolean mixed=Boolean.parseBoolean(args[2]);int[] stair=new int[1];java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();Thread auth=new Thread(()->{try{
+                CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-native-typed-bottle-arrival-wire-"),"0.3.2fix1",1006);
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                    stair[0]=com.shatteredpixel.shatteredpixeldungeon.actors.CoopEquipmentSmoke.ChasmTypedBottleSmoke.networkStair(r,seat,family,mixed);
+                    ready.countDown();server.serve(r);
+                    com.shatteredpixel.shatteredpixeldungeon.actors.CoopEquipmentSmoke.ChasmTypedBottleSmoke.verifyField(r,seat,family,mixed);
+                }
+            }catch(Throwable e){failure.set(e);server.close();ready.countDown();}},"native-typed-bottle-arrival-authority");auth.start();
+            try{
+                check(ready.await(120,java.util.concurrent.TimeUnit.SECONDS)&&failure.get()==null,"actual native typed bottle queue fixture "+failure.get());
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                    await(()->stable(a,b)&&a.client.ready()&&b.client.ready(),a,b);
+                    int n0=a.f().get("inventory").size,n1=b.f().get("inventory").size;
+                    UnblessedCustodyNetworkSmoke.travel(a,b,stair[0],2);FractionalClockNetworkSmoke.checkViews(a.f(),b.f());
+                    check(a.f().get("inventory").size==n0&&b.f().get("inventory").size==n1,"no private typed bottle delivery or fabricated item");
+                    System.out.println("PASS actual authenticated native Chasm Typed Bottle transition seat="+seat+" family="+family+" mixed="+mixed);
+                }
+            }finally{server.close();auth.join(10000);check(!auth.isAlive(),"native typed bottle arrival authority stopped");if(failure.get()!=null)throw new AssertionError("native typed bottle arrival authority",failure.get());}
+        }
+    }
+    public static final class ReclaimedDisarmNetworkSmoke {
+        private static JsonValue primary(Remote r){
+            for(JsonValue item:r.f().get("inventory"))if(item.getInt("equippedSlot")==1)return item;
+            return null;
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);boolean ff=Boolean.parseBoolean(args[1]);
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();int[] fixture=new int[1];
+            Thread auth=new Thread(()->{try{
+                CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-reclaimed-disarm-wire-"),"0.3.2fix1",1006);
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                    fixture[0]=com.shatteredpixel.shatteredpixeldungeon.actors.CoopEquipmentSmoke.ReclaimedDisarmSmoke.networkFixture(r,seat);
+                    server.serve(r);
+                }
+            }catch(Throwable e){failure.set(e);server.close();}},"native-reclaimed-disarm-auth");auth.start();
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                Remote h=seat==0?a:b,p=seat==0?b:a;
+                FreemanStarterNetworkSmoke.due(a,b,seat);int c=fixture[0];
+                ReclaimSpellNetworkSmoke.privacy(h,null,2);
+                int own=primary(h).getInt("handle"),peer=primary(p).getInt("handle");
+                ReclaimSpellNetworkSmoke.commit(a,b,seat,c-1,2);
+                ReclaimSpellNetworkSmoke.privacy(h,"capture",2);
+                for(JsonValue row:p.f().get("inventory"))check(row.getString("reclaimTrapStoredName").isEmpty(),"no peer captured-trap disclosure");
+                if(ff){
+                    long q=a.client.submit(Kind.FRIENDLY_FIRE_ON,-1,0);await(()->a.ack(q,true),a,b);
+                    check(!a.f().getBoolean("friendlyFire"),"one consent cannot enable FF");
+                    long t=b.client.submit(Kind.FRIENDLY_FIRE_ON,-1,0);
+                    await(()->b.ack(t,true)&&a.f().getBoolean("friendlyFire")&&b.f().getBoolean("friendlyFire"),a,b);
+                }
+                ReclaimSpellNetworkSmoke.commit(a,b,seat,c,1);
+                ReclaimSpellNetworkSmoke.privacy(h,null,1);
+                check(primary(h).getInt("handle")==own&&h.f().get("disarmClues").size==0,"caster weapon unchanged, no victim location leak");
+                if(ff){
+                    check(primary(p)==null&&p.f().get("disarmClues").size==1,"actual original victim loses weapon, receives its own dark-map clue");
+                    for(JsonValue i:p.f().get("inventory"))check(i.getInt("handle")!=peer,"weapon moved out of inventory");
+                }else check(primary(p).getInt("handle")==peer&&p.f().get("disarmClues").size==0,"actual FF-off victim retains primary weapon");
+                System.out.println("PASS actual dual TCP reclaimed disarm seat="+seat+" FF="+ff);
+            }finally{
+                server.close();auth.join(10000);check(!auth.isAlive(),"actual disarm authority stopped");
+                if(failure.get()!=null)throw new AssertionError("actual disarm authority",failure.get());
+            }
+        }
+    }
 }

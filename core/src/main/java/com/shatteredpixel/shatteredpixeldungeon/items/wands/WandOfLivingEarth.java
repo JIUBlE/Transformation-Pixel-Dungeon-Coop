@@ -85,16 +85,56 @@ public class WandOfLivingEarth extends DamageWand {
         if(shot.collisionPos!=target)return false;
         if(victim instanceof EarthGuardian) return victim.isAlive()
                 && ((EarthGuardian)victim).ownedBy(owner) && !victim.rejectsAttackDelivery(owner) && !com.shatteredpixel.shatteredpixeldungeon.actors.buffs.RuneMark.hasUnportedMark(victim);
+        return coopReadyGuardianAt(owner,target);
+    }
+
+    private boolean coopReadyGuardianAt(Hero owner,int target) {
         RockArmor armor=owner.buff(RockArmor.class);
         if(armor==null||armor.armor<armor.armorToGuardian()||!coopSafeSummonCell(target))return false;
         for(Mob mob:Dungeon.level.mobs)if(mob instanceof EarthGuardian&&((EarthGuardian)mob).ownedBy(owner))return false;
         return true;
     }
 
+    /** An apparent ground aim must be a valid native collision without any
+     * undisclosed actors. Do not let such an actor turn an otherwise illegal
+     * open-ray click into a free successful probe. A real earlier collision
+     * can still execute the same ready guardian attempt on disclosed safe ground. */
+    boolean coopPrivateGroundTargetAllowed(Hero owner,int target){
+        CoopParty party=CoopParty.active();
+        if(party==null||!party.privateVision()||!coopReadyGuardianAt(owner,target))return false;
+        int properties=collisionProperties(target);
+        Ballistica publicShot=new Ballistica(owner.pos,target,properties,
+                ch->party.nativeActorDisclosed(ch,owner.fieldOfView));
+        if(publicShot.collisionPos!=target)return false;
+        // A visible endpoint is not proof of the undisclosed terrain along
+        // the ray (or the wall just beyond it that stops MAGIC_BOLT).
+        for(int i=1;i<=publicShot.dist;i++)
+            if(!owner.fieldOfView[publicShot.path.get(i)])return false;
+        if(!Dungeon.level.solid[target]&&publicShot.dist+1<publicShot.path.size()
+                &&!owner.fieldOfView[publicShot.path.get(publicShot.dist+1)])return false;
+        Ballistica actual=new Ballistica(owner.pos,target,properties);
+        if(actual.collisionPos==target)return true;
+        int cell=actual.collisionPos;
+        Char blocked=Actor.findChar(cell);
+        return actual.dist>0&&cell!=owner.pos&&owner.fieldOfView!=null&&cell>=0&&cell<owner.fieldOfView.length
+                &&owner.fieldOfView[cell]&&blocked!=null&&!party.nativeActorDisclosed(blocked,owner.fieldOfView)
+                &&coopSafeSummonCell(cell);
+    }
+
 	@Override
 	public void onZap(Ballistica bolt) {
 		Char ch = Actor.findChar(bolt.collisionPos);
-		boolean rejected = ch != null && ch.rejectsAttackDelivery(caster());
+        CoopParty party=CoopParty.active();
+        // For a genuinely ready, apparently empty hard-mode ground summon,
+        // an undisclosed non-hostile/protected actor is not an attack target.
+        // Keep the native rejected-delivery branch: no damage/proc, actual
+        // closest safe neighbor guardian placement and normal cast cost.
+        boolean hiddenProtected=ch!=null&&cooperativePhysicalCast()&&party!=null&&party.privateVision()
+                &&!party.nativeActorDisclosed(ch,caster().fieldOfView)
+                &&(!(ch instanceof Mob)||ch.alignment!=Char.Alignment.ENEMY||!ch.isAlive()||party.incapacitated(ch)
+                    ||com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(ch)
+                    ||com.shatteredpixel.shatteredpixeldungeon.actors.buffs.RuneMark.hasUnportedMark(ch));
+		boolean rejected = ch != null && (hiddenProtected||ch.rejectsAttackDelivery(caster()));
 		int damage = rejected ? 0 : damageRoll(ch);
 		int armorToAdd = damage * (heroCaster() != null && heroCaster().hasTalent(Talent.ROCK_SOLID) ? 2 : 1);
 

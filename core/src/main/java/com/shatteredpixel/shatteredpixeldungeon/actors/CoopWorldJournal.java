@@ -624,6 +624,10 @@ public final class CoopWorldJournal {
         public final List<CoopShopBook.OfferView> shopOffers;
         public final List<CoopShopBook.SaleView> shopSales;
         public final List<HeapView> visibleHeaps;
+        public final int miningNpcId,miningQuestType,miningStairCell,miningStairGraphic,miningTransitionCell,miningTeamOre;
+        public final boolean miningBossBeaten;
+        private final int[] miningTargets;
+        public int[] miningTargets(){return miningTargets.clone();}
         private final int[] disarmClues;
         public int[] disarmClues(){return disarmClues.clone();}
         private final int[] terrain, hazards, plants, traps, challengeArenas;
@@ -686,6 +690,15 @@ public final class CoopWorldJournal {
             this.entities = Collections.unmodifiableList(new ArrayList<>(entities));
             visibleHeaps = Collections.unmodifiableList(new ArrayList<>(heaps));
             Hero owner = party.heroes()[slot];
+            miningTargets=party.miningTargets(owner);
+            miningNpcId=party.miningNpcId(owner);
+            miningStairCell=party.miningStairCell(owner);
+            miningStairGraphic=party.miningStairGraphic(miningStairCell);
+            miningTransitionCell=party.miningTransitionCell(owner,miningStairCell);
+            miningTeamOre=party.miningTeamOre();
+            miningQuestType=miningNpcId>0||miningTransitionCell>=0||miningTeamOre>=0
+                    ?com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith.Quest.Type():0;
+            miningBossBeaten=miningTeamOre>=0&&com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith.Quest.bossBeaten();
             java.util.BitSet clues=new java.util.BitSet(level.length());
             for(Heap heap:level.heaps.valueList())if(heap.type==Heap.Type.HEAP&&level.insideMap(heap.pos)&&terrain[heap.pos]>=0&&!team[heap.pos])
                 for(Item item:heap.items)if(item instanceof com.shatteredpixel.shatteredpixeldungeon.items.KindOfWeapon

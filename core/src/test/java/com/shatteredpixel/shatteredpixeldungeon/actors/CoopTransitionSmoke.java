@@ -1127,4 +1127,119 @@ public final class CoopTransitionSmoke {
             System.out.println("PASS actual mine terrain "+mode+" seat="+seat+" quest="+quest);
         }
     }
+
+    /** Actual native authority fixture shared by headless validation and real desktop GL. */
+    public static final class MiningUiSmoke {
+        public static final class Fixture {
+            public final CoopGeneratedRun run;
+            public final int target;
+            Fixture(CoopGeneratedRun run,int target){this.run=run;this.target=target;}
+        }
+        public static Fixture fixture(int owner,int quest,boolean terrain)throws Exception{
+            if(!terrain){
+                CoopGeneratedRun r=MiningBranchSmoke.findMineQuest(quest);
+                try{
+                    clearThreats(r);
+                    int cell=MiningNpcSmoke.chooseSmithCell(r,owner);
+                    Mob smith=MiningBranchSmoke.smith(r.floor);
+                    Hero h=r.party.heroes()[owner],peer=r.party.heroes()[1-owner];
+                    // Controlled actual generated approach geometry, no grant.
+                    for(int i:PathFinder.NEIGHBOURS8)if(r.floor.insideMap(smith.pos+i)&&r.floor.passable[smith.pos+i]
+                            &&!r.floor.pit[smith.pos+i]&&r.floor.traps.get(smith.pos+i)==null
+                            &&smith.pos+i!=cell&&Actor.findChar(smith.pos+i)==null){
+                        peer.pos=smith.pos+i;break;
+                    }
+                    r.party.refreshVision();MiningTerrainSmoke.untilSeat(r,owner);r.party.inputs().invalidateWorldInput();
+                    check(r.party.miningNpcId(h)==smith.id(),"actual native eligible NPC");
+                    return new Fixture(r,smith.pos);
+                }catch(Throwable fail){r.close();throw fail;}
+            }
+            MiningBranchSmoke.Fixture f=MiningBranchSmoke.prepare(owner,quest);
+            CoopGeneratedRun r=f.run;
+            try{
+                MiningTerrainSmoke.resetOre(r);
+                Hero h=r.party.heroes()[owner],peer=r.party.heroes()[1-owner];
+                MiningNpcSmoke.talent(h,com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.AUTO_PICK,1);
+                MiningTerrainSmoke.MiningCell cell=MiningTerrainSmoke.target(r,owner,Terrain.WALL_DECO,false);
+                for(int i:PathFinder.NEIGHBOURS8){
+                    int at=cell.cell+i;
+                    if(r.floor.insideMap(at)&&r.floor.passable[at]&&!r.floor.pit[at]&&r.floor.traps.get(at)==null
+                            &&Actor.findChar(at)==null&&r.floor.heaps.get(at)==null){
+                        peer.pos=at;r.party.refreshVision();break;
+                    }
+                }
+                check(peer.fieldOfView[cell.cell],"actual peer sees physical ore wall");
+                MiningTerrainSmoke.untilSeat(r,owner);r.party.inputs().invalidateWorldInput();
+                return new Fixture(r,cell.cell);
+            }catch(Throwable fail){r.close();throw fail;}
+        }
+        static com.badlogic.gdx.utils.JsonValue wire(CoopGeneratedRun r,int slot){
+            CoopWorldJournal.Frame f=r.driver.journal().snapshot(slot,false);
+            com.badlogic.gdx.utils.JsonValue packet=new com.badlogic.gdx.utils.JsonReader().parse(
+                    CoopNativeProtocol.frame(f,true,r.party.inputs().lastSequence(slot)));
+            CoopNativeClient.validateFrame(packet,slot);
+            return packet;
+        }
+        static void checkBad(com.badlogic.gdx.utils.JsonValue frame,int slot){
+            try{CoopNativeClient.validateFrame(frame,slot);throw new AssertionError("forged private mining target accepted");}
+            catch(IllegalArgumentException expected){}
+        }
+        static void project(int owner,int quest,boolean terrain)throws Exception{
+            Fixture fixture=fixture(owner,quest,terrain);
+            try(CoopGeneratedRun r=fixture.run){
+                Hero h=r.party.heroes()[owner],peer=r.party.heroes()[1-owner];
+                com.badlogic.gdx.utils.JsonValue me=wire(r,owner),other=wire(r,1-owner);
+                if(terrain){
+                    int cell=fixture.target;
+                    check(me.getInt("miningQuestType")==quest&&me.getInt("miningTeamOre")==0&&other.getInt("miningTeamOre")==0
+                            &&me.getInt("miningNpcId")==-1&&other.getInt("miningNpcId")==-1
+                            &&other.get("miningTargets").size==0
+                            &&com.shatteredpixel.shatteredpixeldungeon.scenes.CoopNativeScene.miningTarget(me,cell,Terrain.WALL_DECO)
+                            &&!com.shatteredpixel.shatteredpixeldungeon.scenes.CoopNativeScene.miningTarget(other,cell,Terrain.WALL_DECO),
+                            "actual native owner-only pointer capability even with a visible wall for peer");
+                    com.badlogic.gdx.utils.JsonValue forged=wire(r,1-owner);
+                    forged.remove("miningTargets");
+                    com.badlogic.gdx.utils.JsonValue values=new com.badlogic.gdx.utils.JsonValue(com.badlogic.gdx.utils.JsonValue.ValueType.array);
+                    values.addChild(new com.badlogic.gdx.utils.JsonValue(cell));
+                    values.addChild(new com.badlogic.gdx.utils.JsonValue(Terrain.WALL_DECO));
+                    forged.addChild("miningTargets",values);checkBad(forged,1-owner);
+                    MiningTerrainSmoke.nativeMine(r,owner,new MiningTerrainSmoke.MiningCell(cell,h.pos,Terrain.WALL_DECO),.5f);
+                    me=wire(r,owner);other=wire(r,1-owner);
+                    check(me.getInt("miningTeamOre")==1&&other.getInt("miningTeamOre")==1
+                            &&!com.shatteredpixel.shatteredpixeldungeon.scenes.CoopNativeScene.miningTarget(me,cell,Terrain.WALL_DECO),
+                            "native actual mine changes team objective and revokes stale tile capability");
+                }else{
+                    Mob smith=MiningBranchSmoke.smith(r.floor);
+                    check(me.getInt("miningNpcId")==smith.id()&&me.getInt("miningQuestType")==quest
+                            &&me.get("miningTargets").size==0&&me.getInt("miningTransitionCell")==-1,
+                            "native quest NPC visible; unopened mine not eligible");
+                    submit(r,owner,Kind.INTERACT_BOSS,smith.id());advance(r);
+                    LevelTransition stair=stair(r.floor,LevelTransition.Type.BRANCH_EXIT);
+                    MiningBranchSmoke.placeMineStair(r,stair);
+                    me=wire(r,owner);other=wire(r,1-owner);
+                    check(me.getInt("miningNpcId")==-1&&other.getInt("miningNpcId")==-1&&
+                            me.getInt("miningStairCell")==stair.cell()&&other.getInt("miningStairCell")==stair.cell()
+                            &&me.getInt("miningTransitionCell")==stair.cell()&&other.getInt("miningTransitionCell")==stair.cell()
+                            &&me.getInt("miningStairGraphic")>0&&other.getInt("miningStairGraphic")==me.getInt("miningStairGraphic")
+                            &&h.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.quest.Pickaxe.class)!=null
+                            &&peer.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.quest.Pickaxe.class)==null,
+                            "actual NPC acceptance reveals physical native ladder consent and exact sprite metadata, only owner receives pick");
+                }
+            }
+        }
+        public static void main(String[] args)throws Exception{
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-mine-ui-"),"0.3.2fix1",1006);
+            if(args[0].equals("normal")){
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                    for(int slot=0;slot<2;slot++){
+                        com.badlogic.gdx.utils.JsonValue f=wire(r,slot);
+                        check(f.get("miningTargets").size==0&&f.getInt("miningNpcId")==-1&&f.getInt("miningQuestType")==0
+                                &&f.getInt("miningStairCell")==-1&&f.getInt("miningTransitionCell")==-1&&f.getInt("miningTeamOre")==-1,
+                                "normal room may not expose diagnostic capabilities");
+                    }
+                }
+            }else project(Integer.parseInt(args[1]),Integer.parseInt(args[2]),args[0].equals("terrain"));
+            System.out.println("PASS actual native mining UI projection "+args[0]);
+        }
+    }
 }

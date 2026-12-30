@@ -93,11 +93,29 @@ public class DisarmingTrap extends Trap{
         if(com.watabou.noosa.Game.instance!=null&&com.watabou.noosa.Game.scene() instanceof GameScene)
             CellEmitter.get(pos).burst(Speck.factory(Speck.LIGHT),4);
     }
+    private boolean ordinaryStatueAllowed(Statue statue){
+        if(statue.getClass()!=Statue.class&&statue.getClass()!=com.shatteredpixel.shatteredpixeldungeon.actors.mobs.ArmoredStatue.class)return false;
+        if(statue.weapon()==null||!auditedGround(statue.weapon()))return false;
+        if(statue instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.ArmoredStatue
+                &&!auditedGround(((com.shatteredpixel.shatteredpixeldungeon.actors.mobs.ArmoredStatue)statue).armor()))return false;
+        Trap t=Dungeon.level.traps.get(pos);
+        if(t!=null&&t.active)return false;
+        Heap heap=Dungeon.level.heaps.get(pos);
+        if(heap!=null){
+            if(heap.type!=Heap.Type.HEAP)return false;
+            for(Item item:heap.items)if(!auditedGround(item))return false;
+        }
+        return true;
+    }
     private void activateCoop(){
         com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=room();
         Char occupant=Actor.findChar(pos);
         Hero owner=occupant instanceof Hero&&party.contains(occupant)&&occupant.isAlive()&&!party.incapacitated(occupant)
-                &&!com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(occupant)?(Hero)occupant:null;
+                &&!com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(occupant)
+                &&!coopReclaimBlocks(occupant)?(Hero)occupant:null;
+        // A reclaimed trap's environmental ground loot is independent of
+        // its actual protected target. Only the caster learns this ground clue.
+        Hero groundObserver=coopReclaimOwner()==null?owner:coopReclaimOwner();
         Heap heap=Dungeon.level.heaps.get(pos);
         if(heap!=null&&heap.type==Heap.Type.HEAP){
             Item item=heap.peek();
@@ -108,14 +126,21 @@ public class DisarmingTrap extends Trap{
                     Item physical=heap.pickUp();if(physical!=item)throw new IllegalStateException("Disarmed ground item identity changed");
                     if(physical instanceof KindOfWeapon)((KindOfWeapon)physical).clearCoopDisarmClue();
                     Heap dropped=Dungeon.level.drop(physical,cell);dropped.seen=true;
-                    if(owner!=null&&physical instanceof KindOfWeapon&&dropped.items.contains(physical))((KindOfWeapon)physical).markCoopDisarmed(owner,dropped.pos);
-                    mapDestination(owner,dropped.pos,false);animateCoop();
+                    if(groundObserver!=null&&physical instanceof KindOfWeapon&&dropped.items.contains(physical))((KindOfWeapon)physical).markCoopDisarmed(groundObserver,dropped.pos);
+                    mapDestination(groundObserver,dropped.pos,false);animateCoop();
                 }}
             }
         }
-        // Native Statue.die contains unrelated singleton loot/talent procs.
-        // No hero pressure ever enters this unaudited ambient-only branch.
-        if(occupant instanceof Statue){unsupported();return;}
+        // Ordinary statues use the native cooperative death, resurrection
+        // and physical loot path; special subclasses remain unadmitted.
+        if(occupant instanceof Statue){
+            if(coopNaturalTargetBlocked(occupant)||coopReclaimBlocks(occupant))return;
+            if(!ordinaryStatueAllowed((Statue)occupant)){unsupported();return;}
+            Hero caster=coopReclaimOwner();
+            if(caster==null)occupant.die(this);
+            else party.combatStats().withActorEffect(caster,occupant,this,()->occupant.die(this));
+            animateCoop();return;
+        }
         if(owner==null||owner.flying)return;
         KindOfWeapon weapon=owner.belongings.weapon;
         if(weapon==null||weapon.cursed)return;
@@ -142,6 +167,7 @@ public class DisarmingTrap extends Trap{
         if(dropped==null||dropped.type!=Heap.Type.HEAP||!dropped.items.contains(weapon)||party.ownerOf(weapon)!=null)
             throw new IllegalStateException("Native disarmed weapon did not land intact");
         dropped.seen=true;weapon.markCoopDisarmed(owner,dropped.pos);mapDestination(owner,dropped.pos,true);
+        if(coopReclaimOwner()!=null)party.noteFriendlyAction(coopReclaimOwner(),owner);
         GLog.w(Messages.get(this,"disarm"));animateCoop();
     }
 

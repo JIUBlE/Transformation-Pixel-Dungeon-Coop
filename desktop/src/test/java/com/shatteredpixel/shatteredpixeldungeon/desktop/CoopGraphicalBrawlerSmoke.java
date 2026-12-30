@@ -1791,4 +1791,140 @@ public final class CoopGraphicalBrawlerSmoke {
         }
     }
 
+
+    /** Two independent real native GL viewers of scoped mine NPC and terrain diagnostics. */
+    public static final class MiningGraphicalSmoke {
+        static boolean owns(JsonValue frame,String type,int quantity){
+            int count=0;
+            for(JsonValue item:frame.get("inventory"))if(type.equals(item.getString("knownType","")))count+=item.getInt("quantity");
+            return count==quantity;
+        }
+        static com.shatteredpixel.shatteredpixeldungeon.ui.Button control(CoopNativeScene scene,String id){
+            for(com.watabou.noosa.Gizmo g:scene.members)if(g instanceof WndOptions){
+                WndOptions w=(WndOptions)g;
+                for(com.shatteredpixel.shatteredpixeldungeon.ui.Button b:w.agentMinCliOptionButtons())
+                    if(id.equals(b.agentMinControlId())&&b.isVisible()&&b.isActive()&&w.agentMinCliOptionCurrent(b))return b;
+            }
+            return null;
+        }
+        static void click(com.shatteredpixel.shatteredpixeldungeon.ui.Button b){
+            com.watabou.utils.Point pt=b.camera().cameraToScreen(b.left()+b.width()/2f,b.top()+b.height()/2f);
+            check(pt.x>=0&&pt.x<Game.width&&pt.y>=0&&pt.y<Game.height,"original native mining menu button is inside real framebuffer");
+            com.watabou.input.PointerEvent.addPointerEvent(new com.watabou.input.PointerEvent(pt.x,pt.y,71,
+                    com.watabou.input.PointerEvent.Type.DOWN,com.watabou.input.PointerEvent.LEFT));
+            com.watabou.input.PointerEvent.addPointerEvent(new com.watabou.input.PointerEvent(pt.x,pt.y,71,
+                    com.watabou.input.PointerEvent.Type.UP,com.watabou.input.PointerEvent.LEFT));
+        }
+        static void authority(Path room,int owner,boolean terrain)throws Exception{
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),room,"0.3.2fix1",1006);
+            com.shatteredpixel.shatteredpixeldungeon.actors.CoopTransitionSmoke.MiningUiSmoke.Fixture f=
+                    com.shatteredpixel.shatteredpixeldungeon.actors.CoopTransitionSmoke.MiningUiSmoke.fixture(owner,owner==0?1:2,terrain);
+            try(CoopGeneratedRun r=f.run;
+                CoopNativeServer server=new CoopNativeServer(0,System.getenv("TPD_NATIVE_SLOT0_TOKEN"),System.getenv("TPD_NATIVE_SLOT1_TOKEN"))){
+                marker(room,"mine-target",String.valueOf(f.target));
+                System.out.println("native authority listening on 127.0.0.1:"+server.port()+" (loopback plaintext)");
+                server.serve(r);
+            }
+        }
+        public static void main(String[] args)throws Exception{
+            if("authority".equals(args[0])){authority(Paths.get(args[1]),Integer.parseInt(args[2]),"terrain".equals(args[3]));return;}
+            int port=Integer.parseInt(args[0]),slot=Integer.parseInt(args[1]),owner=Integer.parseInt(args[3]);
+            boolean terrain="terrain".equals(args[4]);
+            Path root=Paths.get(args[2]),profile=root.resolve("profile-"+slot);java.nio.file.Files.createDirectories(profile);
+            String token=System.getenv("TPD_GRAPHICAL_TEST_TOKEN");check(token!=null&&token.matches("[0-9a-f]{64}"),"ephemeral native graphical token");
+            String base=profile.toAbsolutePath()+File.separator;Game.version="0.3.2fix1";Game.versionCode=1006;
+            SPDSettings.set(new Lwjgl3Preferences(new Lwjgl3FileHandle(base+SPDSettings.DEFAULT_PREFS_FILE,Files.FileType.Absolute)));
+            FileUtils.setDefaultFileProperties(Files.FileType.Absolute,base);
+            Lwjgl3ApplicationConfiguration config=new Lwjgl3ApplicationConfiguration();config.setTitle("Native mine diagnostic seat "+slot);
+            if("1".equals(System.getenv("TPD_GRAPHICAL_PORTRAIT")))config.setWindowedMode(360,720);else config.setWindowedMode(900,600);
+            config.setPreferencesConfig(base,Files.FileType.Absolute);config.disableAudio(true);config.setForegroundFPS(30);
+            Field pending=field("pending");
+            new Lwjgl3Application(new ShatteredPixelDungeon(new DesktopPlatformSupport(){@Override public void updateSystemUI(){}}){
+                final long deadline=System.nanoTime()+100_000_000_000L;
+                final String name="game-mine-"+(terrain?"terrain":"npc")+"-owner-"+owner;
+                int phase=0,settled=0,target=-1,a=-1,b=-1;long revision,sequence;float decision;
+                @Override public void create(){super.create();CoopNativeScene.connect("127.0.0.1",port,"",slot,token);}
+                void next(int p){phase=p;settled=0;}
+                boolean waitFrames(){return ++settled>=5;}
+                @Override public void render(){
+                    super.render();
+                    try{
+                        check(System.nanoTime()<deadline,"actual native mining GL timeout seat="+slot+" phase="+phase);
+                        if(phase==99){if(java.nio.file.Files.exists(root.resolve("stop")))com.badlogic.gdx.Gdx.app.exit();return;}
+                        if(!(Game.scene() instanceof CoopNativeScene)||!java.nio.file.Files.exists(root.resolve("room").resolve("mine-target")))return;
+                        CoopNativeScene scene=(CoopNativeScene)Game.scene();JsonValue f=scene.frame();
+                        if(f==null||f.getBoolean("paused"))return;
+                        if(target<0)target=Integer.parseInt(new String(java.nio.file.Files.readAllBytes(root.resolve("room").resolve("mine-target")),java.nio.charset.StandardCharsets.UTF_8).trim());
+                        CoopNativeClient client=(CoopNativeClient)field("client").get(scene);
+                        JsonValue latest=client.latest();
+                        boolean current=client.ready()&&pending.getLong(scene)<0&&latest!=null&&latest.getLong("revision")==f.getLong("revision")
+                                &&latest.getLong("inputEpoch")==f.getLong("inputEpoch");
+                        int pa=hero(f,0).getInt("cell"),pb=hero(f,1).getInt("cell");
+                        if(phase==0&&current){
+                            a=pa;b=pb;revision=f.getLong("revision");sequence=f.getLong("lastSequence");decision=f.getFloat("decisionTime");
+                            if(terrain){
+                                check(f.getInt("branch")==1&&f.getInt("miningTeamOre")==0&&owns(f,"Pickaxe",slot==owner?1:0)
+                                        &&owns(f,"DarkGold",0)&&f.getString("personalFov").charAt(target)=='1'
+                                        &&CoopNativeScene.miningTarget(f,target,com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.WALL_DECO)==(slot==owner),
+                                        "actual ore tile visible to both, only physical pick owner can mine");
+                                if(!waitFrames())return;
+                                capture(root,name+"-before-seat-"+slot);
+                                if(slot!=owner){
+                                    ShadowCloneCommandGraphicalSmoke.pointer(scene,target,f);next(1);return;
+                                }
+                                marker(root,"mine-owner-ready","ok");next(2);return;
+                            }
+                            check(f.getInt("branch")==0&&owns(f,"Pickaxe",0),"native unaccepted quest initial state");
+                            JsonValue smith=null;
+                            for(JsonValue e:f.get("entities"))if("Blacksmith".equals(e.getString("type")))smith=e;
+                            check(smith!=null&&smith.getInt("cell")==target,"actual native Blacksmith sprite");
+                            if(!waitFrames())return;
+                            if(slot==owner){
+                                check(f.getInt("miningNpcId")==smith.getInt("id"),"native NPC capability");
+                                ShadowCloneCommandGraphicalSmoke.pointer(scene,target,f);next(3);
+                            }else {marker(root,"mine-peer-ready","ok");next(6);}
+                            return;
+                        }
+                        if(terrain&&phase==1&&current&&waitFrames()){
+                            check(f.getLong("revision")==revision&&f.getLong("lastSequence")==sequence
+                                    &&Math.abs(f.getFloat("decisionTime")-decision)<.001f
+                                    &&pending.getLong(scene)<0&&owns(f,"DarkGold",0)
+                                    &&f.getInt("miningTeamOre")==0,"peer's real pointer tap sends no unauthorized input and no time");
+                            marker(root,"mine-peer-denied","ok");next(6);return;
+                        }
+                        if(terrain&&phase==2&&current&&java.nio.file.Files.exists(root.resolve("mine-peer-denied"))){
+                            check(f.getInt("dueSlot")==owner&&f.getLong("revision")==revision&&f.getFloat("decisionTime")==decision,
+                                    "owner's genuine native decision remains");
+                            ShadowCloneCommandGraphicalSmoke.pointer(scene,target,f);next(6);return;
+                        }
+                        if(!terrain&&phase==3){
+                            com.shatteredpixel.shatteredpixeldungeon.ui.Button btn=control(scene,"coop.mine.quest.intro");if(btn==null||!java.nio.file.Files.exists(root.resolve("mine-peer-ready"))||!waitFrames())return;
+                            check(rendered(),"actual original quest intro framebuffer");capture(root,name+"-intro-seat-"+slot);
+                            click(btn);next(4);return;
+                        }
+                        if(!terrain&&phase==4){
+                            com.shatteredpixel.shatteredpixeldungeon.ui.Button btn=control(scene,"coop.mine.quest.accept");if(btn==null||!waitFrames())return;
+                            check(owns(f,"Pickaxe",0)&&f.getLong("revision")==revision,"native second-page consent has no early grant");
+                            capture(root,name+"-offer-seat-"+slot);click(btn);next(6);return;
+                        }
+                        if(phase==6&&current){
+                            boolean completed=terrain?f.getInt("miningTeamOre")==1:f.getInt("miningNpcId")==-1;
+                            if(!completed||f.getLong("revision")<=revision||!waitFrames())return;
+                            if(terrain)check(f.get("terrain").getInt(target)==com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.EMPTY_DECO
+                                    &&owns(f,"DarkGold",slot==owner?1:0)
+                                    &&!CoopNativeScene.miningTarget(f,target,com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.WALL_DECO),
+                                    "actual native mined wall/physical ore/invalidated target received by each real GL client");
+                            else check(owns(f,"Pickaxe",slot==owner?1:0),"actual exact native owner grant and no peer duplication");
+                            check(pa==a&&pb==b&&rendered(),"actual owner action leaves both physical positions; real framebuffer");
+                            if(client.rttMillis()<0)return;
+                            capture(root,name+"-after-seat-"+slot);
+                            marker(root,"seat-"+slot+".done",f.getString("stream")+" "+pa+" "+pb+" "+slot+" "+f.getLong("revision")+" "+client.rttMillis());
+                            next(99);
+                            System.out.println("PASS actual native GL mining "+(terrain?"terrain":"NPC")+" owner="+owner+" viewer="+slot);
+                        }
+                    }catch(Throwable error){error.printStackTrace();System.exit(2);}
+                }
+            },config);
+        }
+    }
 }

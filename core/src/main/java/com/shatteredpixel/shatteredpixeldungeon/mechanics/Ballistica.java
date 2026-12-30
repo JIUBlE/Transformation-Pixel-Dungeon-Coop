@@ -53,13 +53,20 @@ public class Ballistica {
 
 
 	public Ballistica( int from, int to, int params ){
+        this(from,to,params,null);
+    }
+
+    /** Read-only trajectory prediction using the same native raster and
+     * terrain collision logic, but only the supplied disclosed actors.
+     * The physical spell must still create its ordinary full collision ray. */
+    public Ballistica(int from,int to,int params,java.util.function.Predicate<Char> includeActor){
 		sourcePos = from;
 		collisionProperties = params;
 		build(from, to,
 				(params & STOP_TARGET) > 0,
 				(params & STOP_CHARS) > 0,
 				(params & STOP_SOLID) > 0,
-				(params & IGNORE_SOFT_SOLID) > 0);
+				(params & IGNORE_SOFT_SOLID) > 0, includeActor);
 
 		if (collisionPos != null) {
 			dist = path.indexOf(collisionPos);
@@ -72,7 +79,8 @@ public class Ballistica {
 		}
 	}
 
-	private void build( int from, int to, boolean stopTarget, boolean stopChars, boolean stopTerrain, boolean ignoreSoftSolid ) {
+	private void build( int from, int to, boolean stopTarget, boolean stopChars, boolean stopTerrain, boolean ignoreSoftSolid,
+                        java.util.function.Predicate<Char> includeActor ) {
 		if (from == to) {
 			path.add(from);
 			return;
@@ -119,6 +127,7 @@ public class Ballistica {
 		int err = dA / 2;
 		while (Dungeon.level.insideMap(cell)) {
 			Char character = Actor.findChar(cell);
+            if(character!=null&&includeActor!=null&&!includeActor.test(character))character=null;
 
 			//if we're in solid terrain, and there's no char there, collide with the previous cell.
 			// we don't use solid here because we don't want to stop short of closed doors.
