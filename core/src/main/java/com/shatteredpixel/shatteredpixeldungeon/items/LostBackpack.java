@@ -36,6 +36,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Shuriken_Box;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.MagicalHolster;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Notes;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.HeroSprite;
@@ -66,6 +67,57 @@ public class LostBackpack extends Item {
         LostBackpack pack=new LostBackpack();
         pack.coopOwnerId=owner.id();pack.coopOwnerSeat=party.slotOf(owner);
         return pack;
+    }
+
+    /** A bound marker is unique custody, not an ordinary chasm-transfer item. */
+    public boolean cooperativeMarker(){return coopOwnerId>0;}
+    public static boolean isCoopMarker(Item item){return item instanceof LostBackpack&&((LostBackpack)item).cooperativeMarker();}
+    public static boolean canMoveTopForCoop(Heap origin,int destination){
+        if(origin==null||!isCoopMarker(origin.peek()))return true;
+        Level level=Dungeon.level;
+        if(level==null||!level.insideMap(destination)||!level.passable[destination]||level.pit[destination]
+                ||level.solid[destination]||level.secret[destination]||level.traps.get(destination)!=null
+                ||level.plants.get(destination)!=null||level.getTransition(destination)!=null)return false;
+        Heap target=level.heaps.get(destination);
+        if(target!=null){
+            if(target.type!=Heap.Type.HEAP)return false;
+            if(target==origin)return true;
+            for(Item item:target.items)if(isCoopMarker(item))return false;
+        }
+        // A random item teleport must not strand the only recovery marker in a
+        // disconnected locked room, or hide one owner's marker under another.
+        boolean[] seen=new boolean[level.length()];java.util.ArrayDeque<Integer> queue=new java.util.ArrayDeque<>();
+        queue.add(origin.pos);seen[origin.pos]=true;
+        while(!queue.isEmpty()){
+            int c=queue.removeFirst();if(c==destination)return true;
+            for(int delta:new int[]{-1,1,-level.width(),level.width()}){
+                int n=c+delta;
+                if(n>=0&&n<level.length()&&level.insideMap(n)&&level.adjacent(n,c)&&!seen[n]
+                        &&level.passable[n]&&(!level.solid[n]||level.map[n]==com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.DOOR)&&!level.pit[n]){
+                    seen[n]=true;queue.add(n);
+                }
+            }
+        }
+        return false;
+    }
+    /** Scan actual retained level objects, not a duplicate ledger of the same item.
+     * A valid lock has one matching physical marker even when its owner is LOST
+     * or has taken a reversible stair to another retained floor. */
+    public static void validateCoopMarkers(Iterable<Level> levels,Hero primary,Hero companion){
+        Hero[] owners={primary,companion};int[] counts={0,0};
+        for(Level level:levels)for(Heap heap:level.heaps.valueList()){
+            boolean bound=false;
+            for(Item item:heap.items)if(item instanceof LostBackpack){
+                LostBackpack marker=(LostBackpack)item;int slot=marker.coopOwnerSeat;
+                if(bound||slot<0||slot>1||marker.coopOwnerId!=owners[slot].id()||marker.quantity()!=1
+                        ||heap.type!=Heap.Type.HEAP||!level.insideMap(heap.pos)||level.pit[heap.pos]
+                        ||!level.passable[heap.pos]||++counts[slot]!=1)
+                    throw new IllegalStateException("Invalid cooperative lost backpack custody");
+                bound=true;
+            }
+        }
+        for(int slot=0;slot<2;slot++)if((counts[slot]==1)!=owners[slot].belongings.lostInventory())
+            throw new IllegalStateException("Cooperative inventory lock has no unique physical pack");
     }
 
     public boolean canRecoverForCoop(Hero owner,int cell){

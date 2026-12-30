@@ -183,7 +183,8 @@ public final class CoopNativeScene extends PixelScene {
     }
     private void clearPath(){goal=-1;groundGoal=null;contextGoal=null;}
     private long pending=-1;
-    private int lastReadToken;
+    private int lastReadToken,lastAnkhToken;
+    private WndOptions ankhSelectionWindow;
     private int lastDivinationSerial;
     private WndOptions readSelectionWindow;
     private Kind pendingKind;
@@ -837,7 +838,7 @@ public final class CoopNativeScene extends PixelScene {
         while(budget-->0&&(p=client.poll())!=null){
             switch(p.getString("type")){
                 case "frame":case "snapshot":
-                    if(frame!=null&&(!frame.getString("stream").equals(p.getString("stream"))||frame.getLong("inputEpoch")!=p.getLong("inputEpoch"))){clearPath();pending=-1;if(!frame.getString("stream").equals(p.getString("stream")))lastReadToken=0;zapHandle=-1;zapFlashes.clear();}
+                    if(frame!=null&&(!frame.getString("stream").equals(p.getString("stream"))||frame.getLong("inputEpoch")!=p.getLong("inputEpoch"))){clearPath();pending=-1;if(!frame.getString("stream").equals(p.getString("stream"))){lastReadToken=0;lastAnkhToken=0;}zapHandle=-1;zapFlashes.clear();}
                     if("snapshot".equals(p.getString("type"))){motions.clear();zapFlashes.clear();}
                     else {
                         JsonValue move=p.get("event");
@@ -930,6 +931,11 @@ public final class CoopNativeScene extends PixelScene {
         }
         if(frame!=shown){if(shown==null||frame==null||shown.getLong("floorGeneration")!=frame.getLong("floorGeneration")||frame.getBoolean("spectator")){zapHandle=-1;clearPath();}shown=frame;rebuildMap();}
         if(shown!=null){
+            int offer=shown.getInt("ankhOfferToken");
+            if(offer!=lastAnkhToken){
+                lastAnkhToken=offer;closeAnkhWindow();
+                if(offer>0&&!shown.getBoolean("ankhConfirmed")){clearPath();ankhMenu();}
+            }
             int readToken=shown.getInt("pendingScrollToken",0);
             if(readToken!=lastReadToken){
                 lastReadToken=readToken;closePendingReadWindow();
@@ -978,7 +984,7 @@ public final class CoopNativeScene extends PixelScene {
     private boolean sendInternal(Kind kind,int target,int amount){
         if(client==null||disconnected){notice="未连接";return false;}
         JsonValue own=self();
-        if(own!=null&&!kind.friendlyFireOption())for(JsonValue b:own.get("buffs"))if("timeStasis".equals(b.asString())){notice="时间停滞中，等待自然结束";return false;}
+        if(own!=null&&!kind.friendlyFireOption()&&!kind.ankhDecision())for(JsonValue b:own.get("buffs"))if("timeStasis".equals(b.asString())){notice="时间停滞中，等待自然结束";return false;}
         if(shown!=null&&!kind.friendlyFireOption()&&(shown.getInt("pendingScrollToken",0)>0)!=kind.pendingScrollAction()){
             notice="请先完成当前卷轴选择";return false;
         }
@@ -1054,6 +1060,7 @@ public final class CoopNativeScene extends PixelScene {
         if(shown.getBoolean("friendlyFire",false))mode+=" · 友伤开";
         else if(shown.getBoolean("firstFriendlyVote",false)||shown.getBoolean("secondFriendlyVote",false))mode+=" · 友伤待确认";
         if(shown.getInt("pendingScrollToken",0)>0)mode+=" · 选择卷轴目标";
+        if(shown.getInt("ankhOfferToken",0)>0)mode+=shown.getBoolean("ankhConfirmed")?" · 优先等待队友救援":" · 选择复活十字架";
         if(pending>=0)mode+=" · 等待行动";
         JsonValue own=self();
         if(own!=null&&"ACTIVE".equals(own.getString("life"))&&!shown.getBoolean("spectator")){
@@ -1111,6 +1118,7 @@ public final class CoopNativeScene extends PixelScene {
     }
     private void partyStatusTap(){
         if(shown==null||session==null||disconnected)return;
+        if(shown.getInt("ankhOfferToken",0)>0){ankhMenu();return;}
         JsonValue mate=player(shown,1-session.slot),me=self();
         if(mate==null||me==null)return;
         clearPath();
@@ -2097,6 +2105,7 @@ public final class CoopNativeScene extends PixelScene {
     }
     private void partyMenu(){
         clearPath();
+        if(shown!=null&&shown.getInt("ankhOfferToken",0)>0){ankhMenu();return;}
         JsonValue teammate=player(shown,1-session.slot);
         if(teammate==null)return;
         int id=teammate.getInt("id");
@@ -2670,10 +2679,94 @@ public final class CoopNativeScene extends PixelScene {
         };
         addToFront(readSelectionWindow);
     }
+    private void closeAnkhWindow(){
+        if(ankhSelectionWindow!=null&&ankhSelectionWindow.parent!=null)ankhSelectionWindow.hide();
+        ankhSelectionWindow=null;
+    }
+    private boolean currentAnkh(String stream,long generation,int token){
+        return shown!=null&&!disconnected&&!shown.getBoolean("paused")&&stream.equals(shown.getString("stream"))
+                &&generation==shown.getLong("floorGeneration")&&token>0&&shown.getInt("ankhOfferToken")==token;
+    }
+    private abstract class AnkhWindow extends WndOptions{
+        final String stream;final long generation;final int token;
+        AnkhWindow(String title,String message,String... choices){
+            super(title,message,choices);stream=shown.getString("stream");generation=shown.getLong("floorGeneration");token=shown.getInt("ankhOfferToken");
+        }
+        boolean current(){return currentAnkh(stream,generation,token);}
+        @Override protected boolean optionCurrent(int index){return current();}
+        @Override public void update(){super.update();if(!current())hide();}
+    }
+    private void showAnkh(AnkhWindow window){closeAnkhWindow();ankhSelectionWindow=window;addToFront(window);}
+    private void ankhMenu(){
+        if(shown==null||shown.getInt("ankhOfferToken",0)<=0||shown.getBoolean("paused")||disconnected)return;
+        boolean expired=shown.getBoolean("ankhExpired"),confirmed=shown.getBoolean("ankhConfirmed");
+        String msg=expired?"救援窗口已结束。选择最多两件物品复活，其他物品必须回到倒地点拾取遗失背包。":
+                "优先等待队友救援。若救援失败，将消耗本人的复活十字架，在同层安全位置复活，并在倒地点留下遗失背包。";
+        if(confirmed)msg+="\n已确认保留物品，仍可放弃或更改选择。";
+        showAnkh(new AnkhWindow("复活十字架",msg,confirmed?"更改保留物品":"选择保留物品","放弃复活十字架","稍后处理"){
+            @Override protected void onSelect(int index){
+                if(!current())return;
+                if(index==0)ankhKeeper(-1,0);
+                else if(index==1)showAnkh(new AnkhWindow("放弃复活十字架","放弃不会消耗十字架；剩余救援时间仍有效。若救援失败，将进入失落状态。","确认放弃","返回"){
+                    @Override protected void onSelect(int i){if(current()){if(i==0)send(Kind.ANKH_DECLINE,-1,0);else ankhMenu();}}
+                });
+            }
+        });
+    }
+    private String ankhItemName(int handle){
+        if(handle==0)return "不保留";
+        for(JsonValue item:shown.get("inventory"))if(item.getInt("handle")==handle)return item.getString("displayName");
+        return null;
+    }
+    private boolean ankhKeeperAvailable(int handle){
+        if(handle==0)return true;
+        for(JsonValue candidate:shown.get("ankhKeepHandles"))if(candidate.asInt()==handle)return true;
+        return false;
+    }
+    private void ankhKeeper(final int first,int requestedPage){
+        if(shown==null||shown.getInt("ankhOfferToken",0)<=0||disconnected)return;
+        java.util.ArrayList<Integer> handles=new java.util.ArrayList<>();
+        for(JsonValue h:shown.get("ankhKeepHandles")){
+            int id=h.asInt();if(id!=first&&ankhItemName(id)!=null)handles.add(id);
+        }
+        final int page=Math.max(0,Math.min(requestedPage,Math.max(0,(handles.size()-1)/6)));
+        final java.util.ArrayList<Integer> keeperRows=new java.util.ArrayList<>();
+        java.util.ArrayList<String> labels=new java.util.ArrayList<>();
+        for(int n=page*6;n<Math.min(handles.size(),page*6+6);n++){int h=handles.get(n);keeperRows.add(h);labels.add(ankhItemName(h));}
+        keeperRows.add(0);labels.add("不保留");
+        final int prev=page>0?labels.size():-1;if(prev>=0)labels.add("上一页");
+        final int next=(page+1)*6<handles.size()?labels.size():-1;if(next>=0)labels.add("下一页");
+        labels.add("返回");
+        showAnkh(new AnkhWindow(first<0?"保留第一件物品":"保留第二件物品",
+                "最多保留两件原有物品。其他物品将由遗失背包锁定。",labels.toArray(new String[0])){
+            @Override protected void onSelect(int index){
+                if(!current())return;
+                if(index==prev){ankhKeeper(first,page-1);return;}
+                if(index==next){ankhKeeper(first,page+1);return;}
+                if(index>=keeperRows.size()){ankhMenu();return;}
+                int selected=keeperRows.get(index);
+                if(!ankhKeeperAvailable(selected)){ankhMenu();return;}
+                if(first<0){ankhKeeper(selected,0);return;}
+                ankhConfirm(first,selected);
+            }
+        });
+    }
+    private void ankhConfirm(final int first,final int second){
+        String a=ankhItemName(first),b=ankhItemName(second);
+        if(a==null||b==null){ankhMenu();return;}
+        showAnkh(new AnkhWindow("确认复活","保留："+a+"、"+b+"。仅在无法完成队友救援时消耗十字架。","确认","返回"){
+            @Override protected void onSelect(int index){
+                if(!current())return;
+                if(index==0&&ankhKeeperAvailable(first)&&ankhKeeperAvailable(second))send(Kind.ANKH_CONFIRM,first,second);
+                else ankhMenu();
+            }
+        });
+    }
     private void itemMenu(String field){
         clearPath();
         if(shown==null)return;
-        if(shown.getInt("pendingScrollToken",0)>0)pendingReadMenu();
+        if(shown.getInt("ankhOfferToken",0)>0)ankhMenu();
+        else if(shown.getInt("pendingScrollToken",0)>0)pendingReadMenu();
         else addToFront(new WndCoopNativeItems(this,field,0));
     }
     private static Totals totals(JsonValue v){return new Totals(v.getLong("dealt"),v.getLong("taken"),v.getLong("shieldAbsorbed"),v.getLong("otherLoss"));}
@@ -2687,7 +2780,7 @@ public final class CoopNativeScene extends PixelScene {
         clearPath();
         addToFront(new WndOptions("联机连接","重连使用本次席位令牌。离开会暂停队伍，服务端不会推进你的回合。","重新连接","退出联机","返回"){
             @Override protected void onSelect(int index){
-                if(index==0){if(client!=null)client.close();client=session.open();shown=null;lastReadToken=0;pending=-1;clearPath();motions.clear();zapFlashes.clear();zapHandle=-1;disconnected=false;notice="正在重连";rebuildMap();}
+                if(index==0){if(client!=null)client.close();client=session.open();shown=null;lastReadToken=0;lastAnkhToken=0;closeAnkhWindow();pending=-1;clearPath();motions.clear();zapFlashes.clear();zapHandle=-1;disconnected=false;notice="正在重连";rebuildMap();}
                 if(index==1)ShatteredPixelDungeon.switchNoFade(TitleScene.class);
             }
         });

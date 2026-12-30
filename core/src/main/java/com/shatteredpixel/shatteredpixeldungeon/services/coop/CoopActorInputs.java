@@ -14,7 +14,7 @@ import com.watabou.utils.Bundle;
 public final class CoopActorInputs {
     public static final int ARMOR_TRANSFER_SEAL=7, ARMOR_KEEP_NEW_GLYPH=8;
     public enum Mode { EXPLORATION, COMBAT }
-    public enum Kind { CELL, ATTACK, WAIT, EAT_RATION, RESCUE, PICKUP_ASH, PICKUP_GOLD, PICKUP_KEY, PICKUP_ITEM, DROP_ITEM, BUY_OFFER, SELL_OFFER, EQUIP_ITEM, UNEQUIP_ITEM, DRINK_POTION, READ_TARGET_SCROLL, ZAP_WAND, UNLOCK, RECALL, TRANSITION, PIT_DESCENT, FOLLOW, STANDBY_ON, STANDBY_OFF, CANCEL, SHOOT_BOW, TOGGLE_CLOAK, THROW_MISSILE, THROW_POTION, WEAPON_ABILITY, GUIDING_LIGHT, HOLY_WEAPON, HOLY_WARD, BLESS_SPELL, INTERACT_BOSS, FINISH_RUN, START_ASCENT, SEARCH, OPEN_CHEST, READ_SCROLL, RESOLVE_PENDING_SCROLL, CANCEL_PENDING_SCROLL, UPGRADE_TALENT, CHOOSE_SUBCLASS, ACTIVATE_BERSERK, CHOOSE_ARMOR_ABILITY, ACTIVATE_ARMOR_ABILITY, TRANSFER_CLASS_ARMOR, TARGET_ARMOR_ABILITY, SET_QUICK_SLOT, PRICK_CHALICE, RELEASE_CAPE, HOURGLASS_FREEZE, HOURGLASS_STOP, HOURGLASS_STASIS, HORN_SNACK, HORN_EAT, HORN_FEED, CAST_CHAINS, SCRY_TALISMAN, STEAL_ENEMY, STEAL_OFFER, ACTIVATE_EYE, BEACON_SET, BEACON_RETURN, CAST_BEACON, KEY_INSERT, FRIENDLY_FIRE_ON, FRIENDLY_FIRE_OFF, PICKUP_ENERGY, ALCHEMY_CRAFT, ALCHEMY_ENERGIZE, ALCHEMY_PLAN, ALCHEMY_TOOLKIT_UPGRADE, HONEY_SHATTER, HONEY_THROW, HONEY_EAT, USE_MASTERY, USE_INSPIRATION, DRAGON_BREATH, DRONE_MAKE, DRONE_GUIDE, DRONE_RECYCLE, DRONE_UPGRADE, THROW_SHURIKEN, SEED_BODY, SEED_EAT, SEED_PLANT, SLIME_MATERIAL, PACKAGE_CHOOSE, AFFIX_SEAL, ROYAL_RUNE_ENCHANT, ROYAL_RUNE_GLYPH, SPRAY_GUN, SPRAY_LOAD_ENERGY, SPRAY_LOAD_POTION, RITUAL_ATTACK, RITUAL_STAB, ROYAL_RUNE_TRANSFORM, ACTIVATE_FREERUN, STONE_ENCHANT, PREPARED_ATTACK, SUBCLASS_PRISM, RAVENS_INSPECT, STAFF_IMBUE, THROW_ITEM, CHOOSE_FIGHT_STANCE, ALCHEMY_REASON, LIGHT_TORCH, SHOOT_TATTEKI, LOAD_TATTEKI, THROW_BOMB, NINJA_TRANSPORT, NINJA_DISMISS, NINJA_TAIJUTSU, NINJA_THROW_PREPARE, SLIME_ABSORB, DARK_HOOK, FIX_DAMAGE_GEAR, CHAMPION_SWAP, SHADOW_CLONE_SWAP, WAR_START_WAVE, WAR_ORDER, WAR_DUEL, WAR_LEND, WAR_RETURN_LOAN, WAR_CLAIM_RETURN, BLESS_ANKH;
+    public enum Kind { CELL, ATTACK, WAIT, EAT_RATION, RESCUE, PICKUP_ASH, PICKUP_GOLD, PICKUP_KEY, PICKUP_ITEM, DROP_ITEM, BUY_OFFER, SELL_OFFER, EQUIP_ITEM, UNEQUIP_ITEM, DRINK_POTION, READ_TARGET_SCROLL, ZAP_WAND, UNLOCK, RECALL, TRANSITION, PIT_DESCENT, FOLLOW, STANDBY_ON, STANDBY_OFF, CANCEL, SHOOT_BOW, TOGGLE_CLOAK, THROW_MISSILE, THROW_POTION, WEAPON_ABILITY, GUIDING_LIGHT, HOLY_WEAPON, HOLY_WARD, BLESS_SPELL, INTERACT_BOSS, FINISH_RUN, START_ASCENT, SEARCH, OPEN_CHEST, READ_SCROLL, RESOLVE_PENDING_SCROLL, CANCEL_PENDING_SCROLL, UPGRADE_TALENT, CHOOSE_SUBCLASS, ACTIVATE_BERSERK, CHOOSE_ARMOR_ABILITY, ACTIVATE_ARMOR_ABILITY, TRANSFER_CLASS_ARMOR, TARGET_ARMOR_ABILITY, SET_QUICK_SLOT, PRICK_CHALICE, RELEASE_CAPE, HOURGLASS_FREEZE, HOURGLASS_STOP, HOURGLASS_STASIS, HORN_SNACK, HORN_EAT, HORN_FEED, CAST_CHAINS, SCRY_TALISMAN, STEAL_ENEMY, STEAL_OFFER, ACTIVATE_EYE, BEACON_SET, BEACON_RETURN, CAST_BEACON, KEY_INSERT, FRIENDLY_FIRE_ON, FRIENDLY_FIRE_OFF, PICKUP_ENERGY, ALCHEMY_CRAFT, ALCHEMY_ENERGIZE, ALCHEMY_PLAN, ALCHEMY_TOOLKIT_UPGRADE, HONEY_SHATTER, HONEY_THROW, HONEY_EAT, USE_MASTERY, USE_INSPIRATION, DRAGON_BREATH, DRONE_MAKE, DRONE_GUIDE, DRONE_RECYCLE, DRONE_UPGRADE, THROW_SHURIKEN, SEED_BODY, SEED_EAT, SEED_PLANT, SLIME_MATERIAL, PACKAGE_CHOOSE, AFFIX_SEAL, ROYAL_RUNE_ENCHANT, ROYAL_RUNE_GLYPH, SPRAY_GUN, SPRAY_LOAD_ENERGY, SPRAY_LOAD_POTION, RITUAL_ATTACK, RITUAL_STAB, ROYAL_RUNE_TRANSFORM, ACTIVATE_FREERUN, STONE_ENCHANT, PREPARED_ATTACK, SUBCLASS_PRISM, RAVENS_INSPECT, STAFF_IMBUE, THROW_ITEM, CHOOSE_FIGHT_STANCE, ALCHEMY_REASON, LIGHT_TORCH, SHOOT_TATTEKI, LOAD_TATTEKI, THROW_BOMB, NINJA_TRANSPORT, NINJA_DISMISS, NINJA_TAIJUTSU, NINJA_THROW_PREPARE, SLIME_ABSORB, DARK_HOOK, FIX_DAMAGE_GEAR, CHAMPION_SWAP, SHADOW_CLONE_SWAP, WAR_START_WAVE, WAR_ORDER, WAR_DUEL, WAR_LEND, WAR_RETURN_LOAN, WAR_CLAIM_RETURN, BLESS_ANKH, ANKH_CONFIRM, ANKH_DECLINE;
         public boolean warAction(){return this==WAR_START_WAVE||this==WAR_ORDER||this==WAR_DUEL||this==WAR_LEND||this==WAR_RETURN_LOAN||this==WAR_CLAIM_RETURN;}
         public boolean warCommand(){return this==WAR_START_WAVE||this==WAR_ORDER||this==WAR_LEND||this==WAR_RETURN_LOAN;}
         public boolean ninjaAction(){return this==NINJA_TRANSPORT||this==NINJA_DISMISS||this==NINJA_TAIJUTSU||this==NINJA_THROW_PREPARE;}
@@ -32,6 +32,7 @@ public final class CoopActorInputs {
         public boolean beaconAction(){return this==BEACON_SET||this==BEACON_RETURN||this==CAST_BEACON;}
         public boolean hornAction(){return this==HORN_SNACK||this==HORN_EAT||this==HORN_FEED;}
         public boolean sharedPickup(){return this==PICKUP_ASH||this==PICKUP_GOLD||this==PICKUP_KEY||this==PICKUP_ENERGY;}
+        public boolean ankhDecision(){return this==ANKH_CONFIRM||this==ANKH_DECLINE;}
         public boolean pendingScrollAction(){return this==RESOLVE_PENDING_SCROLL||this==CANCEL_PENDING_SCROLL;}
         public boolean clericSpell(){return this==GUIDING_LIGHT||this==HOLY_WEAPON||this==HOLY_WARD||this==BLESS_SPELL;}
     }
@@ -59,7 +60,8 @@ public final class CoopActorInputs {
     private static final class Slot {
         final Hero hero;
         long lastSequence = -1;
-        Intent pending;
+        Intent pending, pendingAnkh;
+        boolean ankhDecisionAllowed;
         boolean standby;
         boolean follow;
         boolean connected = true;
@@ -73,7 +75,7 @@ public final class CoopActorInputs {
         Slot(Hero hero) { this.hero = hero; }
 
         void cancelAutomation() {
-            pending = null;
+            pending = null;pendingAnkh=null;
             standby = false;
             follow = false;
             cancelRequested = false;
@@ -122,6 +124,13 @@ public final class CoopActorInputs {
         Slot s=slot(index);s.pendingRead=pending;s.cancelAutomation();
     }
 
+    public synchronized void setAnkhDecisionAllowed(int index,boolean allowed){
+        Slot s=slot(index);s.ankhDecisionAllowed=allowed;s.pendingAnkh=null;
+    }
+    public synchronized Intent takeAnkhDecision(int index){
+        Slot s=slot(index);Intent selected=s.pendingAnkh;s.pendingAnkh=null;return selected;
+    }
+
     public synchronized boolean paused() {
         return (!slots[0].connected && !slots[0].spectator) || (!slots[1].connected && !slots[1].spectator);
     }
@@ -153,6 +162,13 @@ public final class CoopActorInputs {
     public synchronized boolean submit(int authenticatedSlot,long sequence,long expectedEpoch,
                                        Kind kind,int cell,int quantity) {
         Slot s = slot(authenticatedSlot);
+        if(kind!=null&&kind.ankhDecision()){
+            if(sequence<0||sequence<=s.lastSequence||epoch!=expectedEpoch||paused()||!s.connected
+                    ||!s.downed||s.spectator||!s.ankhDecisionAllowed||s.pendingAnkh!=null
+                    ||(kind==Kind.ANKH_CONFIRM?(cell<0||quantity<0||cell>0&&cell==quantity):(cell!=-1||quantity!=0)))
+                return false;
+            s.lastSequence=sequence;s.pendingAnkh=new Intent(kind,cell,quantity,sequence,epoch,false);return true;
+        }
         if(kind!=null&&kind.friendlyFireOption()){
             if(sequence<0||expectedEpoch!=epoch||sequence<=s.lastSequence||!s.connected||cell!=-1||quantity!=0)return false;
             if(kind==Kind.FRIENDLY_FIRE_ON){

@@ -62,6 +62,12 @@ public class LockedFloor extends Buff {
         if (source != null) left = source.left;
     }
 
+    /** Full owner-only resurrection preserves its existing allowance and
+     * cannot exploit downed suspension to earn more than the peer. */
+    public void constrainAllowance(LockedFloor source) {
+        if (source != null) left = Math.min(left, source.left);
+    }
+
 	public boolean regenOn(){
 		return left >= 1;
 	}

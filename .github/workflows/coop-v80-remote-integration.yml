@@ -126,6 +126,8 @@ jobs:
             tasks: ":core:runCoopElementalExplosiveSmoke"
           - scope: tower-potion-custody
             tasks: ":core:runCoopTowerPotionCustodySmoke"
+          - scope: tower-fury-burn-freeze
+            tasks: ":core:runCoopTowerFuryBurnFreezeSmoke"
           - scope: private-invitation
             tasks: ":core:runCoopNativeTlsSmoke"
           - scope: tower-chaos

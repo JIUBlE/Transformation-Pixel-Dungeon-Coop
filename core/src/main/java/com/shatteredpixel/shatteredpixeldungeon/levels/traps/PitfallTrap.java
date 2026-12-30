@@ -151,9 +151,23 @@ public class PitfallTrap extends Trap {
 							&& heap.type != Heap.Type.FOR_SALE
 							&& heap.type != Heap.Type.LOCKED_CHEST
 							&& heap.type != Heap.Type.CRYSTAL_CHEST) {
-						for (Item item : heap.items) {
-							Dungeon.dropToChasm(item);
-						}
+                        if(party!=null){
+                            boolean bound=false;
+                            for(Item item:heap.items)if(com.shatteredpixel.shatteredpixeldungeon.items.LostBackpack.isCoopMarker(item)){bound=true;break;}
+                            if(bound){
+                                // The co-op pitfall is a same-floor forced fall. Preserve
+                                // the unique recovery marker there, but retain the original
+                                // drop-to-chasm action for every ordinary object in its heap.
+                                for(Item item:new ArrayList<>(heap.items))
+                                    if(!com.shatteredpixel.shatteredpixeldungeon.items.LostBackpack.isCoopMarker(item)){
+                                        heap.remove(item);Dungeon.dropToChasm(item);
+                                    }
+                                continue;
+                            }
+                        }
+                        for (Item item : heap.items) {
+                            Dungeon.dropToChasm(item);
+                        }
 						if(heap.sprite!=null){heap.sprite.kill();GameScene.discard(heap);heap.sprite.drop();}
 						Dungeon.level.heaps.remove(cell);
 					}

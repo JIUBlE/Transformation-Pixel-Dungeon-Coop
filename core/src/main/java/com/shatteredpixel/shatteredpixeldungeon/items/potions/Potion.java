@@ -438,6 +438,43 @@ public class Potion extends Item {
         return true;
     }
 
+    /** Deferred Tower Fury has the native initial Frost inventory callback,
+     * not a voluntary throw. Admit only the exact verified splash-only
+     * families here; a hazardous unadapted candidate must not be rerolled
+     * into this subset or silently omitted from the original item draw. */
+    public final boolean canFreezeShatterForFury(Char caster,int cell){
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=
+                com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        com.shatteredpixel.shatteredpixeldungeon.levels.Level floor=Dungeon.level;
+        if(party==null||floor==null
+                ||!com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ChaosMagicFury.resolvingFor(caster)
+                ||Dungeon.branch!=com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerLevel.BRANCH
+                ||!(floor instanceof com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerLevel)
+                ||floor instanceof com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossLevel
+                ||!floor.insideMap(cell)||quantity()<=0||unique||whaleOwner()!=0||isExtractionRaidLoot()
+                ||Challenges.isItemBlocked(this))return false;
+        Class<?> type=getClass();
+        return type==PotionOfExperience.class||type==PotionOfHaste.class||type==PotionOfHealing.class
+                ||type==PotionOfInvisibility.class||type==PotionOfMindVision.class||type==PotionOfStrength.class;
+    }
+
+    public final void freezeShatterForFury(Char caster,int cell){
+        if(!canFreezeShatterForFury(caster,cell))throw new IllegalStateException("Unverified native Tower Fury bottle");
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=
+                com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        Char accountable=party.combatStats().originFor(Actor.findChar(cell),caster);
+        Hero previousUser=curUser,previousOwner=coopEffectOwner;
+        Item previousItem=curItem;boolean previousRestricted=restrictedFreezeShatter;
+        try{
+            // No voluntary item use, potion talent, primary hero alias or turn.
+            curUser=null;curItem=this;coopEffectOwner=party.contains(accountable)?(Hero)accountable:null;
+            restrictedFreezeShatter=true;shatter(cell);
+        }finally{
+            curUser=previousUser;curItem=previousItem;coopEffectOwner=previousOwner;
+            restrictedFreezeShatter=previousRestricted;
+        }
+    }
+
     /** Called only after the exact physical bottle/stack has been removed.
      * curUser is null because incidental ice breakage is not someone's
      * voluntary projectile; source supplies only the proven hazard owner. */

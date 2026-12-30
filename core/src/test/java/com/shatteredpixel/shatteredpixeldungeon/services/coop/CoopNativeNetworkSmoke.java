@@ -3690,4 +3690,223 @@ public final class CoopNativeNetworkSmoke {
                 if(failure.get()!=null)throw new AssertionError("native Tower potion authority failure",failure.get());}
         }
     }
+
+    /** Actual owner-authenticated private offer, reservations, rejection and reconnect. */
+    public static final class UnblessedNetworkSmoke {
+        private static boolean settled(Remote a,Remote b){
+            return a.f()!=null&&b.f()!=null&&a.client.ready()&&b.client.ready()
+                    &&!a.f().getBoolean("paused")&&!b.f().getBoolean("paused")
+                    &&a.f().getLong("revision")==b.f().getLong("revision")
+                    &&a.f().getLong("inputEpoch")==b.f().getLong("inputEpoch");
+        }
+        private static JsonValue privateReceipt(Remote r,long seq){
+            for(JsonValue f:r.packets)if("frame".equals(f.getString("type"))
+                    &&f.get("event").getLong("inputSequence")==seq)return f;
+            return null;
+        }
+        private static JsonValue eventRevision(Remote r,long revision){
+            for(JsonValue f:r.packets)if("frame".equals(f.getString("type"))&&f.getLong("revision")==revision)return f;
+            return null;
+        }
+        private static int keeper(Remote r,int index){return r.f().get("ankhKeepHandles").getInt(index);}
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);boolean arena=args[1].startsWith("arena-"),goo="arena-goo".equals(args[1]);
+            boolean twin=arena||"twin".equals(args[1]);
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);AtomicReference<Throwable> failure=new AtomicReference<>();
+            java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);int[] death={-1};
+            Thread auth=new Thread(()->{try{
+                CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-unblessed-wire-"),"0.3.2fix1",1006);
+                try(CoopGeneratedRun run=CoopGeneratedRun.start(goo?100L:123456789L,HeroClass.HUNTRESS,HeroClass.HUNTRESS)){
+                    death[0]=arena
+                            ?com.shatteredpixel.shatteredpixeldungeon.actors.CoopHuntressSmoke.UnblessedArenaSmoke.fixture(run,seat,twin,goo)
+                            :com.shatteredpixel.shatteredpixeldungeon.actors.CoopHuntressSmoke.UnblessedSmoke.fixture(run,seat,true,twin);
+                    ready.countDown();server.serve(run);
+                }
+            }catch(Throwable t){failure.set(t);ready.countDown();server.close();}},"native-unblessed-authority");auth.start();
+            try{
+                check(ready.await(45,java.util.concurrent.TimeUnit.SECONDS)&&failure.get()==null,"actual native unblessed fixture");
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                    Remote r=seat==0?a:b,p=seat==0?b:a;
+                    await(()->settled(a,b),a,b);
+                    int token=r.f().getInt("ankhOfferToken"),peerCell=player(p.f(),1-seat).getInt("cell");
+                    check(token>0&&r.f().get("ankhKeepHandles").size>2
+                            &&(twin?p.f().getInt("ankhOfferToken")>0&&p.f().getInt("ankhOfferToken")!=token:
+                            p.f().getInt("ankhOfferToken")==0&&p.f().get("ankhKeepHandles").size==0),"only own physical offer and keeper handles");
+                    if(twin)check(r.f().getInt("dueSlot")==-1&&!r.f().getBoolean("partyFailed"),"both down await private input without terminal");
+                    int first=keeper(r,0),second=keeper(r,1);
+                    if(!twin){
+                        long foreign=p.client.submit(Kind.ANKH_CONFIRM,first,second);
+                        check(foreign>=0,"foreign private action sent");await(()->p.ack(foreign,false),a,b);
+                    }
+                    long duplicate=r.client.submit(Kind.ANKH_CONFIRM,first,first);
+                    check(duplicate>=0,"duplicate handle sent");await(()->r.ack(duplicate,false),a,b);
+                    int other=p.f().get("inventory").get(0).getInt("handle");
+                    long wrong=r.client.submit(Kind.ANKH_CONFIRM,other,second);
+                    check(wrong>=0,"foreign keeper sent");
+                    await(()->privateReceipt(r,wrong)!=null,a,b);
+                    JsonValue denied=privateReceipt(r,wrong);
+                    check("REJECTED_BOUNDARY".equals(denied.get("event").getString("type")),"foreign keeper rejected at native authority boundary");
+                    await(()->eventRevision(p,denied.getLong("revision"))!=null,a,b);
+                    JsonValue redacted=eventRevision(p,denied.getLong("revision")).get("event");
+                    check(redacted.getLong("inputSequence")==-1&&redacted.getInt("actorId")==0&&redacted.get("kind").isNull(),"peer cannot inspect owner choice");
+                    r.close();await(()->p.f().getBoolean("paused"),p);
+                    try(Remote resumed=new Remote(server.port(),seat,seat==0?t0:t1)){
+                        await(()->settled(resumed,p),resumed,p);
+                        check(resumed.f().getInt("ankhOfferToken")==token&&!resumed.f().getBoolean("ankhConfirmed"),"private unconsumed offer survives authenticated reconnect");
+                        float start=resumed.f().getFloat("time");
+                        long confirm=resumed.client.submit(Kind.ANKH_CONFIRM,twin?0:keeper(resumed,0),twin?0:keeper(resumed,1));
+                        check(confirm>=0,"explicit actual two-item or zero-item confirmation");
+                        await(()->privateReceipt(resumed,confirm)!=null,resumed,p);
+                        JsonValue receipt=privateReceipt(resumed,confirm);
+                        check("HERO".equals(receipt.get("event").getString("type"))&&receipt.getFloat("time")==start,
+                                "actual private confirmation has no native time cost");
+                        if(!twin){
+                            check(receipt.getBoolean("ankhConfirmed")&&receipt.getInt("ankhOfferToken")==token
+                                    &&"DOWNED".equals(player(receipt,seat).getString("life")),"confirmed reservation does not revive early");
+                            for(int n=0;n<16;n++){
+                                // Automatic world-burst snapshots can have dueSlot=-1 for
+                                // several frames. Wait for a real survivor opportunity,
+                                // rather than exhausting action quota on the same snapshot.
+                                await(()->settled(resumed,p)&&("ACTIVE".equals(player(resumed.f(),seat).getString("life"))
+                                        ||resumed.f().getInt("dueSlot")==1-seat),resumed,p);
+                                if("ACTIVE".equals(player(resumed.f(),seat).getString("life")))break;
+                                int actor=player(p.f(),1-seat).getInt("id");long rev=p.f().getLong("revision");
+                                long seq=p.client.submit(Kind.WAIT,-1,0);check(seq>=0,"actual survivor waits");
+                                await(()->p.event(actor,"WAIT",rev)!=null||p.ack(seq,false)||p.rejected(seq)
+                                        ||"ACTIVE".equals(player(resumed.f(),seat).getString("life")),resumed,p);
+                            }
+                        }
+                        await(()->settled(resumed,p)&&"ACTIVE".equals(player(resumed.f(),seat).getString("life")),resumed,p);
+                        JsonValue own=player(resumed.f(),seat),ally=player(p.f(),1-seat);
+                        check(own.getInt("hp")>0&&own.getInt("cell")!=death[0]&&ally.getInt("cell")==peerCell
+                                &&resumed.f().getInt("ankhOfferToken")==0&&resumed.f().get("inventory").size==(twin?0:2)
+                                &&FreemanStarterNetworkSmoke.item(resumed,"Ankh")==null&&FreemanStarterNetworkSmoke.item(p,"Ankh")!=null,
+                                "actual full owner resurrection, exact retained inventory, native peer position and Ankh unchanged");
+                        if(arena)check(resumed.f().getInt("depth")==5&&p.f().getInt("depth")==5,
+                                "both actual TCP seats remain on same native original sealed arena");
+                        long stale=resumed.client.submit(Kind.ANKH_CONFIRM,0,0);check(stale>=0,"stale confirmed request transmitted");
+                        await(()->resumed.ack(stale,false),resumed,p);
+                    }
+                }
+            }finally{server.close();auth.join(10000);}
+            if(failure.get()!=null)throw new AssertionError(failure.get());
+            System.out.println("PASS actual dual TCP original unblessed private decision seat="+seat+" twin="+twin);
+        }
+    }
+
+    /** Actual two authenticated staircase agreements with post-revival private loot custody. */
+    public static final class UnblessedCustodyNetworkSmoke {
+        private static void travel(Remote a,Remote b,int stair,int depth)throws Exception{
+            await(()->stable(a,b),a,b);
+            Remote first=a.f().getInt("dueSlot")==0?a:b,second=first==a?b:a;
+            long seq=first.client.submit(Kind.TRANSITION,stair,0);check(seq>=0,"actual first native stair vote");
+            await(()->first.ack(seq,true),a,b);
+            check(first.f().getInt("depth")!=depth,"one vote cannot change native floor");
+            long other=second.client.submit(Kind.TRANSITION,stair,0);check(other>=0,"actual second stair vote");
+            await(()->second.ack(other,true)&&stable(a,b)&&a.f().getInt("depth")==depth&&b.f().getInt("depth")==depth,a,b);
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);AtomicReference<Throwable> failure=new AtomicReference<>();
+            java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);int[][] cells={null};
+            Thread auth=new Thread(()->{try{
+                CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-unblessed-custody-wire-"),"0.3.2fix1",1006);
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.HUNTRESS,HeroClass.HUNTRESS)){
+                    cells[0]=com.shatteredpixel.shatteredpixeldungeon.actors.CoopHuntressSmoke.UnblessedCustodySmoke.wireFixture(r,seat);
+                    ready.countDown();server.serve(r);
+                }
+            }catch(Throwable t){failure.set(t);ready.countDown();server.close();}},"native-unblessed-custody-authority");auth.start();
+            try{
+                check(ready.await(45,java.util.concurrent.TimeUnit.SECONDS)&&failure.get()==null,"actual native retained floors fixture");
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                    Remote r=seat==0?a:b,p=seat==0?b:a;
+                    await(()->stable(a,b),a,b);
+                    int peerCount=p.f().get("inventory").size;long generation=r.f().getLong("floorGeneration");
+                    check(r.f().get("inventory").size==2&&peerCount>2,"actual owner-only kept item projection");
+                    travel(a,b,cells[0][0],2);
+                    check(r.f().getLong("floorGeneration")==generation+1&&p.f().getLong("floorGeneration")==generation+1
+                            &&r.f().get("inventory").size==2&&p.f().get("inventory").size==peerCount,"real synchronized floor switch with same private inventory lock");
+                    travel(a,b,cells[0][1],1);
+                    check(r.f().getLong("floorGeneration")==generation+2&&p.f().getLong("floorGeneration")==generation+2
+                            &&r.f().get("inventory").size==2&&p.f().get("inventory").size==peerCount,"real return preserves native ownership and no duplicate/auto unlock");
+                    r.close();await(()->p.f().getBoolean("paused"),p);
+                    try(Remote resumed=new Remote(server.port(),seat,seat==0?t0:t1)){
+                        await(()->stable(resumed,p),resumed,p);
+                        check(resumed.f().getInt("depth")==1&&resumed.f().get("inventory").size==2&&p.f().get("inventory").size==peerCount,
+                                "reconnect retains native backtracked floor and private inventory lock");
+                    }
+                }
+            }finally{server.close();auth.join(10000);}
+            if(failure.get()!=null)throw new AssertionError(failure.get());
+            System.out.println("PASS dual TCP original reciprocal stair and private inventory lock owner seat="+seat);
+        }
+    }
+
+    public static final class TowerFuryBurnFreezeNetworkSmoke {
+        private static JsonValue ice(Remote r,int slot,long after){
+            for(JsonValue f:r.packets)
+                if("frame".equals(f.getString("type"))&&f.getLong("revision")>after&&CoopSlimeNetworkSmoke.buff(player(f,slot),"Frost"))return f;
+            return null;
+        }
+        private static JsonValue potion(JsonValue f){
+            for(JsonValue i:f.get("inventory"))if("PotionOfHealing".equals(i.getString("knownType","")))return i;
+            return null;
+        }
+        private static boolean hasHandle(JsonValue f,int handle){
+            for(JsonValue i:f.get("inventory"))if(i.getInt("handle")==handle)return true;
+            return false;
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);AtomicReference<Throwable> failure=new AtomicReference<>();
+            java.util.concurrent.atomic.AtomicInteger aim=new java.util.concurrent.atomic.AtomicInteger(-1);
+            java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-fury-burn-freeze-wire-"),"0.3.2fix1",1006);
+                    long seed=com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke.TowerFuryBurnFreezeSmoke.networkFixture(seat);
+                    aim.set(com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke.TowerFurySmoke.aim);
+                    com.watabou.utils.Random.restoreCoopBase(seed);
+                    java.lang.reflect.Constructor<CoopGeneratedRun> ctor=CoopGeneratedRun.class.getDeclaredConstructor(Level.class,CoopParty.class);
+                    ctor.setAccessible(true);
+                    try(CoopGeneratedRun run=ctor.newInstance(Dungeon.level,
+                            com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke.TowerFurySmoke.party)){ready.countDown();server.serve(run);}
+                }catch(Throwable e){failure.set(e);ready.countDown();server.close();}
+            },"native-fury-burn-freeze-auth");authority.start();
+            try{
+                check(ready.await(60,java.util.concurrent.TimeUnit.SECONDS)&&failure.get()==null,"actual native authority fixture ready");
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                await(()->stable(a,b)&&a.client.ready()&&b.client.ready(),a,b);
+                Remote own=seat==0?a:b,peer=seat==0?b:a;
+                check(own.f().getInt("dueSlot")==seat,"actual original native caster next");
+                JsonValue held=potion(own.f());check(held!=null&&held.getInt("quantity")==2,"actual private two-unit frozen candidate");
+                int handle=held.getInt("handle"),peerQuantity=potion(peer.f())==null?0:potion(peer.f()).getInt("quantity");
+                check(!hasHandle(peer.f(),handle),"peer has no private candidate capability");
+                JsonValue wand=TowerChaosNetworkSmoke.wand(own),other=TowerChaosNetworkSmoke.wand(peer);
+                int charge=wand.getInt("wandCharges"),peerCharge=other.getInt("wandCharges"),actor=player(own.f(),seat).getInt("id");
+                float due=player(own.f(),seat).getFloat("nextTime");long rev=own.f().getLong("revision");
+                long seq=own.client.submit(Kind.ZAP_WAND,wand.getInt("handle"),aim.get());
+                check(seq>=0,"actual authenticated native wand input");
+                await(()->own.event(actor,"ZAP_WAND",rev)!=null&&peer.event(actor,"ZAP_WAND",rev)!=null,a,b);
+                await(()->ice(a,seat,rev)!=null&&ice(b,seat,rev)!=null,a,b);
+                JsonValue x=ice(own,seat,rev),y=ice(peer,seat,rev);
+                check(x.getLong("revision")==y.getLong("revision")&&x.getFloat("time")==due&&y.getFloat("time")==due
+                        &&!CoopSlimeNetworkSmoke.buff(player(x,1-seat),"Frost")&&!CoopSlimeNetworkSmoke.buff(player(y,1-seat),"Frost"),
+                        "same actual native freeze world event/time by both clients, unaffected peer");
+                check(potion(x)!=null&&potion(x).getInt("quantity")==1&&!hasHandle(y,handle)
+                        &&(potion(y)==null?0:potion(y).getInt("quantity"))==peerQuantity,
+                        "native real inventory bottle freeze reflected privately; no peer consumption");
+                await(()->stable(a,b),a,b);
+                check(TowerChaosNetworkSmoke.wand(own).getInt("wandCharges")==charge-1
+                        &&TowerChaosNetworkSmoke.wand(peer).getInt("wandCharges")==peerCharge,
+                        "one original physical cast, no extra charge from deferred Fury");
+                System.out.println("PASS real dual TCP original BurnAndFreeze same event, private actual bottle mutation seat="+seat);
+                }
+            }finally{
+                server.close();authority.join(10000);check(!authority.isAlive(),"actual native BurnAndFreeze authority stopped");
+                if(failure.get()!=null)throw new AssertionError("native Fury BurnAndFreeze authority failure",failure.get());
+            }
+        }
+    }
 }

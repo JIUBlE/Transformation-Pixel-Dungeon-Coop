@@ -2967,7 +2967,7 @@ public final class CoopConsumableSmoke {
                 }while(e instanceof com.shatteredpixel.shatteredpixeldungeon.items.wands.CursedWand.AbortRetryFail
                         ||e instanceof com.shatteredpixel.shatteredpixeldungeon.items.wands.CursedWand.InterFloorTeleport);
                 if(e.getClass().getSimpleName().equals(choice)
-                        &&(!(choice.equals("HealthTransfer")||choice.equals("RandomTeleport"))||(com.watabou.utils.Random.Int(2)==0)==harmTarget)){
+                        &&(!(choice.equals("HealthTransfer")||choice.equals("RandomTeleport")||choice.equals("BurnAndFreeze"))||(com.watabou.utils.Random.Int(2)==0)==harmTarget)){
                     com.watabou.utils.Random.restoreCoopBase(state);
                     return state;
                 }
@@ -3548,6 +3548,190 @@ public final class CoopConsumableSmoke {
                 else if(mode.equals("write"))checkpoint(Paths.get(args[2]),seat);
                 else if(mode.equals("read"))restore(Paths.get(args[2]),seat);
                 else throw new AssertionError("unknown mode");
+            }finally{if(party!=null)party.close();}
+        }
+    }
+
+    /** Exact native BurnAndFreeze coin, true deferred actor source, six
+     * splash-only bottles and food/Thief inventory mutation. */
+    public static final class TowerFuryBurnFreezeSmoke {
+        private static CoopParty party;
+        private static CoopFloorDriver driver;
+        private static Hero owner;
+        private static Char caster,victim,burn,freeze;
+        private static int seat;
+        private static Item held;
+        private static boolean potion,meat,thief;
+        private static void prepare(int first,boolean mob,boolean burnTarget,String type)throws Exception{
+            seat=first;TowerFuryExtraSmoke.prepare(seat);party=TowerFuryExtraSmoke.party;driver=TowerFuryExtraSmoke.driver;
+            owner=TowerFuryExtraSmoke.owner;caster=TowerFuryExtraSmoke.caster;victim=TowerFuryExtraSmoke.victim;
+            thief=type.startsWith("thief-");
+            if(thief){
+                check(!mob&&!burnTarget,"native actual Thief is freeze target");
+                int cell=victim.pos;
+                ((com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob)victim).destroyWithoutRewards();
+                com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Thief t=new com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Thief();
+                t.pos=cell;t.HP=t.HT=10000;t.state=t.PASSIVE;Actor.add(t);Dungeon.level.mobs.add(t);t.postpone(100f);
+                Buff.affect(t,ChaosMagicFury.class,20f);
+                TowerFurySmoke.target=t;TowerFurySmoke.aim=cell;TowerFuryExtraSmoke.victim=t;victim=t;
+                type=type.substring(6);
+            }
+            if(mob){Char before=caster;caster=victim;victim=before;}
+            burn=burnTarget?victim:caster;freeze=burnTarget?caster:victim;
+            potion=!"none".equals(type)&&!"meat".equals(type);
+            meat="meat".equals(type);
+            if(freeze instanceof Hero){
+                Hero h=(Hero)freeze;
+                // Keep the real native top-level candidate list controlled
+                // without changing the effect selector or native detach logic.
+                for(Item item:new java.util.ArrayList<Item>(h.belongings.backpack.items))
+                    if(!item.unique&&(item instanceof Potion||item instanceof com.shatteredpixel.shatteredpixeldungeon.items.food.MysteryMeat))
+                        item.detachAll(h.belongings.backpack);
+                if(potion||meat){
+                    held=meat?new com.shatteredpixel.shatteredpixeldungeon.items.food.MysteryMeat():bottle(type);
+                    held.quantity(2);check(held.collect(h.belongings.backpack)&&h.belongings.backpack.items.contains(held),"real top-level native candidate");
+                }
+            }else if(thief){
+                held=meat?new com.shatteredpixel.shatteredpixeldungeon.items.food.MysteryMeat():bottle(type);
+                ((com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Thief)freeze).item=held;
+            }else check(!potion&&!meat,"no original inventory on normal Gnoll");
+            party.refreshVision();driver.journal().snapshot(0);driver.journal().snapshot(1);
+        }
+        private static Potion bottle(String name)throws Exception{
+            return (Potion)Class.forName("com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOf"+name)
+                    .getDeclaredConstructor().newInstance();
+        }
+        private static void cast(boolean mob,boolean burnTarget)throws Exception{
+            TowerFuryExtraSmoke.attack(mob);
+            check(caster==TowerFuryExtraSmoke.caster&&victim==TowerFuryExtraSmoke.victim,"actual scheduled caster/impact identity");
+            if(potion&&freeze instanceof Hero&&!held.unique)Buff.affect(freeze,Ooze.class).set(20f);
+            check(driver.due()==TowerFurySmoke.pending(),"actual deferred actor remains next after controlled splash witness");
+            TowerFuryExtraSmoke.arm("BurnAndFreeze",burnTarget);
+        }
+        private static void resolve(boolean blockedBurn,boolean blockedFreeze){
+            long s0=party.heroes()[0].actionSpendCount(),s1=party.heroes()[1].actionSpendCount();
+            float time=Actor.absoluteTime();
+            check(!ChaosMagicFury.resolvingFor(caster)&&!Frost.coopFuryFreezeAllowed(freeze,caster),
+                    "external caller cannot use deferred native inventory permission");
+            check(driver.advanceOne()==CoopFloorDriver.Result.ADVANCED&&TowerFurySmoke.pending()==null
+                    &&Actor.absoluteTime()==time&&!ChaosMagicFury.resolvingFor(caster)
+                    &&party.heroes()[0].actionSpendCount()==s0&&party.heroes()[1].actionSpendCount()==s1,
+                    "actual native deferred event zero extra action or world time");
+            Burning fire=burn.buff(Burning.class);Frost ice=freeze.buff(Frost.class);
+            check(blockedBurn?fire==null:fire!=null&&fire.responsibleChar(burn)==caster
+                    &&fire.iconTextDisplay().equals("8"),"exact selected native burn recipient, source and 8-turn duration");
+            check(blockedFreeze?ice==null:ice!=null&&Math.abs(ice.cooldown()-Frost.DURATION*freeze.resist(Frost.class))<.001f
+                    &&freeze.paralysed>0,"exact selected native freeze recipient and actual control timer");
+            if(held!=null){
+                if(thief){
+                    Item now=((com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Thief)freeze).item;
+                    check(meat?now instanceof com.shatteredpixel.shatteredpixeldungeon.items.food.FrozenCarpaccio:now==null,
+                            "actual native Thief carried item frozen exactly once");
+                }else if(!blockedFreeze){
+                    Hero h=(Hero)freeze;
+                    if(held.unique)check(h.belongings.backpack.contains(held)&&held.quantity()==2,
+                            "native unique strength resources protected from inventory freeze");
+                    else check(h.belongings.backpack.contains(held)&&held.quantity()==1,"exact one native physical top-level unit frozen");
+                    if(potion&&!held.unique)check(h.buff(Ooze.class)==null,"actual original splash clears ooze, not just deleting bottle");
+                    if(meat)check(h.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.food.FrozenCarpaccio.class)!=null,
+                            "actual original mystery meat conversion");
+                }else check(held.quantity()==2,"blocked teammate freeze retains both inventory units");
+            }
+            check(party.heroes()[1-seat]==burn||party.heroes()[1-seat]==freeze
+                    ||party.heroes()[1-seat].buff(Burning.class)==null&&party.heroes()[1-seat].buff(Frost.class)==null,
+                    "unrelated seat unaffected");
+            System.out.println("PASS original BurnAndFreeze caster="+caster.getClass().getSimpleName()+" seat="+seat
+                    +" burn="+burn.getClass().getSimpleName()+" freeze="+freeze.getClass().getSimpleName()+" held="+(held==null?"none":held.getClass().getSimpleName()));
+        }
+        private static void checkpoint(java.nio.file.Path path)throws Exception{
+            java.util.Map<Integer,com.shatteredpixel.shatteredpixeldungeon.levels.Level> visited=new java.util.HashMap<>();visited.put(Dungeon.depth,Dungeon.level);
+            com.watabou.utils.Bundle saved=new com.watabou.utils.Bundle();
+            saved.put("game",Dungeon.coopGameBundle());saved.put("peer",party.heroes()[1]);saved.put("floor",Dungeon.level);
+            saved.put("party",party.checkpoint(visited));saved.put("schedule",Actor.coopSchedule());saved.put("driver",driver.checkpoint());
+            saved.put("rng",com.watabou.utils.Random.coopBaseState());saved.put("caster",caster.id());saved.put("burn",burn.id());saved.put("freeze",freeze.id());
+            saved.put("burnId",burn.buff(Burning.class).id());saved.put("iceId",freeze.buff(Frost.class).id());
+            saved.put("iceTime",freeze.buff(Frost.class).cooldown());saved.put("time",Actor.absoluteTime());
+            try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore store=new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(path)){store.write(saved);}
+            System.out.println("PASS checkpoint actual native burn/frozen actor identities and state");
+        }
+        private static void restore(java.nio.file.Path path,boolean mob)throws Exception{
+            try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore store=new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(path)){
+                com.watabou.utils.Bundle saved=store.read();Dungeon.restoreCoopGameBundle(saved.getBundle("game"));Hero peer=(Hero)saved.get("peer");peer.enableIndependentQuickSlots();
+                com.shatteredpixel.shatteredpixeldungeon.levels.Level floor=(com.shatteredpixel.shatteredpixeldungeon.levels.Level)saved.get("floor");
+                java.util.Map<Integer,com.shatteredpixel.shatteredpixeldungeon.levels.Level> visited=new java.util.HashMap<>();visited.put(Dungeon.depth,floor);
+                Dungeon.installCoopRestoredLevel(floor,peer);party=CoopParty.restoreCheckpoint(floor,Dungeon.hero,peer,saved.getBundle("party"),saved.getBundle("schedule"),visited);
+                com.watabou.utils.Random.restoreCoopBase(saved.getLong("rng"));driver=new CoopFloorDriver(party,null,saved.getBundle("driver"));
+                caster=Actor.findCharById(saved.getInt("caster"));burn=Actor.findCharById(saved.getInt("burn"));freeze=Actor.findCharById(saved.getInt("freeze"));
+                Burning fire=burn.buff(Burning.class);Frost ice=freeze.buff(Frost.class);
+                check(fire!=null&&fire.id()==saved.getInt("burnId")&&fire.responsibleChar(burn)==caster
+                        &&ice!=null&&ice.id()==saved.getInt("iceId")&&ice.cooldown()==saved.getFloat("iceTime")
+                        &&TowerFurySmoke.pending()==null&&Actor.absoluteTime()==saved.getFloat("time"),
+                        "fresh JVM native exact persistent caster, fire, Frost control and no replay");
+                party.inputs().setConnected(0,true);party.inputs().setConnected(1,true);TowerChaosSmoke.party=party;TowerChaosSmoke.driver=driver;
+                for(int i=0;i<1000&&driver.due()!=fire;i++)TowerChaosSmoke.step();
+                check(driver.due()==fire,"actual native first persistent tick");
+                int hp=burn.HP;long dealt=party.combatStats().run(seat).dealt,taken=party.combatStats().run(seat).taken;
+                check(driver.advanceOne()==CoopFloorDriver.Result.ADVANCED,"actual scheduled persistent burning tick");
+                int loss=hp-burn.HP;
+                check(loss>0&&(mob?party.combatStats().run(seat).taken==taken+loss:party.combatStats().run(seat).dealt==dealt+loss),
+                        "actual native persistent burning damage attributed to original hostile source, loss="+loss);
+                System.out.println("PASS fresh JVM true persistent burning source/tick seat="+seat+" mob="+mob);
+            }
+        }
+        public static long networkFixture(int s)throws Exception{
+            prepare(s,false,true,"Healing");
+            return TowerFuryExtraSmoke.wireSeed("BurnAndFreeze",true);
+        }
+        private static void pvp(int first,boolean burnTarget,boolean revoke)throws Exception{
+            prepare(first,false,burnTarget,"none");
+            Hero peer=party.heroes()[1-seat];peer.pos=victim.pos;
+            ((com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob)victim).destroyWithoutRewards();
+            victim=peer;TowerFurySmoke.target=peer;TowerFurySmoke.aim=peer.pos;TowerFuryExtraSmoke.victim=peer;
+            burn=burnTarget?peer:owner;freeze=burnTarget?owner:peer;
+            // Force only a controlled real two-unit physical candidate on
+            // the peer so that a revoked freeze cannot eat a private potion.
+            if(!burnTarget){
+                held=new PotionOfHealing().quantity(2);
+                check(held.collect(peer.belongings.backpack),"actual peer inventory fixture");
+                potion=true;
+            }
+            party.refreshVision();driver.journal().snapshot(0);driver.journal().snapshot(1);
+            for(int s=0;s<2;s++)check(party.inputs().submit(s,party.inputs().lastSequence(s)+1,party.inputs().epoch(),Kind.FRIENDLY_FIRE_ON,-1,0),"actual mutual consent");
+            TowerFurySmoke.cast();TowerFuryExtraSmoke.arm("BurnAndFreeze",burnTarget);
+            if(revoke)check(party.inputs().submit(1-seat,party.inputs().lastSequence(1-seat)+1,party.inputs().epoch(),Kind.FRIENDLY_FIRE_OFF,-1,0),"live option revoke");
+            // potion splash assertion only when the controlled ooze is present.
+            if(!burnTarget&&!revoke)Buff.affect(peer,Ooze.class).set(20f);
+            resolve(revoke&&burnTarget,revoke&&!burnTarget);
+            if(burnTarget&&!revoke){
+                Burning fire=peer.buff(Burning.class);
+                check(fire!=null&&fire.responsibleChar(peer)==owner,"native applied peer burning originally consented");
+                check(party.inputs().submit(1-seat,party.inputs().lastSequence(1-seat)+1,party.inputs().epoch(),Kind.FRIENDLY_FIRE_OFF,-1,0),"actual revoke after applied burn");
+                for(int i=0;i<1000&&driver.due()!=fire;i++)TowerChaosSmoke.step();
+                check(driver.due()==fire,"actual previously applied native fire tick");
+                int hp=peer.HP;
+                check(driver.advanceOne()==CoopFloorDriver.Result.ADVANCED&&peer.HP==hp&&peer.buff(Burning.class)==null,
+                        "revoked consent stops actual persistent damage and fire inventory tick");
+            }
+        }
+        public static void main(String[] args)throws Exception{
+            String mode=args[0];seat=Integer.parseInt(args[1]);boolean mob=Boolean.parseBoolean(args[2]),burnTarget=Boolean.parseBoolean(args[3]);String type=args[4];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-fury-burn-freeze-"),"0.3.2fix1",1006);
+            try{
+                if(mode.equals("read"))restore(Paths.get(args[5]),mob);
+                else if(mode.equals("pvp"))pvp(seat,burnTarget,Boolean.parseBoolean(type));
+                else{
+                    prepare(seat,mob,burnTarget,type);cast(mob,burnTarget);
+                    if(mode.equals("pending")){
+                        boolean rejected=false;
+                        try{driver.advanceOne();}catch(IllegalStateException ex){rejected=ex.getMessage().contains("Unadapted native Tower Fury Frost inventory");}
+                        check(rejected&&freeze.buff(Frost.class)==null&&burn.buff(Burning.class)==null&&held.quantity()==2,
+                                "unreviewed original candidate diagnosed without subset reroll or mutation");
+                        System.out.println("PASS explicit hazard gate blocker, no replacement selection");
+                    }else{
+                        resolve(false,false);
+                        if(mode.equals("write"))checkpoint(Paths.get(args[5]));
+                    }
+                }
             }finally{if(party!=null)party.close();}
         }
     }

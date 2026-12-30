@@ -65,7 +65,8 @@ public class TeleportationTrap extends Trap {
 			if (heap != null && heap.type == Heap.Type.HEAP){
 				int cell = Dungeon.level.randomRespawnCell( null );
 
-				if (com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active() != null && cell == -1) continue;
+				if (com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active() != null
+                        && (cell == -1||!com.shatteredpixel.shatteredpixeldungeon.items.LostBackpack.canMoveTopForCoop(heap,cell))) continue;
 				Item item = heap.pickUp();
 
 				if (cell != -1) {

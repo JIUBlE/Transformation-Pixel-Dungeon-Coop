@@ -108,11 +108,38 @@ public final class CoopFloorDriver {
         return b;
     }
 
-    public Actor due() { return failed || !currentFloor() || party.failed() || party.won() ? null : Actor.earliestScheduledActor(); }
+    public Actor due() { return failed || !currentFloor() || party.failed() || party.won() || party.awaitingAnkhDecision() ? null : Actor.earliestScheduledActor(); }
 
     public Result advanceOne() {
         if (failed || !currentFloor() || party.failed() || party.won()) return Result.STOPPED;
         if (party.inputs().paused()) return Result.PAUSED;
+        int invalidOffer=party.invalidAnkhOfferSlot();
+        if(invalidOffer>=0){
+            Hero owner=party.heroes()[invalidOffer];
+            Intent stale=party.inputs().takeAnkhDecision(invalidOffer);
+            party.invalidateAnkhOffer(invalidOffer);
+            journal.commit(stale==null?CoopWorldJournal.EventType.WORLD:CoopWorldJournal.EventType.REJECTED_BOUNDARY,
+                    owner,stale==null?null:stale.kind,journal.nextRevision(),stale==null?-1:stale.sequence,owner.pos,owner.pos,-1);
+            return Result.ADVANCED;
+        }
+        // Private decisions run at a stable boundary, never through the other seat's Hero or native timer.
+        for(int slot=0;slot<2;slot++){
+            Intent choice=party.inputs().takeAnkhDecision(slot);
+            if(choice==null)continue;
+            Hero owner=party.heroes()[slot];int from=owner.pos;
+            boolean success=party.decideAnkh(slot,choice);
+            journal.commit(success?CoopWorldJournal.EventType.HERO:CoopWorldJournal.EventType.REJECTED_BOUNDARY,
+                    owner,choice.kind,journal.nextRevision(),choice.sequence,from,owner.pos,-1);
+            return Result.ADVANCED;
+        }
+        int confirmed=party.confirmedNoRescuer();
+        if(confirmed>=0){
+            Hero owner=party.heroes()[confirmed];int from=owner.pos;
+            party.commitUnblessed(confirmed);
+            journal.commit(CoopWorldJournal.EventType.HERO,owner,Kind.ANKH_CONFIRM,journal.nextRevision(),-1,from,owner.pos,-1);
+            return Result.ADVANCED;
+        }
+        if(party.awaitingAnkhDecision())return Result.NEED_INPUT;
         for (int slot = 0; slot < 2; slot++) {
             if (party.inputs().consumeCancelRequest(slot)) {
                 CoopParty.Rescue action = party.rescue();
