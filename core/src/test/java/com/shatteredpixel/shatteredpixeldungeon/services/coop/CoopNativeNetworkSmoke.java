@@ -2630,4 +2630,71 @@ public final class CoopNativeNetworkSmoke {
         }
     }
 
+    public static final class WaterskinNetworkSmoke {
+        private static JsonValue water(Remote r){
+            JsonValue row=FreemanStarterNetworkSmoke.item(r,"Waterskin");check(row!=null,"actual private native starting skin");return row;
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);AtomicReference<Throwable> failure=new AtomicReference<>();
+            java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);int[] cell={-1};
+            Thread auth=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-native-water-wire-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.HUNTRESS,HeroClass.HUNTRESS)){
+                        cell[0]=com.shatteredpixel.shatteredpixeldungeon.actors.CoopHuntressSmoke.WaterskinSmoke.fixture(r,seat);
+                        ready.countDown();server.serve(r);
+                    }
+                }catch(Throwable t){failure.set(t);ready.countDown();server.close();}
+            },"native-water-authority");auth.start();
+            try{
+                check(ready.await(45,java.util.concurrent.TimeUnit.SECONDS)&&failure.get()==null,"native water fixture formed");
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                    Remote own=seat==0?a:b,peer=seat==0?b:a;
+                    FreemanStarterNetworkSmoke.due(a,b,seat);
+                    JsonValue item=water(own),other=water(peer),heap=FreemanStarterNetworkSmoke.heap(own,cell[0]);
+                    check(item.getString("displayName").contains("3/20")&&other.getString("displayName").contains("7/20")
+                            &&item.getInt("handle")!=other.getInt("handle")&&heap!=null
+                            &&(heap.getInt("pickupSlotMask")&(1<<seat))!=0,"own physical dew and independent private waterskins");
+                    int actor=player(own.f(),seat).getInt("id");long rev=own.f().getLong("revision");
+                    long seq=own.client.submit(Kind.PICKUP_ITEM,heap.getInt("itemHandle"),0);
+                    check(seq>=0,"actual native dew pickup");
+                    await(()->FractionalClockNetworkSmoke.receipt(own,actor,Kind.PICKUP_ITEM,rev)!=null
+                            &&FractionalClockNetworkSmoke.receipt(peer,actor,Kind.PICKUP_ITEM,rev)!=null,a,b);
+                    await(()->stable(a,b)&&water(own).getString("displayName").contains("4/20"),a,b);
+                    check(water(peer).getString("displayName").contains("7/20"),"only actual picker received dew");
+                    int privateHandle=water(own).getInt("handle");
+                    FreemanStarterNetworkSmoke.due(a,b,1-seat);
+                    long invalid=peer.client.submit(Kind.DRINK_POTION,privateHandle,0);
+                    await(()->peer.rejected(invalid)||peer.ack(invalid,false),a,b);
+                    check(water(own).getString("displayName").contains("4/20")&&water(peer).getString("displayName").contains("7/20"),"peer cannot drink private handle");
+                    FreemanStarterNetworkSmoke.due(a,b,seat);
+                    float start=player(own.f(),seat).getFloat("nextTime"),otherTime=player(own.f(),1-seat).getFloat("nextTime");
+                    long drinkRev=own.f().getLong("revision"),drinkSeq=own.client.submit(Kind.DRINK_POTION,water(own).getInt("handle"),0);
+                    await(()->FractionalClockNetworkSmoke.receipt(own,actor,Kind.DRINK_POTION,drinkRev)!=null
+                            &&FractionalClockNetworkSmoke.receipt(peer,actor,Kind.DRINK_POTION,drinkRev)!=null,a,b);
+                    JsonValue x=FractionalClockNetworkSmoke.receipt(own,actor,Kind.DRINK_POTION,drinkRev),
+                              y=FractionalClockNetworkSmoke.receipt(peer,actor,Kind.DRINK_POTION,drinkRev);
+                    FractionalClockNetworkSmoke.checkViews(x,y);
+                    check(x.get("event").getLong("inputSequence")==drinkSeq&&y.get("event").getLong("inputSequence")==-1
+                            &&x.get("event").getInt("targetId")==-1&&y.get("event").getInt("targetId")==-1,"actual identical public receipt, private inventory handle not sent");
+                    check(Math.abs(player(x,seat).getFloat("nextTime")-start-1f)<.001f
+                            &&Math.abs(player(x,1-seat).getFloat("nextTime")-otherTime)<.001f,"one original drink turn, peer time unchanged");
+                    await(()->stable(a,b)&&water(own).getString("displayName").contains("0/20"),a,b);
+                    check(!water(own).getBoolean("drinkAllowed")&&water(own).getInt("quickSlot")==5
+                            &&water(peer).getString("displayName").contains("7/20")&&player(own.f(),seat).getInt("hp")==player(own.f(),seat).getInt("maxHp"),"private exact consumed volume and native healing");
+                    own.close();
+                    await(()->peer.f()!=null&&peer.f().getBoolean("paused"),peer);
+                    try(Remote resumed=new Remote(server.port(),seat,seat==0?t0:t1)){
+                        await(()->stable(resumed,peer)&&resumed.client.ready(),resumed,peer);
+                        check(water(resumed).getString("displayName").contains("0/20")&&!water(resumed).getBoolean("drinkAllowed")
+                                &&water(peer).getString("displayName").contains("7/20"),"actual independent TCP reconnect water state");
+                    }
+                }
+            }finally{server.close();auth.join(10000);}
+            if(failure.get()!=null)throw new AssertionError(failure.get());
+            System.out.println("PASS actual dual TCP native dew, own one-turn water consumption, private capability/reconnect seat="+seat);
+        }
+    }
 }

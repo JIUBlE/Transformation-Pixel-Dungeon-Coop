@@ -628,7 +628,8 @@ public final class CoopNativeScene extends PixelScene {
         JsonValue row=quickItem(slot);
         if(row==null){assignQuickSlot(slot,0);return;}
         int id=row.getInt("handle");
-        if(row.getBoolean("eatAllowed"))send(Kind.EAT_RATION,id,0);
+        if("Waterskin".equals(row.getString("knownType",""))&&row.getBoolean("drinkAllowed",false))send(Kind.DRINK_POTION,id,0);
+        else if(row.getBoolean("eatAllowed"))send(Kind.EAT_RATION,id,0);
         else if(row.getBoolean("torchAllowed",false))send(Kind.LIGHT_TORCH,id,0);
         else if(row.getBoolean("ritualAttackAllowed",false))beginRitual(id,false);
         else if(row.getBoolean("sprayAllowed",false))beginSpray(id);
@@ -1073,7 +1074,8 @@ public final class CoopNativeScene extends PixelScene {
             case "SEARCH":return "搜索";
             case "OPEN_CHEST":return "开箱";
             case "EQUIP_ITEM":case "UNEQUIP_ITEM":return "换装";
-            case "DRINK_POTION":case "USE_MASTERY":case "USE_INSPIRATION":return "饮药";
+            case "DRINK_POTION":return "饮用";
+            case "USE_MASTERY":case "USE_INSPIRATION":return "饮药";
             case "PRICK_CHALICE":return "刺血";
             case "BEACON_SET":return "设定道标";
             case "BEACON_RETURN":return "返回道标";

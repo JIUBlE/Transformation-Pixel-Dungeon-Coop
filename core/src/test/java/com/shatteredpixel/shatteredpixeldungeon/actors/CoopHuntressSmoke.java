@@ -1158,4 +1158,107 @@ public final class CoopHuntressSmoke {
         }
     }
 
+    /** Actual native independent dew and personal waterskin, not a potion substitution. */
+    public static final class WaterskinSmoke {
+        public static com.shatteredpixel.shatteredpixeldungeon.items.Waterskin skin(Hero h){
+            com.shatteredpixel.shatteredpixeldungeon.items.Waterskin skin=h.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.Waterskin.class);
+            check(skin!=null,"original physical starter waterskin");return skin;
+        }
+        public static int fixture(CoopGeneratedRun r,int seat){
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            CoopTransitionSmoke.clearThreats(r);
+            r.party.refreshVision();
+            int cell=freshCell(r,h);
+            h.pos=cell;h.HP=h.HT-Math.round(h.HT*.2f);
+            skin(h).volume=3;skin(peer).volume=7;
+            check(r.party.ownerOf(skin(h))==h&&r.party.ownerOf(skin(peer))==peer&&skin(h)!=skin(peer),"both actual independent native starter waterskins");
+            h.quickSlots().setSlot(5,skin(h));
+            r.floor.drop(new Dewdrop(),cell);
+            r.party.refreshVision();r.driver.journal().snapshot(seat);
+            return cell;
+        }
+        private static int dew(CoopGeneratedRun r,Hero h){
+            int seat=r.party.slotOf(h);r.party.refreshVision();
+            for(CoopWorldJournal.HeapView heap:r.driver.journal().snapshot(seat).visibleHeaps)
+                if(heap.cell==h.pos&&heap.itemHandle>0)return heap.itemHandle;
+            throw new AssertionError("actual ground dew capability");
+        }
+        private static CoopWorldJournal.InventoryItem view(CoopGeneratedRun r,Hero h){
+            for(CoopWorldJournal.InventoryItem row:r.driver.journal().snapshot(r.party.slotOf(h)).inventory)
+                if("Waterskin".equals(row.knownType))return row;
+            throw new AssertionError("private actual waterskin");
+        }
+        private static void pickup(CoopGeneratedRun r,int seat){
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            int id=dew(r,h);
+            act(r,peer,Kind.PICKUP_ITEM,id,0,false);
+            check(skin(h).volume==3&&skin(peer).volume==7,"other seat cannot remotely collect ground dew");
+            act(r,h,Kind.PICKUP_ITEM,id,0,true);
+            check(skin(h).volume==4&&skin(peer).volume==7&&r.floor.heaps.get(h.pos)==null,"native single physical dew collected by owner, not duplicated");
+            CoopWorldJournal.InventoryItem own=view(r,h),other=view(r,peer);
+            check(own.displayName.contains("4/20")&&own.quickSlot==5&&own.drinkAllowed
+                    &&other.displayName.contains("7/20")&&own.handle!=other.handle,"private native water capacity and quickslot");
+        }
+        private static void drink(CoopGeneratedRun r,int seat){
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            int handle=handle(r,h,skin(h));int peerHP=peer.HP;
+            act(r,peer,Kind.DRINK_POTION,handle,0,false);
+            check(skin(h).volume==4&&skin(peer).volume==7,"private drink handle denied cross-seat");
+            CoopConsumableSmoke.waitDue(r,h);
+            float start=Actor.absoluteTime()+h.cooldown(),peerTime=Actor.absoluteTime()+peer.cooldown();
+            h.HP=h.HT-Math.round(h.HT*.2f);
+            act(r,h,Kind.DRINK_POTION,handle(r,h,skin(h)),0,true);
+            check(h.HP==h.HT&&skin(h).volume==0&&skin(peer).volume==7&&peer.HP==peerHP,"original precise heal and exact four droplets paid only by drinker");
+            check(Math.abs(Actor.absoluteTime()+h.cooldown()-start-1f)<.001f&&Math.abs(Actor.absoluteTime()+peer.cooldown()-peerTime)<.001f,
+                    "one native drink turn and independent peer time");
+            CoopWorldJournal.InventoryItem own=view(r,h);
+            check(own.displayName.contains("0/20")&&!own.drinkAllowed&&own.quickSlot==5,"empty skin persists, native quick slot cannot falsely drink");
+            act(r,h,Kind.DRINK_POTION,own.handle,0,false);
+        }
+        private static void shieldAndFull(CoopGeneratedRun r,int seat){
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            h.HP=h.HT;skin(h).volume=20;h.pos=freshCell(r,h);
+            Dewdrop drop=new Dewdrop();r.floor.drop(drop,h.pos);
+            int id=dew(r,h);
+            act(r,h,Kind.PICKUP_ITEM,id,0,false);
+            check(r.floor.heaps.get(h.pos).items.contains(drop)&&skin(h).volume==20,"full health and full skin cannot erase physical dew");
+            h.HP=h.HT-1;
+            act(r,h,Kind.PICKUP_ITEM,dew(r,h),0,true);
+            check(h.HP==h.HT&&skin(h).volume==20&&r.floor.heaps.get(h.pos)==null,"full waterskin native on-ground direct heal");
+            // Controlled diagnostic of original Warden talent; production specialization gate stays closed.
+            h.subClass=com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass.WARDEN;
+            Talent.initSubclassTalents(h);
+            h.talents.get(2).put(Talent.SHIELDING_DEW,2);
+            h.HP=h.HT;int before=h.shielding(),other=peer.shielding();
+            r.floor.drop(new Dewdrop(),h.pos);
+            act(r,h,Kind.PICKUP_ITEM,dew(r,h),0,true);
+            check(h.shielding()==before+Math.round(h.HT*.05f)&&peer.shielding()==other&&skin(h).volume==20,
+                    "original Warden excess dew creates only personal Barrier");
+            // Only the actual owner owns the native blood vial.
+            com.shatteredpixel.shatteredpixeldungeon.items.trinkets.VialOfBlood vial=new com.shatteredpixel.shatteredpixeldungeon.items.trinkets.VialOfBlood();
+            check(vial.collect(h.belongings.backpack),"controlled physical owner vial");
+            h.HP=h.HT-4;skin(h).volume=4;
+            act(r,h,Kind.DRINK_POTION,handle(r,h,skin(h)),0,true);
+            check(h.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Healing.class)!=null
+                    &&peer.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Healing.class)==null
+                    &&skin(h).volume==0,"actual personal native Vial of Blood delayed burst healing");
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String mode=args[1];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-native-water-"),"0.3.2fix1",1006);
+            if("read".equals(mode)){
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]));CoopGeneratedRun r=CoopGeneratedRun.restore(store.read())){
+                    for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                    CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                    check(skin(r.party.heroes()[seat]).volume==4&&skin(r.party.heroes()[1-seat]).volume==7,"fresh JVM water volume exact");
+                    drink(r,seat);shieldAndFull(r,seat);
+                }
+            }else try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.HUNTRESS,HeroClass.HUNTRESS)){
+                fixture(r,seat);pickup(r,seat);
+                if("write".equals(mode))try(CoopRoomStore store=new CoopRoomStore(Paths.get(args[2]))){store.write(r.checkpoint());}
+                else {drink(r,seat);shieldAndFull(r,seat);}
+            }
+            System.out.println("PASS actual native physical dew, own water volume, timing and private inventory seat="+seat+" mode="+mode);
+        }
+    }
 }

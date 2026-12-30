@@ -200,6 +200,8 @@ public final class CoopWorldJournal {
                     if(!heat.isEmpty())name+=" · "+heat;
                 }
             }
+            if(item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.Waterskin.class)
+                name+=" · "+((com.shatteredpixel.shatteredpixeldungeon.items.Waterskin)item).statusFor(owner);
             displayName=name;
             levelKnown = item.levelKnown;
             displayedLevel = levelKnown ? item.level() : 0;
@@ -429,7 +431,7 @@ public final class CoopWorldJournal {
             itemQuantity=itemHandle>0?top.quantity():0;
             int pickupMask=0;
             if(itemHandle>0) for(int slot=0;slot<2;slot++)
-                if(CoopItemAccess.supportsPickup(top,party.heroes()[slot]))pickupMask|=1<<slot;
+                if(CoopItemAccess.supportsPickupAt(top,party.heroes()[slot],cell))pickupMask|=1<<slot;
             pickupSlotMask=pickupMask;
             int ash = 0, gold = 0, keys = 0, energy=0;
             if (heap.type == Heap.Type.HEAP) for (Item item : heap.items) {
