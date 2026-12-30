@@ -1,0 +1,57 @@
+name: v124 natural chasm hazard seed diagnostic (not a release)
+on:
+  push:
+    branches: [coop/v124-chasm-hazard-seed-ci]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  actual:
+    name: Native chasm hazard seed seat ${{ matrix.seat }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        seat: [0, 1]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: python3 scripts/privacy_guard.py --revision HEAD
+      - run: bash ./gradlew :core:verifyMessageEncoding :desktop:writeCoopGraphicsClasspath --no-problems-report --console=plain --no-daemon
+      - name: Actual native field and physical seed/fruit arrival
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp=$(cat desktop/build/coop-graphics/classpath.txt)
+          actor='com.shatteredpixel.shatteredpixeldungeon.actors.CoopEquipmentSmoke$ChasmSeedSmoke'
+          wire='com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke$ChasmSeedNetworkSmoke'
+          seat='${{ matrix.seat }}'
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          for family in Firebloom Rotberry BlandfruitBush; do
+            for mode in normal downed; do
+              java -Xmx512m -cp "$cp" "$actor" "$seat" "$family" "$mode"
+            done
+            if [[ "$family" != BlandfruitBush ]]; then
+              java -Xmx512m -cp "$cp" "$actor" "$seat" "$family" mix
+            fi
+            for sample in queue arrival hazard; do
+              for mode in write read; do
+                java -Xmx512m -cp "$cp" "$actor" "$seat" "$family" "$mode-$sample" "$tmp/$family-$sample"
+              done
+            done
+            java -Xmx512m -cp "$cp" "$wire" "$seat" "$family"
+          done
+          for family in Sungrass Sorrowmoss empty; do
+            java -Xmx512m -cp "$cp" "$actor" "$seat" "$family" normal
+          done
+          java -Xmx512m -cp "$cp" 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopEquipmentSmoke$ChasmDeliverySmoke' "$seat" mixed normal
+          if [[ "$seat" = 0 ]]; then
+            java -Xmx512m -cp "$cp" "$actor" 0 war normal
+          fi
