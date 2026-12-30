@@ -364,6 +364,7 @@ public class CursedWand {
         if(effect instanceof SinkHole)return PitfallTrap.coopSinkholeAllowed(owner);
         if(effect instanceof ForestFire)return Random.previewCoopBase(()->elementalForestAllowed(owner,positive));
         if(effect instanceof SpawnGoldenMimic)return elementalGoldenAllowed(bolt.collisionPos);
+        if(effect instanceof GravityChaos)return GravityChaosTracker.coopCanArm(owner,positive);
         if(effect instanceof Petrify)return owner.buff(TimeStasis.class)==null&&!owner.isImmune(TimeStasis.class);
         if(effect instanceof InterFloorTeleport)return elementalLocalInterFloor(owner,positive);
         if(effect instanceof SummonMonsters)return positive?ScrollOfMirrorImage.coopCurseImagesAllowed(bolt.collisionPos)
@@ -586,6 +587,12 @@ public class CursedWand {
                 case 1:{ChillingTrap trap=new ChillingTrap();trap.pos=bolt.collisionPos;trap.activateFromCursedCast(owner);break;}
                 case 2:{ShockingTrap trap=new ShockingTrap();trap.pos=bolt.collisionPos;trap.activateFromCursedCast(owner);break;}
             }
+        }else if(effect instanceof GravityChaos){
+            // Real native interval/duration actor owned by this caster.
+            GravityChaosTracker.armForCoop(owner,positive);
+            Sample.INSTANCE.play(Assets.Sounds.TELEPORT);
+            if(positive)GLog.p(Messages.get(CursedWand.class,"gravity_positive"));
+            else GLog.w(Messages.get(CursedWand.class,"gravity"));
         }else if(effect instanceof SpawnGoldenMimic){
             // Preserve the full original spawn pool, discarded prize draw,
             // positive Enthralled conversion and negative upgraded reward.

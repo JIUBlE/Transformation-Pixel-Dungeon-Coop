@@ -3099,4 +3099,106 @@ public final class CoopDuelistNetworkSmoke {
         }
     }
 
+    public static final class ElementalWondrousGravityNetworkSmoke {
+        static boolean positive(String k){return k.startsWith("Positive");}
+        static boolean consent(String k){return k.endsWith("Peer");}
+        static boolean unsafe(String k){return k.endsWith("Unsafe")&&!k.contains("Dynamic");}
+        static boolean buff(JsonValue f,int seat){return FeintNetworkSmoke.buff(player(f,seat),"GravityChaosTracker");}
+        static JsonValue detail(JsonValue f,String k){
+            JsonValue result=null;
+            for(JsonValue status:f.get("selfBuffDetails"))if(status.getInt("icon")==com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator.VERTIGO){
+                check(result==null&&status.getString("mode").equals("NATIVE")&&!status.getString("name").equals("状态")
+                        &&!status.getString("description").isEmpty()&&status.getFloat("turns")<0&&status.getString("metric").isEmpty()
+                        &&status.getFloat("red")== (positive(k)?0:1)&&status.getFloat("green")== (positive(k)?1:0),
+                        "actual localized owner-only tinted native unknown duration");
+                result=status;
+            }
+            return result;
+        }
+        static JsonValue byId(JsonValue f,int id){return ElementalDisplacementNetworkSmoke.byId(f,id);}
+        static void cast(Remote a,Remote b,int seat,int target,String k,float delay,int c,int[] ids)throws Exception{
+            Remote h=seat==0?a:b,p=seat==0?b:a;CoopMissileNetworkSmoke.due(a,b,seat);
+            JsonValue prior=h.f();float charge=prior.getFloat("armorCharge"),own=player(prior,seat).getFloat("nextTime"),peer=player(p.f(),1-seat).getFloat("nextTime");
+            int hPos=player(prior,seat).getInt("cell"),pPos=player(prior,1-seat).getInt("cell"),owner=player(prior,seat).getInt("id");
+            long rev=prior.getLong("revision");
+            if(unsafe(k)){
+                long seq=h.client.submit(Kind.TARGET_ARMOR_ABILITY,target,0);
+                await(()->h.ack(seq,false)||h.rejected(seq),a,b);await(()->stable(a,b),a,b);
+                for(JsonValue f:new JsonValue[]{h.f(),p.f()})check(!buff(f,seat)&&!buff(f,1-seat)&&byId(f,ids[0]).getInt("cell")==c
+                        &&player(f,seat).getInt("cell")==hPos&&player(f,1-seat).getInt("cell")==pPos
+                        &&Math.abs(player(f,seat).getFloat("nextTime")-own)<.004f&&Math.abs(player(f,1-seat).getFloat("nextTime")-peer)<.002f,
+                        "unsafe entire native gravity refused on both seats");
+                check(Math.abs(h.f().getFloat("armorCharge")-charge)<.002f&&h.event(owner,"TARGET_ARMOR_ABILITY",rev)==null&&p.event(owner,"TARGET_ARMOR_ABILITY",rev)==null,
+                        "unsafe native full domain no charge or receipt");return;
+            }
+            long action=ElementalDotNetworkSmoke.cast(a,b,seat,target);JsonValue hf=FeintNetworkSmoke.actionFrame(h,action),pf=FeintNetworkSmoke.actionFrame(p,action);
+            check(Math.abs(hf.getFloat("armorCharge")-charge+25f)<.002f&&detail(hf,k)!=null&&detail(pf,k)==null,"actual original debit and private gravity detail");
+            for(JsonValue f:new JsonValue[]{hf,pf}){
+                check(buff(f,seat)&&!buff(f,1-seat)&&byId(f,ids[0]).getInt("cell")==c
+                        &&player(f,seat).getInt("cell")==hPos&&player(f,1-seat).getInt("cell")==pPos
+                        &&Math.abs(player(f,seat).getFloat("nextTime")-own-delay)<.004f&&Math.abs(player(f,1-seat).getFloat("nextTime")-peer)<.002f,
+                        "actual deferred native owner-only tracker and independent timers");
+            }
+            await(()->stable(a,b),a,b);
+            for(int i=0;byId(h.f(),ids[0]).getInt("cell")==c;i++){
+                check(i<8,"actual scheduled gravity pulse moves real target");
+                ElementalFlameNetworkSmoke.waitTurn(a,b);
+            }
+            JsonValue settledH=h.f(),settledP=p.f();
+            for(int id:ids){
+                JsonValue mh=byId(settledH,id),mp=byId(settledP,id);
+                check(mh!=null&&mp!=null&&mh.getInt("cell")==mp.getInt("cell")&&mh.getInt("hp")==mp.getInt("hp"),
+                        "actual same pulse world positions on both TCP recipients");
+            }
+            for(JsonValue f:new JsonValue[]{settledH,settledP}){
+                check(buff(f,seat)&&!buff(f,1-seat)&&player(f,seat).getInt("hp")==60&&player(f,1-seat).getInt("hp")==100
+                        &&(positive(k)?player(f,seat).getInt("cell")==hPos:true)
+                        &&(positive(k)||!consent(k)?player(f,1-seat).getInt("cell")==pPos:true)
+                        &&f.get("terrain").getInt(c)==com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.OPEN_DOOR,
+                        "actual native no collision damage, positive/opted-out allies unaffected and open door unchanged");
+            }
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String k=args[1],t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();AtomicReference<Float> delay=new AtomicReference<>();
+            AtomicReference<Integer> center=new AtomicReference<>();AtomicReference<int[]> ids=new AtomicReference<>();
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-native-wondrous-gravity-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,seat==0?HeroClass.DUELIST:HeroClass.WARRIOR,seat==1?HeroClass.DUELIST:HeroClass.WARRIOR)){
+                        int c=com.shatteredpixel.shatteredpixeldungeon.actors.CoopDuelistSmoke.ElementalWondrousGravitySmoke.fixture(r,seat,k),w=r.floor.width();
+                        center.set(c);ids.set(new int[]{com.shatteredpixel.shatteredpixeldungeon.actors.Actor.findChar(c).id(),
+                                com.shatteredpixel.shatteredpixeldungeon.actors.Actor.findChar(c-2-2*w).id(),com.shatteredpixel.shatteredpixeldungeon.actors.Actor.findChar(c-1-2*w).id()});
+                        delay.set(r.party.heroes()[seat].attackDelay());ready.countDown();server.serve(r);
+                    }
+                }catch(Throwable t){failure.set(t);server.close();}
+                finally{ready.countDown();}
+            },"native-wondrous-gravity-authority");authority.start();
+            try{
+                check(ready.await(60,java.util.concurrent.TimeUnit.SECONDS)&&failure.get()==null,"native gravity fixture "+failure.get());
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                    Remote h=seat==0?a:b,p=seat==0?b:a;CoopMissileNetworkSmoke.due(a,b,seat);int target=player(h.f(),seat).getInt("cell")+1;
+                    if(consent(k)){
+                        await(()->stable(a,b),a,b);long first=h.client.submit(Kind.FRIENDLY_FIRE_ON,-1,0);await(()->h.ack(first,true),a,b);
+                        check(!h.f().getBoolean("friendlyFire"),"one vote cannot enable peer pull");
+                        long second=p.client.submit(Kind.FRIENDLY_FIRE_ON,-1,0);await(()->p.ack(second,true)&&h.f().getBoolean("friendlyFire")&&p.f().getBoolean("friendlyFire"),a,b);
+                    }
+                    cast(a,b,seat,target,k,delay.get(),center.get(),ids.get());await(()->stable(a,b),a,b);
+                    int hPos=player(h.f(),seat).getInt("cell"),pPos=player(h.f(),1-seat).getInt("cell"),mobCell=byId(h.f(),ids.get()[0]).getInt("cell");
+                    h.close();await(()->p.f().getBoolean("paused"),p);
+                    try(Remote back=new Remote(server.port(),seat,seat==0?t0:t1)){
+                        await(()->stable(seat==0?back:p,seat==0?p:back),back,p);
+                        check(player(back.f(),seat).getInt("cell")==hPos&&player(back.f(),1-seat).getInt("cell")==pPos
+                                &&byId(back.f(),ids.get()[0]).getInt("cell")==mobCell
+                                &&buff(back.f(),seat)==!unsafe(k)&&(detail(back.f(),k)!=null)==!unsafe(k)&&detail(p.f(),k)==null,
+                                "authenticated reconnect preserves actual gravity effects and private description");
+                    }
+                }
+            }finally{server.close();authority.join(15000);}
+            check(!authority.isAlive()&&failure.get()==null,"native gravity authority stopped "+failure.get());
+            System.out.println("PASS real TCP Wondrous "+k+" original null-origin Gravity Chaos seat "+seat);
+        }
+    }
+
 }

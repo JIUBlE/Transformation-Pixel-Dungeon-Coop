@@ -47,11 +47,17 @@ public class Affection extends Glyph {
 		
 		// +0: 20%, +1: 27%, +2: 33%.
 		float procChance = (level+2f)/(level+10f) * procChanceMultiplier(defender);
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty room=
+                com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        if(room!=null&&(attacker==null||attacker==defender||room.incapacitated(attacker)||room.incapacitated(defender)
+                ||room.blocksFriendlyEffect(defender,attacker)
+                ||com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(attacker)))return damage;
 		if (Random.Float() < procChance) {
 
 			float powerMulti = Math.max(1f, procChance);
 
 			Buff.affect( attacker, Charm.class, Math.round(Charm.DURATION*powerMulti) ).object = defender.id();
+            if(room!=null)room.noteFriendlyAction(defender,attacker);
 			if(attacker.sprite!=null)attacker.sprite.centerEmitter().start( Speck.factory( Speck.HEART ), 0.2f, 5 );
 
 		}

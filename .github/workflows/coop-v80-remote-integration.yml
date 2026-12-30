@@ -178,6 +178,10 @@ jobs:
             tasks: ":core:runCoopElementalWondrousSinkSmoke"
           - scope: wand-wondrous-golden
             tasks: ":core:runCoopElementalWondrousGoldenSmoke"
+          - scope: wand-wondrous-glyph
+            tasks: ":core:runCoopWondrousGlyphSmoke"
+          - scope: wand-wondrous-gravity
+            tasks: ":core:runCoopElementalWondrousGravitySmoke :core:runCoopWondrousGravityResumeSmoke"
           - scope: wand-wondrous-metamorph
             tasks: ":core:runCoopWondrousMetamorphSmoke"
           - scope: invitation

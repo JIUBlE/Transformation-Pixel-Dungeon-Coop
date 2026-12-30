@@ -34,7 +34,7 @@ public final class CoopBuffDetails {
             Barrier.class,ChaosMagicEnergy.class,ChaosShield.class,Healing.class,Barkskin.class,AdrenalineSurge.class,com.shatteredpixel.shatteredpixeldungeon.plants.Earthroot.Armor.class,
             ArtifactRecharge.class,Preparation.class,Berserk.class,Momentum.class,GreaterHaste.class,PrismaticGuard.class,Talent.AlchemyShield.class,com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.RitualDagger.RitualTracker.class,
             Talent.EnchantMeal.class,Talent.ResilientArmor.class,com.shatteredpixel.shatteredpixeldungeon.plants.Sungrass.Health.class,FightStance.class,RuneMark.class,com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.princess.MarchForward.Forward.class,
-            com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TalismanOfForesight.Foresight.class,com.shatteredpixel.shatteredpixeldungeon.items.artifacts.PrecognitiveEye.MomentaryForesight.class,CloakOfShadows.cloakStealth.class,TimekeepersHourglass.timeFreeze.class,TimekeepersHourglass.timeStasis.class,TimeStasis.class));
+            com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TalismanOfForesight.Foresight.class,com.shatteredpixel.shatteredpixeldungeon.items.artifacts.PrecognitiveEye.MomentaryForesight.class,CloakOfShadows.cloakStealth.class,TimekeepersHourglass.timeFreeze.class,TimekeepersHourglass.timeStasis.class,TimeStasis.class,GravityChaosTracker.class));
     public static final class Row {
         public final int icon;
         public final String name, description, type, mode, metric;
@@ -97,6 +97,7 @@ public final class CoopBuffDetails {
         if(c==Levitation.class)return new float[]{1,2.1f,2.5f};
         if(c==MagicalSight.class)return new float[]{1,1.67f,1};
         if(c==TimekeepersHourglass.timeStasis.class||c==TimeStasis.class)return new float[]{.45f,.75f,1f};
+        if(c==GravityChaosTracker.class)return ((GravityChaosTracker)b).positiveOnly?new float[]{0,1,0}:new float[]{1,0,0};
         if(c==CloakOfShadows.cloakStealth.class)return new float[]{.6f,.6f,.6f};
         if(c==com.shatteredpixel.shatteredpixeldungeon.items.artifacts.PrecognitiveEye.MomentaryForesight.class)return new float[]{.3529f,.8941f,.9020f};
         if(c==Momentum.class)return ((Momentum)b).recovering()?new float[]{.5f,.5f,1}:new float[]{1,1,0};

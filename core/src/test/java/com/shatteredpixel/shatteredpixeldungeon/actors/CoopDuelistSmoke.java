@@ -3809,6 +3809,7 @@ public final class CoopDuelistSmoke {
         static boolean unsupported(String k){return k.endsWith("Unsupported");}
         static boolean peerHex(String k){return k.equals("PositivePeerHex");}
         static String selected(String k){
+            if(k.contains("GravityChaos"))return "GravityChaos";
             if(k.contains("GoldenMimic"))return "SpawnGoldenMimic";
             if(k.contains("ForestFire"))return "ForestFire";
             if(k.contains("SinkHole"))return "SinkHole";
@@ -3833,7 +3834,7 @@ public final class CoopDuelistSmoke {
             if(k.equals("PositiveHex")||peerHex(k))return "CurseEquipment";
             if(k.equals("PositiveUnsupported"))return "SuperNova";
             if(k.startsWith("Positive"))return k.substring(8);
-            if(k.equals("Unsupported"))return "GravityChaos";
+            if(k.equals("Unsupported"))return "SuperNova";
             return k;
         }
         public static long selectionState(Hero h,Char a,String k)throws Exception{
@@ -3850,6 +3851,10 @@ public final class CoopDuelistSmoke {
                 if(!hit){if(k.equals("Miss")){com.watabou.utils.Random.restoreCoopBase(seed);return seed;}continue;}
                 Object effect=nativeSelect.invoke(null,null,h,new Ballistica(h.pos,a.pos,Ballistica.STOP_TARGET),p,h.randomMode);
                 if(!effect.getClass().getSimpleName().equals(selected(k)))continue;
+                if(k.contains("GravityChaos")){
+                    com.watabou.utils.Random.NormalIntRange(30,70);
+                    if(PathFinder.NEIGHBOURS8[com.watabou.utils.Random.Int(8)]!=1)continue;
+                }
                 if(k.equals("PositiveGoldenMimicLedger")&&ElementalWondrousGoldenSmoke.nativeRoll(h,a.pos,true).getInt("ledgerDelta")==0)continue;
                 if(k.contains("GoldenMimic")&&!positive(k)&&!k.endsWith("Unsafe")
                         &&!ElementalWondrousGoldenSmoke.nativeRoll(h,a.pos,false).getString("category").equals(k.substring(11)))continue;
@@ -4053,7 +4058,7 @@ public final class CoopDuelistSmoke {
                 "SheepPolymorph","CurseEquipment","InterFloorTeleport","SummonMonsters","FireBall","ConeOfColors","MassInvuln","Petrify",
                 "ForestFire","SpawnGoldenMimic","AbortRetryFail","RandomTransmogrify","HeroShapeShift","SuperNova","SinkHole","GravityChaos"};
         static boolean reviewed(String name,boolean positive){
-            return java.util.Arrays.asList("Bubbles","SpawnRegrowth","RandomGas","RandomTeleport","SelfOoze","HealthTransfer","Levitate","MassInvuln","Explosion","LightningBolt","SummonSheep","Geyser","FireBall","BurnAndFreeze","SheepPolymorph","ConeOfColors","HeroShapeShift","AbortRetryFail","RandomAreaEffect","RandomPlant","SummonMonsters","Petrify","InterFloorTeleport","ForestFire","SinkHole","SpawnGoldenMimic").contains(name)
+            return java.util.Arrays.asList("Bubbles","SpawnRegrowth","RandomGas","RandomTeleport","SelfOoze","HealthTransfer","Levitate","MassInvuln","Explosion","LightningBolt","SummonSheep","Geyser","FireBall","BurnAndFreeze","SheepPolymorph","ConeOfColors","HeroShapeShift","AbortRetryFail","RandomAreaEffect","RandomPlant","SummonMonsters","Petrify","InterFloorTeleport","ForestFire","SinkHole","SpawnGoldenMimic","GravityChaos").contains(name)
                     ||name.equals("Alarm")||name.equals("CurseEquipment")&&positive||name.equals("RandomTransmogrify")&&positive;
         }
         static void audit(CoopGeneratedRun r,int seat,boolean positive,boolean randomMode,int c)throws Exception{
@@ -5311,6 +5316,200 @@ public final class CoopDuelistSmoke {
         }
     }
 
+    public static final class ElementalWondrousGravitySmoke {
+        static boolean positive(String k){return k.startsWith("Positive");}
+        static boolean consent(String k){return k.endsWith("Peer");}
+        static boolean unsafe(String k){return k.endsWith("Unsafe")&&!k.contains("Dynamic");}
+        static boolean dynamic(String k){return k.contains("Dynamic");}
+        static com.shatteredpixel.shatteredpixeldungeon.actors.buffs.GravityChaosTracker gravity(Hero h){
+            return h.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.GravityChaosTracker.class);
+        }
+        /** Clean bounded actual native room; only the ordinary walls and
+         * pressure cells of the controlled fixture are changed. */
+        public static int fixture(CoopGeneratedRun r,int seat,String k)throws Exception{
+            int c=ElementalWondrousAreaSmoke.fixture(r,seat,k),w=r.floor.width();
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];p.pos=c-2+w;
+            Rat a=(Rat)Actor.findChar(c),rear=(Rat)Actor.findChar(c-3);
+            rear.pos=c-2-2*w;Rat front=ElementalStrikeSmoke.rat(c-1-2*w);
+            for(int dy=-3;dy<=3;dy++)for(int dx=-3;dx<=4;dx++)
+                if(dy==-3||dy==3||dx==-3||dx==4)Level.set(c+dx+dy*w,Terrain.WALL);
+            Level.set(c,Terrain.OPEN_DOOR);Level.set(c+3,Terrain.WATER);
+            for(Rat m:new Rat[]{a,rear,front}){
+                m.state=m.SLEEPING;Actor.rebaseCoopActor(m,1000f);
+                ElementalWitnessSmoke.fov(r,m);
+            }
+            check(ElementalFlameSmoke.cone(h,h.pos+1).cells.contains(c)&&!ElementalFlameSmoke.cone(h,h.pos+1).cells.contains(rear.pos)
+                    &&!ElementalFlameSmoke.cone(h,h.pos+1).cells.contains(front.pos)&&!ElementalFlameSmoke.cone(h,h.pos+1).cells.contains(p.pos),
+                    "actual sole native cone victim and two distinct remote blocked-chain actors");
+            if(unsafe(k))r.floor.plant(new com.shatteredpixel.shatteredpixeldungeon.plants.Sungrass.Seed(),c+2);
+            r.party.refreshVision();ElementalWondrousAreaSmoke.selectionState(h,a,k);return c;
+        }
+        static Bundle original(Hero h,Char a,String k)throws Exception{
+            long rng=com.watabou.utils.Random.coopBaseState();
+            try{
+                java.lang.reflect.Method selector=com.shatteredpixel.shatteredpixeldungeon.items.wands.CursedWand.class.getDeclaredMethod(
+                        "randomValidEffect",Item.class,Char.class,Ballistica.class,boolean.class,boolean.class);
+                selector.setAccessible(true);
+                boolean p=com.watabou.utils.Random.Float()<com.shatteredpixel.shatteredpixeldungeon.items.trinkets.WondrousResin.positiveCurseEffectChance(h);
+                check(com.watabou.utils.Random.Float()<(1f+.3f*h.pointsInTalent(Talent.STRIKING_FORCE))/2f,"actual native Wondrous proc");
+                Object effect=selector.invoke(null,null,h,new Ballistica(h.pos,a.pos,Ballistica.STOP_TARGET),p,h.randomMode);
+                check(effect.getClass().getSimpleName().equals("GravityChaos"),"actual native gravity pool selection");
+                Bundle b=new Bundle();
+                b.put("left",com.watabou.utils.Random.NormalIntRange(30,70));
+                b.put("state",com.watabou.utils.Random.coopBaseState());
+                check(PathFinder.NEIGHBOURS8[com.watabou.utils.Random.Int(8)]==1,"actual native eastward pulse from diagnostic seed");
+                b.put("interval",com.watabou.utils.Random.IntRange(1,3));return b;
+            }finally{com.watabou.utils.Random.restoreCoopBase(rng);}
+        }
+        static void hud(Hero h,Hero p,String k){
+            com.shatteredpixel.shatteredpixeldungeon.actors.buffs.GravityChaosTracker tracker=gravity(h);int count=0;
+            for(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.CoopBuffDetails.Row row:
+                    com.shatteredpixel.shatteredpixeldungeon.actors.buffs.CoopBuffDetails.capture(h).rows)
+                if(row.icon==com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator.VERTIGO){
+                    check(tracker!=null&&row.mode.equals("NATIVE")&&row.name.equals(tracker.name())&&row.description.equals(tracker.desc())
+                            &&row.turns<0&&row.metric.isEmpty()&&row.red==(positive(k)?0:1)&&row.green==(positive(k)?1:0),
+                            "actual native tinted gravity description, deliberately unknown duration");count++;
+                }
+            check(count==(tracker==null?0:1),"actual own gravity row");
+            for(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.CoopBuffDetails.Row row:
+                    com.shatteredpixel.shatteredpixeldungeon.actors.buffs.CoopBuffDetails.capture(p).rows)
+                check(row.icon!=com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator.VERTIGO,"other seat lacks private gravity detail");
+        }
+        static Bundle cast(CoopGeneratedRun r,int seat,String k,int c)throws Exception{
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];Char a=Actor.findChar(c);
+            if(consent(k))CoopWandAreaSmoke.allowFriendlyFire(r);
+            long rng=ElementalWondrousAreaSmoke.selectionState(h,a,k),hs=h.actionSpendCount(),ps=p.actionSpendCount();
+            Bundle b=original(h,a,k);float charge=ElementalStrikeSmoke.armor(h).charge,own=ElementalStrikeSmoke.deadline(h),peer=ElementalStrikeSmoke.deadline(p),delay=h.attackDelay();
+            check(ElementalStrike.canAimForCoop(h,h.pos+1)!=unsafe(k)&&com.watabou.utils.Random.coopBaseState()==rng,"exact full native gravity preflight is pure");
+            b.put("initialRng",rng);
+            b.put("c",c);b.put("a",a.id());b.put("rear",Actor.findChar(c-2-2*r.floor.width()).id());b.put("front",Actor.findChar(c-1-2*r.floor.width()).id());
+            b.put("h",h.pos);b.put("p",p.pos);b.put("own",own+(unsafe(k)?0:delay));b.put("peer",peer);b.put("charge",charge-(unsafe(k)?0:25f));
+            CoopEquipmentSmoke.act(r,h,Kind.TARGET_ARMOR_ABILITY,h.pos+1,0,!unsafe(k));
+            if(unsafe(k)){
+                check(gravity(h)==null&&h.actionSpendCount()==hs&&com.watabou.utils.Random.coopBaseState()==rng,"unsafe native gravity entire domain atomically refused");
+            }else{
+                check(gravity(h)!=null&&gravity(h).left==b.getInt("left")&&gravity(h).positiveOnly==positive(k)
+                        &&com.watabou.utils.Random.coopBaseState()==b.getLong("state"),"exact actual native random constructor and no replacement draws");
+                b.put("tracker",gravity(h).id());b.put("due",ElementalStrikeSmoke.deadline(gravity(h)));
+            }
+            check(p.actionSpendCount()==ps,"peer action not charged");
+            verify(r,seat,k,b);return b;
+        }
+        static void verify(CoopGeneratedRun r,int seat,String k,Bundle b){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            check(h.pos==b.getInt("h")&&p.pos==b.getInt("p")&&h.HP==60&&p.HP==100
+                    &&Actor.findCharById(b.getInt("a")).pos==b.getInt("c")&&Actor.findCharById(b.getInt("a")).HP==480,"native deferred gravity has no instant move or harm");
+            ElementalBasicCurseSmoke.close(ElementalStrikeSmoke.deadline(h),b.getFloat("own"),"exact owner time");
+            ElementalBasicCurseSmoke.close(ElementalStrikeSmoke.deadline(p),b.getFloat("peer"),"exact peer time");
+            ElementalBasicCurseSmoke.close(ElementalStrikeSmoke.armor(h).charge,b.getFloat("charge"),"exact charge");
+            check(gravity(p)==null,"one actual caster gravity actor");
+            check(com.watabou.utils.Random.coopBaseState()==b.getLong(unsafe(k)?"initialRng":"state"),"exact genuine base RNG persisted before next pulse");
+            if(unsafe(k))check(gravity(h)==null,"unsafe no persisted actor");
+            else{
+                check(gravity(h)!=null&&gravity(h).id()==b.getInt("tracker")&&gravity(h).target==h
+                        &&gravity(h).positiveOnly==positive(k)&&gravity(h).left==b.getInt("left"),"exact native owner, signed status and original random duration persisted");
+                ElementalBasicCurseSmoke.close(ElementalStrikeSmoke.deadline(gravity(h)),b.getFloat("due"),"exact scheduled gravity pulse");
+            }
+            hud(h,p,k);
+        }
+        static void after(CoopGeneratedRun r,int seat,String k,Bundle b){
+            if(unsafe(k))return;
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            int c=b.getInt("c"),w=r.floor.width(),left=b.getInt("left");
+            Char a=Actor.findCharById(b.getInt("a")),rear=Actor.findCharById(b.getInt("rear")),front=Actor.findCharById(b.getInt("front"));
+            com.shatteredpixel.shatteredpixeldungeon.actors.buffs.GravityChaosTracker g=gravity(h);
+            for(int i=0;r.driver.due()!=g;i++){check(i<80,"original native gravity due");CoopWandAreaSmoke.next(r);}
+            // Controlled exact genuine direction draw after other native buffs.
+            // The pulse and every movement still run through real scheduler.
+            com.watabou.utils.Random.restoreCoopBase(b.getLong("state"));
+            if(dynamic(k))r.floor.plant(new com.shatteredpixel.shatteredpixeldungeon.plants.Sungrass.Seed(),c+2);
+            float due=ElementalStrikeSmoke.deadline(g);CoopTransitionSmoke.advance(r);
+            if(dynamic(k)){
+                check(gravity(h)==null&&h.pos==b.getInt("h")&&p.pos==b.getInt("p")&&a.pos==c&&rear.pos==c-2-2*w&&front.pos==c-1-2*w,
+                        "new unreviewed landing terminates entire real pulse, no reroll or partial push");return;
+            }
+            check(gravity(h)==g&&g.left==left-1,"actual one native pulse, not one per blocked retry");
+            ElementalBasicCurseSmoke.close(ElementalStrikeSmoke.deadline(g),due+b.getInt("interval"),"exact native 1-3 turn interval");
+            check(a.pos==c+3&&rear.pos==c+1-2*w&&front.pos==c+2-2*w,"actual simultaneous occupied-chain re-push and three-cell native landings");
+            check(((Rat)a).state==((Rat)a).WANDERING&&((Rat)rear).state==((Rat)rear).WANDERING&&((Rat)front).state==((Rat)front).WANDERING,"native gravity wakes actual sleeping enemies");
+            check(h.pos==b.getInt("h")+(positive(k)?0:1)&&p.pos==b.getInt("p")+(!positive(k)&&consent(k)?3:0)
+                    &&h.HP==60&&p.HP==100&&a.HP==480&&r.floor.map[c]==Terrain.OPEN_DOOR,
+                    "native planned owner/consenting peer displacement, no collision damage and doors remain open");
+            if(k.contains("Expiry")){
+                // Let every original randomly timed pulse finish naturally.
+                // No counter shortening or direct tracker.act invocation.
+                int processed=1,events=0;
+                while(gravity(h)!=null){
+                    check(processed<=left&&events++<12000,"gravity original full duration/event bound");
+                    if(r.driver.due()==g){int prev=g.left;CoopTransitionSmoke.advance(r);processed++;
+                        if(gravity(h)!=null)check(g.left==prev-1,"one decrement per complete native scheduled pulse");}
+                    else CoopWandAreaSmoke.next(r);
+                }
+                check(processed==left,"native original randomly chosen full number of pulses expires naturally");
+                hud(h,p,k);
+            }
+        }
+        /** Checkpoint mid-effect after one real full pulse. */
+        static Bundle pulseProof(CoopGeneratedRun r,int seat,Bundle b){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            com.shatteredpixel.shatteredpixeldungeon.actors.buffs.GravityChaosTracker g=gravity(h);
+            Bundle proof=new Bundle();
+            proof.put("left",g.left);proof.put("tracker",g.id());proof.put("due",ElementalStrikeSmoke.deadline(g));
+            proof.put("state",com.watabou.utils.Random.coopBaseState());proof.put("h",h.pos);proof.put("p",p.pos);
+            int[] ids={b.getInt("a"),b.getInt("rear"),b.getInt("front")},positions=new int[3];
+            for(int i=0;i<3;i++)positions[i]=Actor.findCharById(ids[i]).pos;
+            proof.put("ids",ids);proof.put("positions",positions);return proof;
+        }
+        static void resumePulse(CoopGeneratedRun r,int seat,String k,Bundle b){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            com.shatteredpixel.shatteredpixeldungeon.actors.buffs.GravityChaosTracker g=gravity(h);
+            check(g!=null&&g.target==h&&g.left==b.getInt("left")&&g.id()==b.getInt("tracker")
+                    &&g.positiveOnly==positive(k)&&h.pos==b.getInt("h")&&p.pos==b.getInt("p")
+                    &&com.watabou.utils.Random.coopBaseState()==b.getLong("state"),"mid-effect checkpoint exact native remaining duration, positions, owner and RNG");
+            ElementalBasicCurseSmoke.close(ElementalStrikeSmoke.deadline(g),b.getFloat("due"),"mid-effect exact next timer");
+            for(int i=0;i<3;i++)check(Actor.findCharById(b.getIntArray("ids")[i]).pos==b.getIntArray("positions")[i],"actual stable moved actors");
+            hud(h,p,k);
+            if(!positive(k)&&consent(k)){
+                check(r.party.friendlyFire(),"both votes persisted before revoke");
+                CoopTransitionSmoke.submit(r,1-seat,Kind.FRIENDLY_FIRE_OFF,-1);
+                check(!r.party.friendlyFire(),"real peer revokes consent before next native pulse");
+            }
+            for(int i=0;r.driver.due()!=g;i++){check(i<100,"restored native second scheduled pulse");CoopWandAreaSmoke.next(r);}
+            int oldPeer=p.pos,oldOwn=h.pos,before=g.left;CoopTransitionSmoke.advance(r);
+            check(gravity(h)==g&&g.left==before-1&&(positive(k)?h.pos==oldOwn:true)&&p.pos==oldPeer,
+                    "actual continued restored native pulse re-evaluates revoked consent");
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String k=args[1],mode=args[2],path=args[3];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-native-wondrous-gravity-"),"0.3.2fix1",1006);
+            if("pulse-read".equals(mode)){
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(path+"-pulse"));CoopGeneratedRun r=CoopGeneratedRun.restore(store.read())){
+                    ElementalFatalSmoke.connect(r);resumePulse(r,seat,k,store.read().getBundle("pulse"));
+                }
+            }else if("read".equals(mode)||"after".equals(mode)||"pulse-save".equals(mode)){
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(path+("after".equals(mode)||"pulse-save".equals(mode)?"-after":"")));
+                    CoopGeneratedRun r=CoopGeneratedRun.restore(store.read())){
+                    ElementalFatalSmoke.connect(r);Bundle b=store.read().getBundle("gravity");verify(r,seat,k,b);
+                    if("read".equals(mode)){Bundle root=r.checkpoint();root.put("gravity",b);
+                        try(CoopRoomStore out=new CoopRoomStore(Paths.get(path+"-after"))){out.write(root);}
+                    }else{
+                        after(r,seat,k,b);
+                        if("pulse-save".equals(mode)){
+                            Bundle root=r.checkpoint();root.put("pulse",pulseProof(r,seat,b));
+                            try(CoopRoomStore out=new CoopRoomStore(Paths.get(path+"-pulse"))){out.write(root);}
+                        }
+                    }
+                }
+            }else{
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,seat==0?HeroClass.DUELIST:HeroClass.WARRIOR,seat==1?HeroClass.DUELIST:HeroClass.WARRIOR)){
+                    int c=fixture(r,seat,k);Bundle b=cast(r,seat,k,c);Bundle root=r.checkpoint();root.put("gravity",b);
+                    try(CoopRoomStore out=new CoopRoomStore(Paths.get(path))){out.write(root);}
+                }
+            }
+            System.out.println("PASS native Wondrous "+k+" "+mode+" seat "+seat);
+        }
+    }
+
     public static final class ElementalWondrousForestSmoke {
         static final Class<? extends Blob> GRASS=com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Regrowth.class;
         public static boolean positive(String k){return k.startsWith("Positive");}
@@ -5450,7 +5649,8 @@ public final class CoopDuelistSmoke {
     }
 
     public static final class ElementalWondrousEquipmentSmoke {
-        static boolean reviewedGlyph(Class<?> glyph){return java.util.Arrays.asList("AntiEntropy","Corrosion","Displacement","Metabolism","Stench","Overgrowth","Bulk","Leaden").contains(glyph.getSimpleName());}
+        static boolean nativeCurseGlyph(Class<?> glyph){return java.util.Arrays.asList("AntiEntropy","Corrosion","Displacement","Metabolism","Stench","Overgrowth","Bulk","Leaden","Multiplicity").contains(glyph.getSimpleName());}
+        static boolean reviewedGlyph(Class<?> glyph){return nativeCurseGlyph(glyph)||java.util.Arrays.asList("Obfuscation","Swiftness","Viscosity","Potential","Brimstone","Stone","Entanglement","Repulsion","Camouflage","Flow","Affection","AntiMagic","Thorns").contains(glyph.getSimpleName());}
         public static boolean unsafe(String k){return k.endsWith("Unsafe");}
         public static boolean weapon(String k){return k.equals("ExistingWeapon");}
         static long state(Hero h,Char a,String k)throws Exception{
@@ -5467,7 +5667,7 @@ public final class CoopDuelistSmoke {
                     if(com.watabou.utils.Random.Int(2)!=(weapon(k)?0:1))continue;
                 }else{
                     Class<?> glyph=com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor.Glyph.randomClass(h.randomMode,Dungeon.seed,null,3);
-                    if(k.startsWith("RandomMode")){if(reviewedGlyph(glyph)==unsafe(k))continue;}
+                    if(k.startsWith("RandomMode")){if(!reviewedGlyph(glyph)||nativeCurseGlyph(glyph)==k.equals("RandomModeBeneficial"))continue;}
                     else if(!glyph.getSimpleName().equals(k.replace("Unsafe","")))continue;
                 }
                 com.watabou.utils.Random.restoreCoopBase(seed);return seed;
