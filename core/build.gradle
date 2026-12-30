@@ -2406,7 +2406,7 @@ tasks.register('runCoopDM300Smoke') {
 
 tasks.register('runCoopHuntressBossSmoke') {
     group = 'verification'
-    dependsOn testClasses
+    dependsOn testClasses, configurations.testRuntimeClasspath
     doLast {
         def run = { List arguments ->
             javaexec {
@@ -5748,7 +5748,14 @@ tasks.register('runCoopRatkingStarterSmoke') {
                         run(true,'actors.CoopGeneratedRunSmoke$RatkingVisionSmoke',[seat,rank,mode,vision.absolutePath])
                     }
                     run(true,'services.coop.CoopFreemanContractNetworkSmoke$RatkingVisionNetworkSmoke',[seat,rank])
+                    def pursuit = new File(scratch, "pursuit-${seat}-${rank}")
+                    pursuit.mkdirs()
+                    ['write','read'].each { mode ->
+                        run(true,'actors.CoopGeneratedRunSmoke$RatkingPursuitSmoke',[seat,rank,mode,pursuit.absolutePath])
+                    }
+                    run(true,'services.coop.CoopFreemanContractNetworkSmoke$RatkingPursuitNetworkSmoke',[seat,rank])
                 }
+                run(false,'actors.CoopGeneratedRunSmoke$RatkingPursuitSmoke',[seat,'cloneDiagnostic'])
             }
         } finally { scratch.deleteDir() }
     }
@@ -6078,9 +6085,15 @@ tasks.register('runCoopReclaimTrapSmoke') {
             ['0','1'].each { seat ->
                 run(false,[seat,'grip','gate'])
                 run(true,[seat,'grip','unsupported'])
-                ['grip','ooze','fire','frost'].each { trap ->
+                def newClouds=['shock','storm','toxic','confusion','corrosion','chill']
+                (['grip','ooze','fire','frost']+newClouds).each { trap ->
                     def room=new File(scratch,seat+'-'+trap);room.mkdirs()
                     ['write','read','safe','ff'].each { mode -> run(true,[seat,trap,mode,room.absolutePath]) }
+                    if(newClouds.contains(trap)){
+                        run(false,[seat,trap,'gate'])
+                        def cloudRoom=new File(scratch,seat+'-'+trap+'-active-cloud');cloudRoom.mkdirs()
+                        ['write-cloud','read-cloud'].each { mode -> run(true,[seat,trap,mode,cloudRoom.absolutePath]) }
+                    }
                 }
             }
         } finally { scratch.deleteDir() }
@@ -6155,3 +6168,89 @@ tasks.register('runCoopTowerReplicaAppearanceSmoke') {
     }
 }
 tasks.named('runCoopNativeWarEntrySmoke') { dependsOn tasks.named('runCoopTowerReplicaAppearanceSmoke') }
+
+/** Actual original natural and Myriad echo Crocodile first ambush, native
+ * hostile bleed provenance, exact restore, and both real TCP recipients. */
+tasks.register('runCoopTowerCrocodileSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        ['0','1'].each { seat ->
+            ['false','true'].each { echo ->
+                def room=java.nio.file.Files.createTempDirectory('tpd-native-crocodile-').toFile()
+                try {
+                    ['write','read','mixed','normal','downed'].each { mode ->
+                        javaexec {
+                            classpath = sourceSets.test.runtimeClasspath
+                            mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke$TowerCrocodileSmoke'
+                            workingDir = rootProject.projectDir
+                            args mode,seat,echo,room.absolutePath
+                            systemProperty 'file.encoding','UTF-8'
+                        }
+                    }
+                } finally { delete room }
+                javaexec {
+                    classpath = sourceSets.test.runtimeClasspath
+                    mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke$TowerCrocodileNetworkSmoke'
+                    workingDir = rootProject.projectDir
+                    args seat,echo
+                    systemProperty 'file.encoding','UTF-8'
+                }
+            }
+        }
+        def war=java.nio.file.Files.createTempDirectory('tpd-native-crocodile-war-').toFile()
+        try {
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke$NativeWarEntrySmoke'
+                workingDir = rootProject.projectDir
+                args 'crocodile-protection',war.absolutePath
+                systemProperty 'file.encoding','UTF-8'
+            }
+        } finally { delete war }
+    }
+}
+tasks.named('runCoopNativeWarEntrySmoke') { dependsOn tasks.named('runCoopTowerCrocodileSmoke') }
+
+/** Actual original natural rare Tapir ranged mental shock, both sleep RNG
+ * results, adjacent melee, lethal downing, durable sleep, actual FF votes. */
+tasks.register('runCoopTowerTapirSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        ['0','1'].each { seat ->
+            def room=java.nio.file.Files.createTempDirectory('tpd-native-tapir-').toFile()
+            try {
+                ['write','read','normal','melee','lethal'].each { mode ->
+                    javaexec {
+                        classpath = sourceSets.test.runtimeClasspath
+                        mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke$TowerTapirSmoke'
+                        workingDir = rootProject.projectDir
+                        args mode,seat,room.absolutePath
+                        systemProperty 'file.encoding','UTF-8'
+                    }
+                }
+            } finally { delete room }
+            ['false','true'].each { toggle ->
+                javaexec {
+                    classpath = sourceSets.test.runtimeClasspath
+                    mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke$TowerTapirNetworkSmoke'
+                    workingDir = rootProject.projectDir
+                    args seat,toggle
+                    systemProperty 'file.encoding','UTF-8'
+                }
+            }
+        }
+        def war=java.nio.file.Files.createTempDirectory('tpd-native-tapir-war-').toFile()
+        try {
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke$NativeWarEntrySmoke'
+                workingDir = rootProject.projectDir
+                args 'tapir-protection',war.absolutePath
+                systemProperty 'file.encoding','UTF-8'
+            }
+        } finally { delete war }
+    }
+}
+tasks.named('runCoopNativeWarEntrySmoke') { dependsOn tasks.named('runCoopTowerTapirSmoke') }

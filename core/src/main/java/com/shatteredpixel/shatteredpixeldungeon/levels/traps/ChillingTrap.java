@@ -50,7 +50,7 @@ public class ChillingTrap extends Trap{
 		for( int i : PathFinder.NEIGHBOURS9) {
 			int p = pos + i;
 			if (!Dungeon.level.solid[p]) {
-				GameScene.add(Blob.seed(pos + i, 10, Freezing.class));
+				GameScene.add(coopReclaimOwner()==null?Blob.seed(pos + i, 10, Freezing.class):Freezing.seedFromCast(pos+i,10,coopReclaimOwner()));
 				if (Actor.findChar(p) instanceof Mob){
 					Buff.prolong(Actor.findChar(pos+i), Trap.HazardAssistTracker.class, HazardAssistTracker.DURATION);
 				}

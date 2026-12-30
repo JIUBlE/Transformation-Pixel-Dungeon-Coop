@@ -107,7 +107,9 @@ public class Electricity extends OwnedFlame {
 					}
 					Char ch = Actor.findChar( cell );
 					if (ch != null && (!ch.isImmune(this.getClass()) && !(ch instanceof GoldBoss))
-                            &&(party==null||(!(ch instanceof Mimic&&ch.alignment==Char.Alignment.NEUTRAL)
+                            &&(party==null||(ch.isAlive()&&!party.incapacitated(ch)
+                        &&!com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(ch)
+                        &&!(ch instanceof Mimic&&ch.alignment==Char.Alignment.NEUTRAL)
                         &&!party.blocksFriendlyEffect(caster,ch)))) {
                         if(party!=null)party.noteFriendlyAction(caster,ch);
 						if (ch.buff(Paralysis.class) == null){

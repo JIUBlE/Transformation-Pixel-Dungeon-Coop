@@ -94,6 +94,27 @@ public class Bleeding extends Buff implements Buff.TotalDamage, Char.DeathAttrib
 		}
 	}
 
+    /**
+     * One actual native monster hit may replace the bleed or add its own
+     * ambush strength. Credit only a registered currently executing hostile
+     * actor; a mixed stronger pre-existing bleed is deliberately unattributed.
+     */
+    public void setFromNativeAttack(float level, float extension, Char caster){
+        CoopParty party=CoopParty.active();
+        if(party==null||caster==null||target==null||!Actor.isCurrentActor(caster)
+                ||Actor.findById(caster.id())!=caster||!Actor.isHostile(caster,target)
+                ||party.incapacitated(target)||com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(target))return;
+        if(this.level<level){
+            this.level=level;
+            this.source=null;
+            provenCasterId=caster.id();
+        }
+        if(extension>0){
+            this.level+=extension;
+            if(provenCasterId!=caster.id())provenCasterId=0;
+        }
+    }
+
 	public void extend( float amount ) {
 		level += amount;
         if(amount>0)provenCasterId=0;

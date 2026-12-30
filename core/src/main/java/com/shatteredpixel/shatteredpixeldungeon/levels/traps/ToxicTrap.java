@@ -41,7 +41,7 @@ public class ToxicTrap extends Trap{
 	@Override
 	public void activate() {
 
-		GameScene.add( Blob.seed( pos, 300 + 20 * scalingDepth(), ToxicGas.class ) );
+		GameScene.add( coopReclaimOwner()==null?Blob.seed( pos, 300 + 20 * scalingDepth(), ToxicGas.class ):ToxicGas.seedFromCast(pos,300+20*scalingDepth(),coopReclaimOwner()) );
 		Sample.INSTANCE.play(Assets.Sounds.GAS);
 
 		for( int i : PathFinder.NEIGHBOURS9) {

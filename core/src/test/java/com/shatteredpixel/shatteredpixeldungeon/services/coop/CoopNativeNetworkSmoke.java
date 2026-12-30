@@ -4945,4 +4945,181 @@ public final class CoopNativeNetworkSmoke {
         }
     }
 
+    /** Native first concealed hit and subsequent independently scheduled bleed
+     * received as identical authenticated frames by both real sockets. */
+    public static final class TowerCrocodileNetworkSmoke {
+        private static boolean buff(JsonValue e,String name){
+            for(JsonValue b:e.get("buffs"))if(name.equals(b.asString()))return true;return false;
+        }
+        private static JsonValue bleedTick(Remote r,int crocodile,int seat,long after){
+            int hp=-1;
+            for(JsonValue f:r.packets)if("frame".equals(f.getString("type"))){
+                int next=player(f,seat).getInt("hp");
+                if(f.getLong("revision")>after&&hp>=0&&next<hp
+                        &&"WORLD".equals(f.get("event").getString("type"))&&f.get("event").getInt("actorId")!=crocodile
+                        &&buff(player(f,seat),"Bleeding"))return f;
+                hp=next;
+            }
+            return null;
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);boolean echo=Boolean.parseBoolean(args[1]);
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);AtomicReference<Throwable> failure=new AtomicReference<>();
+            java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);int[] id=new int[1];
+            Thread auth=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-crocodile-wire-"),"0.3.2fix1",1006);
+                    com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke.TowerCrocodileSmoke.prepare(seat,echo,false);
+                    id[0]=com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke.TowerCrocodileSmoke.networkActor();
+                    java.lang.reflect.Constructor<CoopGeneratedRun> ctor=CoopGeneratedRun.class.getDeclaredConstructor(Level.class,CoopParty.class);ctor.setAccessible(true);
+                    try(CoopGeneratedRun r=ctor.newInstance(Dungeon.level,com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke.TowerCrocodileSmoke.networkParty())){
+                        ready.countDown();server.serve(r);
+                    }
+                }catch(Throwable e){failure.set(e);ready.countDown();server.close();}
+            },"native-crocodile-auth");auth.start();
+            try{
+                check(ready.await(60,java.util.concurrent.TimeUnit.SECONDS)&&failure.get()==null,"actual native crocodile fixture authority ready");
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                    await(()->stable(a,b)&&a.client.ready()&&b.client.ready(),a,b);
+                    JsonValue start=a.f();long revision=start.getLong("revision");
+                    check(TowerPrismaticSourceNetworkSmoke.entity(a.f(),id[0])==null
+                            &&TowerPrismaticSourceNetworkSmoke.entity(b.f(),id[0])==null,
+                            "native lurking camouflage no actor handle in either world frame before actual attack");
+                    for(int n=0;n<40;n++){
+                        JsonValue attack=TowerPrismaticSourceNetworkSmoke.hit(a,id[0],seat,revision);
+                        JsonValue peerAttack=TowerPrismaticSourceNetworkSmoke.hit(b,id[0],seat,revision);
+                        if(attack!=null&&peerAttack!=null&&bleedTick(a,id[0],seat,attack.getLong("revision"))!=null
+                                &&bleedTick(b,id[0],seat,peerAttack.getLong("revision"))!=null)break;
+                        await(()->stable(a,b)&&a.client.ready()&&b.client.ready(),a,b);
+                        Remote due=a.f().getInt("dueSlot")==0?a:b;
+                        int actor=player(due.f(),due.client.slot()).getInt("id");long prior=due.f().getLong("revision");
+                        long seq=due.client.submit(Kind.WAIT,-1,0);check(seq>=0,"actual authenticated original wait");
+                        await(()->due.ack(seq,true)&&due.event(actor,"WAIT",prior)!=null,a,b);
+                    }
+                    JsonValue x=TowerPrismaticSourceNetworkSmoke.hit(a,id[0],seat,revision),
+                            y=TowerPrismaticSourceNetworkSmoke.hit(b,id[0],seat,revision);
+                    check(x!=null&&y!=null&&x.getLong("revision")==y.getLong("revision")&&x.getFloat("time")==y.getFloat("time"),
+                            "actual both TCP clients observe same first native hit WORLD");
+                    JsonValue e=TowerPrismaticSourceNetworkSmoke.entity(x,id[0]),p=TowerPrismaticSourceNetworkSmoke.entity(y,id[0]);
+                    check(e!=null&&p!=null&&e.getBoolean("hostile")&&e.getInt("summonOwnerSlot")==-1
+                            &&"MimicCrocodileSprite".equals(e.getString("spriteType"))&&e.getInt("cell")==p.getInt("cell"),
+                            "native revealed crocodile exact registered actor / original atlas");
+                    JsonValue hx=player(x,seat),hy=player(y,seat),prior=player(start,seat);
+                    check(prior.getInt("hp")-hx.getInt("hp")==60&&hx.getInt("hp")==hy.getInt("hp")
+                            &&buff(hx,"Bleeding")&&buff(hy,"Bleeding")&&buff(hx,"Cripple")&&buff(hy,"Cripple")
+                            &&!buff(player(x,1-seat),"Bleeding")&&!buff(player(y,1-seat),"Cripple"),
+                            "original first guaranteed 60-hit, actual victim only native bleeding and cripple");
+                    JsonValue dx=bleedTick(a,id[0],seat,x.getLong("revision")),dy=bleedTick(b,id[0],seat,y.getLong("revision"));
+                    check(dx!=null&&dy!=null&&dx.getLong("revision")==dy.getLong("revision")&&dx.getFloat("time")==dy.getFloat("time"),
+                            "actual same independently scheduled native bleed event");
+                    int loss=0;
+                    JsonValue before=null;
+                    for(JsonValue f:a.packets)if("frame".equals(f.getString("type"))){
+                        if(f.getLong("revision")==dx.getLong("revision"))break;
+                        before=player(f,seat);
+                    }
+                    JsonValue after=player(dx,seat),other=player(dy,seat);
+                    check(before!=null,"real immediately preceding native frame");
+                    loss=before.getInt("hp")-after.getInt("hp");
+                    check(loss>0&&after.getInt("hp")==other.getInt("hp")
+                            &&after.get("runCombat").getLong("taken")-before.get("runCombat").getLong("taken")==loss
+                            &&after.get("runCombat").getLong("otherLoss")==before.get("runCombat").getLong("otherLoss")
+                            &&after.get("runCombat").getLong("taken")==other.get("runCombat").getLong("taken"),
+                            "native hostile bleed actual HP damage taken, never another seat's dealt or environmental unknown");
+                    System.out.println("PASS actual dual TCP hidden-to-revealed original crocodile, ambush60, independently scheduled hostile bleed="+loss+" seat="+seat+" echo="+echo);
+                }
+            }finally{
+                server.close();auth.join(10000);check(!auth.isAlive(),"actual crocodile authority stopped");
+                if(failure.get()!=null)throw new AssertionError("native crocodile authority failure",failure.get());
+            }
+        }
+    }
+
+    /** Real native rare Tapir magical attack, mutual FF consent then revoke,
+     * original owner sleep and subsequent actual independent healing actor. */
+    public static final class TowerTapirNetworkSmoke {
+        private static JsonValue heal(Remote r,int seat,long after){
+            int hp=-1;
+            for(JsonValue f:r.packets)if("frame".equals(f.getString("type"))){
+                int next=player(f,seat).getInt("hp");
+                if(f.getLong("revision")>after&&hp>=0&&next==hp+1&&"WORLD".equals(f.get("event").getString("type"))
+                        &&TowerCrocodileNetworkSmoke.buff(player(f,seat),"MagicalSleep"))return f;
+                hp=next;
+            }
+            return null;
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);boolean toggle=Boolean.parseBoolean(args[1]);
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);AtomicReference<Throwable> failure=new AtomicReference<>();
+            java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);int[] id=new int[1];
+            Thread auth=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-tapir-wire-"),"0.3.2fix1",1006);
+                    com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke.TowerTapirSmoke.prepare(seat);
+                    id[0]=com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke.TowerTapirSmoke.networkActor();
+                    java.lang.reflect.Constructor<CoopGeneratedRun> ctor=CoopGeneratedRun.class.getDeclaredConstructor(Level.class,CoopParty.class);ctor.setAccessible(true);
+                    try(CoopGeneratedRun r=ctor.newInstance(Dungeon.level,com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke.TowerTapirSmoke.networkParty())){
+                        ready.countDown();server.serve(r);
+                    }
+                }catch(Throwable e){failure.set(e);ready.countDown();server.close();}
+            },"native-tapir-auth");auth.start();
+            try{
+                check(ready.await(60,java.util.concurrent.TimeUnit.SECONDS)&&failure.get()==null,"actual original rare Tapir authority ready");
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                    await(()->stable(a,b)&&a.client.ready()&&b.client.ready(),a,b);
+                    check(!a.f().getBoolean("friendlyFire")&&!b.f().getBoolean("friendlyFire"),"default friendly fire off");
+                    if(toggle){
+                        long first=a.client.submit(Kind.FRIENDLY_FIRE_ON,-1,0);await(()->a.ack(first,true),a,b);
+                        check(!a.f().getBoolean("friendlyFire"),"single consent insufficient");
+                        long second=b.client.submit(Kind.FRIENDLY_FIRE_ON,-1,0);
+                        await(()->b.ack(second,true)&&a.f().getBoolean("friendlyFire")&&b.f().getBoolean("friendlyFire"),a,b);
+                        long revoke=b.client.submit(Kind.FRIENDLY_FIRE_OFF,-1,0);
+                        await(()->b.ack(revoke,true)&&!a.f().getBoolean("friendlyFire")&&!b.f().getBoolean("friendlyFire"),a,b);
+                    }
+                    await(()->stable(a,b)&&a.client.ready()&&b.client.ready(),a,b);
+                    JsonValue start=a.f();long revision=start.getLong("revision");
+                    check(TowerPrismaticSourceNetworkSmoke.entity(a.f(),id[0])==null
+                            &&TowerPrismaticSourceNetworkSmoke.entity(b.f(),id[0])==null,
+                            "hidden genuine rare native Tapir no target handle");
+                    for(int n=0;n<32;n++){
+                        JsonValue x=TowerPrismaticSourceNetworkSmoke.hit(a,id[0],seat,revision),
+                                y=TowerPrismaticSourceNetworkSmoke.hit(b,id[0],seat,revision);
+                        if(x!=null&&y!=null&&heal(a,seat,x.getLong("revision"))!=null&&heal(b,seat,y.getLong("revision"))!=null)break;
+                        await(()->stable(a,b)&&a.client.ready()&&b.client.ready(),a,b);
+                        Remote due=a.f().getInt("dueSlot")==0?a:b;
+                        int actor=player(due.f(),due.client.slot()).getInt("id");long prior=due.f().getLong("revision");
+                        long seq=due.client.submit(Kind.WAIT,-1,0);check(seq>=0,"actual authenticated active owner's wait");
+                        await(()->due.ack(seq,true)&&due.event(actor,"WAIT",prior)!=null,a,b);
+                    }
+                    JsonValue x=TowerPrismaticSourceNetworkSmoke.hit(a,id[0],seat,revision),
+                            y=TowerPrismaticSourceNetworkSmoke.hit(b,id[0],seat,revision);
+                    check(x!=null&&y!=null&&x.getLong("revision")==y.getLong("revision")&&x.getFloat("time")==y.getFloat("time"),
+                            "same actual native MentalShock WORLD from authentic rare actor");
+                    JsonValue h=player(x,seat),p=player(y,seat),before=player(start,seat);
+                    check(before.getInt("hp")-h.getInt("hp")==60&&p.getInt("hp")==h.getInt("hp")
+                            &&h.get("runCombat").getLong("taken")-before.get("runCombat").getLong("taken")==60
+                            &&h.get("runCombat").getLong("otherLoss")==before.get("runCombat").getLong("otherLoss")
+                            &&TowerCrocodileNetworkSmoke.buff(h,"MagicalSleep")&&TowerCrocodileNetworkSmoke.buff(p,"MagicalSleep")
+                            &&!TowerCrocodileNetworkSmoke.buff(player(x,1-seat),"MagicalSleep")&&!x.getBoolean("friendlyFire")&&!y.getBoolean("friendlyFire"),
+                            "native magical enemy damage correctly attributed to victim, control despite FF off or revoked, neither other seat");
+                    JsonValue e=TowerPrismaticSourceNetworkSmoke.entity(x,id[0]),q=TowerPrismaticSourceNetworkSmoke.entity(y,id[0]);
+                    check(e!=null&&q!=null&&e.getInt("id")==q.getInt("id")&&"TapirCrocodileSprite".equals(e.getString("spriteType"))
+                            &&e.getFloat("nextTime")==q.getFloat("nextTime")&&Math.abs(e.getFloat("nextTime")-x.getFloat("time")-1f)<.0001f,
+                            "real original rare sprite revealed, exactly one native ranged turn");
+                    JsonValue hx=heal(a,seat,x.getLong("revision")),hy=heal(b,seat,y.getLong("revision"));
+                    check(hx!=null&&hy!=null&&hx.getLong("revision")==hy.getLong("revision")&&hx.getFloat("time")==hy.getFloat("time")
+                            &&player(hx,seat).getInt("hp")==player(hy,seat).getInt("hp")
+                            &&player(hx,1-seat).getInt("hp")==player(start,1-seat).getInt("hp"),
+                            "real scheduled sleep heal +1 same native WORLD, unaffected peer");
+                    System.out.println("PASS actual dual TCP rare Tapir MentalShock60 owner sleep/heal, consent="+toggle+" seat="+seat);
+                }
+            }finally{
+                server.close();auth.join(10000);check(!auth.isAlive(),"actual native Tapir authority stopped");
+                if(failure.get()!=null)throw new AssertionError("native Tapir authority failure",failure.get());
+            }
+        }
+    }
+
 }

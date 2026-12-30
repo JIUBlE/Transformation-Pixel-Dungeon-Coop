@@ -654,4 +654,67 @@ public final class CoopFreemanContractNetworkSmoke {
             }finally{server.close();auth.join(5000);if(failure.get()!=null)throw new AssertionError("authority",failure.get());check(!auth.isAlive(),"authority stopped");}
         }
     }
+    /** Native kill refund and physical missile durability over real sockets. */
+    public static final class RatkingPursuitNetworkSmoke {
+        static JsonValue item(Remote r,String type){return RatkingStarterNetworkSmoke.item(r,type);}
+        static void kill(Remote a,Remote b,int seat,int id,int rank)throws Exception{
+            CoopMissileNetworkSmoke.due(a,b,seat);Remote own=seat==0?a:b;
+            float before=player(own.f(),seat).getFloat("nextTime"),other=player(own.f(),1-seat).getFloat("nextTime");
+            JsonValue[] frames=RatkingRestorationNetworkSmoke.cast(a,b,seat,Kind.ATTACK,id,0);
+            for(JsonValue f:frames){
+                JsonValue target=entity(f,id);
+                float cost=player(f,seat).getFloat("nextTime")-before;
+                check((target==null||target.getInt("hp")==0)&&player(f,1-seat).getFloat("nextTime")==other
+                        &&(rank==2?Math.abs(cost)<.001f:rank==1?Math.abs(cost)<.001f||Math.abs(cost-1)<.001f:Math.abs(cost-1)<.001f),
+                        "actual native kill refund clock seat="+seat+" rank="+rank+" cost="+cost);
+            }
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]),rank=Integer.parseInt(args[1]),group=com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.PURSUIT.ordinal()+1;
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();CountDownLatch ready=new CountDownLatch(1);
+            AtomicInteger enemy=new AtomicInteger(),peerEnemy=new AtomicInteger(),projectile=new AtomicInteger();
+            Thread auth=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-ratking-pursuit-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.RATKING,HeroClass.RATKING)){
+                        Rat rat=com.shatteredpixel.shatteredpixeldungeon.actors.CoopGeneratedRunSmoke.RatkingPursuitSmoke.prepare(r,seat);
+                        int w=r.floor.width(),left=r.party.heroes()[seat].pos,right=r.party.heroes()[1-seat].pos;
+                        rat.HP=1;enemy.set(rat.id());
+                        Rat other=new Rat();other.pos=right+w;other.HP=1;other.HT=500;other.state=other.PASSIVE;other.defenseSkill=0;
+                        Rat ranged=new Rat();ranged.pos=left+w;ranged.HP=ranged.HT=500;ranged.state=ranged.PASSIVE;ranged.defenseSkill=0;
+                        for(Rat m:new Rat[]{other,ranged}){r.floor.mobs.add(m);com.shatteredpixel.shatteredpixeldungeon.actors.Actor.addDelayed(m,100);}
+                        peerEnemy.set(other.id());projectile.set(ranged.id());r.party.refreshVision();ready.countDown();server.serve(r);
+                    }
+                }catch(Throwable t){failure.set(t);ready.countDown();server.close();}
+            },"ratking-pursuit-authority");auth.start();
+            if(!ready.await(60,TimeUnit.SECONDS)||failure.get()!=null){server.close();auth.join(5000);throw new AssertionError("native Rat King Pursuit fixture",failure.get());}
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                Remote h=seat==0?a:b,p=seat==0?b:a;CoopMissileNetworkSmoke.due(a,b,seat);
+                for(int n=0;n<rank;n++)RatkingStarterNetworkSmoke.commit(a,b,seat,Kind.UPGRADE_TALENT,group,n);
+                check(RatkingStarterNetworkSmoke.talent(h,group).getInt("rank")==rank&&RatkingStarterNetworkSmoke.talent(p,group).getInt("rank")==0,"actual grouped independent rank");
+                kill(a,b,seat,enemy.get(),rank);kill(a,b,1-seat,peerEnemy.get(),0);
+                JsonValue own=item(h,"ThrowingStone"),peer=item(p,"ThrowingStone");
+                float cost=100f/Math.round(5f*(1+(1+rank)/4f))+.001f,normal=100f/5f+.001f;
+                check(Math.abs(own.getFloat("missileUseCost")-cost)<.001f&&Math.abs(peer.getFloat("missileUseCost")-normal)<.001f
+                        &&own.getInt("quantity")==2&&peer.getInt("quantity")==2,"actual client private owner exact durability cost");
+                float before=own.getFloat("missileDurability"),peerBefore=peer.getFloat("missileDurability");
+                int cell=entity(h.f(),projectile.get()).getInt("cell"),hp=entity(h.f(),projectile.get()).getInt("hp");
+                JsonValue[] hit=RatkingRestorationNetworkSmoke.cast(a,b,seat,Kind.THROW_MISSILE,own.getInt("handle"),cell);
+                for(JsonValue f:hit)check(entity(f,projectile.get()).getInt("hp")<hp,"both actual physical native missile damage");
+                check(item(h,"ThrowingStone").getInt("quantity")==1&&Math.abs(item(h,"ThrowingStone").getFloat("missileDurability")-(before-cost))<.001f
+                        &&item(p,"ThrowingStone").getInt("quantity")==2&&item(p,"ThrowingStone").getFloat("missileDurability")==peerBefore,
+                        "real native physical projectile remaining owner wear, peer unchanged");
+                h.close();await(()->p.f().getBoolean("paused"),p);
+                try(Remote back=new Remote(server.port(),seat,seat==0?t0:t1)){
+                    await(()->stable(back,p),back,p);
+                    check(RatkingStarterNetworkSmoke.talent(back,group).getInt("rank")==rank&&item(back,"ThrowingStone").getInt("quantity")==1
+                            &&Math.abs(item(back,"ThrowingStone").getFloat("missileDurability")-(before-cost))<.001f
+                            &&item(p,"ThrowingStone").getFloat("missileDurability")==peerBefore,"real reconnect exact owner rank and native physical wear");
+                }
+                System.out.println("PASS original Rat King Pursuit real TCP seat="+seat+" rank="+rank);
+            }finally{server.close();auth.join(5000);if(failure.get()!=null)throw new AssertionError("authority",failure.get());check(!auth.isAlive(),"authority stopped");}
+        }
+    }
 }

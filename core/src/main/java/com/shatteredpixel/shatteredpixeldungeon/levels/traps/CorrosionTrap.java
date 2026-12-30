@@ -41,7 +41,7 @@ public class CorrosionTrap extends Trap {
 	@Override
 	public void activate() {
 
-		CorrosiveGas corrosiveGas = Blob.seed(pos, 80 + 5 * scalingDepth(), CorrosiveGas.class);
+		CorrosiveGas corrosiveGas = coopReclaimOwner()==null?Blob.seed(pos, 80 + 5 * scalingDepth(), CorrosiveGas.class):CorrosiveGas.seedFromCast(pos,80+5*scalingDepth(),coopReclaimOwner());
 		Sample.INSTANCE.play(Assets.Sounds.GAS);
 
 		corrosiveGas.setStrength(1+scalingDepth()/4);

@@ -14,6 +14,9 @@ import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander;
 import com.shatteredpixel.shatteredpixeldungeon.actors.DamageTag;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MagicalSleep;
@@ -62,8 +65,15 @@ public class TapirCrocodile extends MimicCrocodile implements MagicalRangedAttac
 				== ((com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob) target).SLEEPING);
 	}
 
+	private boolean validCoopTarget(Char target){
+		CoopParty party=CoopParty.active();
+		return party==null||target!=null&&target.isAlive()&&!party.incapacitated(target)
+				&&!WarCommander.protects(target)&&Actor.isHostile(this,target);
+	}
+
 	@Override
 	protected boolean canAttack(Char target) {
+		if(!validCoopTarget(target))return false;
 		if (isSleepingTarget(target)) {
 			return Dungeon.level != null && Dungeon.level.adjacent(pos, target.pos);
 		}
@@ -125,7 +135,7 @@ public class TapirCrocodile extends MimicCrocodile implements MagicalRangedAttac
 	}
 
 	protected void resolveRangedAttack(Char target, boolean ambush) {
-		if (isSleepingTarget(target)) {
+		if (!validCoopTarget(target)||isSleepingTarget(target)) {
 			finishAmbushAttack();
 			return;
 		}
@@ -138,17 +148,18 @@ public class TapirCrocodile extends MimicCrocodile implements MagicalRangedAttac
 	}
 
 	protected void resolveZapHit(Char target, boolean ambush, boolean sleepRoll) {
-		if (target == null || !target.isAlive() || isSleepingTarget(target)) {
+		if (target == null || !target.isAlive() || !validCoopTarget(target)||isSleepingTarget(target)) {
 			return;
 		}
 		int damage = ambush ? AMBUSH_DAMAGE : normalZapDamage(Random.Float());
-		target.damage(damage, new MentalShock(), DamageTag.MAGICAL);
-		if (target == Dungeon.hero && !target.isAlive()) {
+		CoopParty party=CoopParty.active();
+		target.damage(damage, new MentalShock(party==null?null:this), DamageTag.MAGICAL);
+		if (party==null && target == Dungeon.hero && !target.isAlive()) {
 			Badges.validateDeathFromEnemyMagic();
 			Dungeon.fail(this);
 			GLog.n(Messages.get(Char.class, "kill", name()));
 		}
-		if (target.isAlive() && sleepRoll) {
+		if (target.isAlive() && sleepRoll && validCoopTarget(target)) {
 			Buff.affect(target, MagicalSleep.class);
 		}
 	}
@@ -215,6 +226,8 @@ public class TapirCrocodile extends MimicCrocodile implements MagicalRangedAttac
 		}
 	}
 
-	public static class MentalShock {
+	public static class MentalShock extends MagicalRangedAttack.SpellDamage {
+		public MentalShock(){this(null);}
+		public MentalShock(Char caster){super(caster);}
 	}
 }

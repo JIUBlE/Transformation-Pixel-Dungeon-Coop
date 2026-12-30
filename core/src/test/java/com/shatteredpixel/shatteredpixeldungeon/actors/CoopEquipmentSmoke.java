@@ -2,6 +2,10 @@ package com.shatteredpixel.shatteredpixeldungeon.actors;
 
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Fire;
+import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Electricity;
+import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ToxicGas;
+import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ConfusionGas;
+import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.CorrosiveGas;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Freezing;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Rat;
 import com.shatteredpixel.shatteredpixeldungeon.items.spells.ReclaimTrap;
@@ -13,6 +17,12 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.traps.GrippingTrap;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.OozeTrap;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.BurningTrap;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.FrostTrap;
+import com.shatteredpixel.shatteredpixeldungeon.levels.traps.ShockingTrap;
+import com.shatteredpixel.shatteredpixeldungeon.levels.traps.StormTrap;
+import com.shatteredpixel.shatteredpixeldungeon.levels.traps.ToxicTrap;
+import com.shatteredpixel.shatteredpixeldungeon.levels.traps.ConfusionTrap;
+import com.shatteredpixel.shatteredpixeldungeon.levels.traps.CorrosionTrap;
+import com.shatteredpixel.shatteredpixeldungeon.levels.traps.ChillingTrap;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.*;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.princess.TabooMagic;
@@ -4265,6 +4275,12 @@ public final class CoopEquipmentSmoke {
                 case "ooze":return new OozeTrap();
                 case "fire":return new BurningTrap();
                 case "frost":return new FrostTrap();
+                case "shock":return new ShockingTrap();
+                case "storm":return new StormTrap();
+                case "toxic":return new ToxicTrap();
+                case "confusion":return new ConfusionTrap();
+                case "corrosion":return new CorrosionTrap();
+                case "chill":return new ChillingTrap();
                 default:throw new AssertionError(type);
             }
         }
@@ -4305,6 +4321,37 @@ public final class CoopEquipmentSmoke {
             }
             throw new AssertionError("native blob due");
         }
+        static Class<? extends Blob> blobType(String type) {
+            switch(type){
+                case "fire": return Fire.class;
+                case "frost": case "chill": return Freezing.class;
+                case "shock": case "storm": return Electricity.class;
+                case "toxic": return ToxicGas.class;
+                case "confusion": return ConfusionGas.class;
+                case "corrosion": return CorrosiveGas.class;
+                default: throw new AssertionError(type);
+            }
+        }
+        static Hero blobOwner(Blob b,int c){
+            if(b instanceof Fire)return ((Fire)b).provenOwnerAt(c);
+            if(b instanceof Freezing)return ((Freezing)b).provenOwnerAt(c);
+            if(b instanceof Electricity)return ((Electricity)b).provenOwnerAt(c);
+            if(b instanceof ToxicGas)return ((ToxicGas)b).provenOwnerAt(c);
+            if(b instanceof ConfusionGas)return ((ConfusionGas)b).provenOwnerAt(c);
+            if(b instanceof CorrosiveGas)return ((CorrosiveGas)b).provenOwnerAt(c);
+            throw new AssertionError(b);
+        }
+        static boolean blobEffect(String type,Char target,int before){
+            switch(type){
+                case "fire": return target.buff(Burning.class)!=null;
+                case "frost":case "chill":return target.buff(Chill.class)!=null||target.buff(Frost.class)!=null;
+                case "shock":case "storm":return target.buff(Paralysis.class)!=null;
+                case "toxic":return target.HP<before;
+                case "confusion":return target.buff(Vertigo.class)!=null;
+                case "corrosion":return target.buff(Corrosion.class)!=null;
+                default:throw new AssertionError(type);
+            }
+        }
         static void release(CoopGeneratedRun r,Hero h,Hero peer,ReclaimTrap spell,String type,boolean ff,boolean hitPeer,int c){
             check(spell.coopStoredFor(h)==trap(type).getClass(),"fresh original stored class");
             if(ff){
@@ -4316,6 +4363,7 @@ public final class CoopEquipmentSmoke {
             if(hitPeer)CoopFirstShopSmoke.moveFixture(r,peer,p);
             Rat rat=hitPeer&&type.equals("grip")?null:CoopWandAreaSmoke.rat(r,c,100,100);
             Char target=hitPeer?peer:rat;
+            int ratBefore=rat==null?0:rat.HP,peerBefore=peer.HP;
             cast(r,h,spell,c,true,1);
             check(spell.quantity()==1&&spell.coopStoredFor(h)==null&&h.buff(ReclaimTrap.ReclaimedTrap.class)==null,"single consumption");
             boolean affect=!hitPeer||ff;
@@ -4328,18 +4376,38 @@ public final class CoopEquipmentSmoke {
                 check(rat.buff(Ooze.class)!=null&&rat.buff(Ooze.class).provenOwner()==h,"native enemy ooze ownership");
                 check((target.buff(Ooze.class)!=null)==affect,"native ooze consent");
             }else{
-                Class<? extends Blob> cls=type.equals("fire")?Fire.class:Freezing.class;
-                Blob b=(Blob)r.floor.blobs.get(cls);
-                check(b!=null&&(b instanceof Fire?((Fire)b).provenOwnerAt(c):((Freezing)b).provenOwnerAt(c))==h,"actual native seed source");
+                Blob b=blobType(type).cast(r.floor.blobs.get(blobType(type)));
+                check(b!=null&&blobOwner(b,c)==h,"actual native seed source");
                 advanceBlob(r,b);
-                check(type.equals("fire")?rat.buff(Burning.class)!=null:rat.buff(Chill.class)!=null||rat.buff(Frost.class)!=null,"actual blob enemy effect");
-                if(hitPeer)check((type.equals("fire")?peer.buff(Burning.class)!=null:peer.buff(Chill.class)!=null||peer.buff(Frost.class)!=null)==affect,"actual blob consent");
+                check(blobEffect(type,rat,ratBefore),"actual blob enemy effect: "+type);
+                if(type.equals("corrosion"))check(rat.buff(Corrosion.class).responsibleChar(rat)==h,"original corrosion delayed source");
+                if(hitPeer&&(b instanceof ToxicGas||b instanceof ConfusionGas||b instanceof CorrosiveGas)){
+                    // Original gases act on the previous cur cells, not the
+                    // newly diffused cells in off. Observe the next native tick.
+                    check(!blobEffect(type,peer,peerBefore),"no premature gas effect");
+                    check(b.get(peer.pos)&&blobOwner(b,peer.pos)==h,"actual diffused owner at peer");
+                    advanceBlob(r,b);
+                }
+                if(hitPeer)check(blobEffect(type,peer,peerBefore)==affect,"actual blob consent: "+type);
             }
         }
         public static void main(String[] args)throws Exception{
             int seat=Integer.parseInt(args[0]);String type=args[1],mode=args[2];
             CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-reclaim-trap-"),"0.3.2fix1",1006);
-            if(mode.equals("read"))try(CoopRoomStore room=new CoopRoomStore(Paths.get(args[3]));CoopGeneratedRun r=CoopGeneratedRun.restore(room.read())){
+            if(mode.equals("read-cloud"))try(CoopRoomStore room=new CoopRoomStore(Paths.get(args[3]));CoopGeneratedRun r=CoopGeneratedRun.restore(room.read())){
+                r.party.inputs().setConnected(0,true);r.party.inputs().setConnected(1,true);
+                CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+                int c=h.pos+2;Char enemy=Actor.findChar(c);
+                Blob b=blobType(type).cast(r.floor.blobs.get(blobType(type)));
+                check(enemy instanceof Rat&&b!=null&&blobOwner(b,c)==h,"fresh JVM native hazard source and target");
+                int enemyBefore=enemy.HP,peerBefore=peer.HP;
+                advanceBlob(r,b);
+                check(blobEffect(type,enemy,enemyBefore),"restored native enemy effect");
+                if(b instanceof ToxicGas||b instanceof ConfusionGas||b instanceof CorrosiveGas)advanceBlob(r,b);
+                check(!blobEffect(type,peer,peerBefore),"restored native peer protection");
+                if(type.equals("corrosion"))check(enemy.buff(Corrosion.class).responsibleChar(enemy)==h,"restored corrosion owner");
+            }else if(mode.equals("read"))try(CoopRoomStore room=new CoopRoomStore(Paths.get(args[3]));CoopGeneratedRun r=CoopGeneratedRun.restore(room.read())){
                 r.party.inputs().setConnected(0,true);r.party.inputs().setConnected(1,true);
                 CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
                 Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];ReclaimTrap spell=h.belongings.getItem(ReclaimTrap.class);
@@ -4361,7 +4429,14 @@ public final class CoopEquipmentSmoke {
                 }
                 store(r,h,p,spell,trap(type),c-1);
                 if(mode.equals("write"))try(CoopRoomStore room=new CoopRoomStore(Paths.get(args[3]))){room.write(r.checkpoint());}
-                else release(r,h,p,spell,type,mode.equals("ff"),true,c);
+                else if(mode.equals("write-cloud")){
+                    CoopFirstShopSmoke.moveFixture(r,p,c+r.floor.width());
+                    CoopWandAreaSmoke.rat(r,c,100,100);
+                    cast(r,h,spell,c,true,1);
+                    Blob b=blobType(type).cast(r.floor.blobs.get(blobType(type)));
+                    check(b!=null&&blobOwner(b,c)==h&&spell.quantity()==1,"actual hazard before checkpoint");
+                    try(CoopRoomStore room=new CoopRoomStore(Paths.get(args[3]))){room.write(r.checkpoint());}
+                }else release(r,h,p,spell,type,mode.equals("ff"),true,c);
             }
             System.out.println("PASS native ReclaimTrap "+seat+" "+type+" "+mode);
         }

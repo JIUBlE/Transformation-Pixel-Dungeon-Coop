@@ -41,7 +41,7 @@ public class ConfusionTrap extends Trap {
 	@Override
 	public void activate() {
 
-		GameScene.add(Blob.seed(pos, 300 + 20 * scalingDepth(), ConfusionGas.class));
+		GameScene.add(coopReclaimOwner()==null?Blob.seed(pos, 300 + 20 * scalingDepth(), ConfusionGas.class):ConfusionGas.seedFromCast(pos,300+20*scalingDepth(),coopReclaimOwner()));
 		Sample.INSTANCE.play(Assets.Sounds.GAS);
 
 		for( int i : PathFinder.NEIGHBOURS9) {

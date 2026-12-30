@@ -12,6 +12,8 @@ package com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.DamageTag;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Bleeding;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
@@ -148,19 +150,27 @@ public class MimicCrocodile extends Mob {
 	}
 
 	protected boolean isPlayerTarget(Char target) {
-		return target == Dungeon.hero;
+		CoopParty party=CoopParty.active();
+		return party==null?target==Dungeon.hero:party.contains(target);
 	}
 
 	@Override
 	protected void onAttackResolved(
 			Char target, boolean hit, int damageDealt, DamageTag... damageTags) {
 		super.onAttackResolved(target, hit, damageDealt, damageTags);
-		if (hit && target != null && target.isAlive()) {
+		CoopParty party=CoopParty.active();
+		if (hit && target != null && target.isAlive()
+				&& (party==null||!party.incapacitated(target)&&Actor.isHostile(this,target)
+				&& !com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(target))) {
 			Buff.affect(target, Cripple.class, CRIPPLE_DURATION);
 			Bleeding bleeding = Buff.affect(target, Bleeding.class);
-			bleeding.set(Math.max(1, Math.round(damageDealt * 0.5f)));
-			if (ambushAttack && isPlayerTarget(target)) {
-				bleeding.extend(20f);
+			float strength=Math.max(1,Math.round(damageDealt*.5f));
+			float extension=ambushAttack&&isPlayerTarget(target)?20f:0f;
+			if(party!=null){
+				bleeding.setFromNativeAttack(strength,extension,this);
+			}else{
+				bleeding.set(strength);
+				if(extension>0)bleeding.extend(extension);
 			}
 		}
 		finishAmbushAttack();

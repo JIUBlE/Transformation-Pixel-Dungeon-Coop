@@ -733,7 +733,13 @@ public final class CoopGeneratedRunSmoke {
                     buffs(h,p,rank,true);
                     float charge=RatkingStarterSmoke.staff(h).wand().curCharges+RatkingStarterSmoke.staff(h).wand().partialCharge;
                     int damage=boost(h),before=rat.HP;
-                    action(r,h,Kind.ATTACK,rat.id(),0);
+                    // The talent is consumed on the next successful hit, not
+                    // an arbitrary swing. Create a real native surprise attack
+                    // in the persistence fixture, retaining the damage assertion.
+                    CoopConsumableSmoke.waitDue(r,h);
+                    Buff.affect(h,Invisibility.class,10f);
+                    Random.pushGenerator(13L);
+                    try{action(r,h,Kind.ATTACK,rat.id(),0);}finally{Random.popGenerator();}
                     require(rat.HP<before&&boost(h)==-1&&damage>0,"actual post-restore native next hit consumes focused meal");
                     for(int n=0;n<4;n++)action(r,h,Kind.WAIT,-1,0);
                     require(h.buff(Talent.WarriorFoodImmunity.class)==null&&h.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Haste.class)==null
@@ -950,6 +956,153 @@ public final class CoopGeneratedRunSmoke {
                 }
             }
             System.out.println("PASS original Rat King Kings Vision seat="+seat+" rank="+rank+" "+mode);
+        }
+    }
+    /** Native kill refunds, actual sleeping AI and physical missile wear. */
+    public static final class RatkingPursuitSmoke {
+        static final Talent PURSUIT=Talent.PURSUIT;
+        static final Talent[] GROUP={Talent.LETHAL_MOMENTUM,Talent.SILENT_STEPS,Talent.DURABLE_PROJECTILES};
+        static com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.ThrowingStone stones(Hero h){
+            return h.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.ThrowingStone.class);
+        }
+        public static Rat prepare(CoopGeneratedRun r,int seat){
+            Rat rat=RatkingRoyalMealSmoke.prepare(r,seat);
+            for(Hero a:r.party.heroes()){
+                // The test's physical staff level guarantees the native
+                // kill fixture isn't obscured by its legitimate zero damage roll.
+                RatkingStarterSmoke.staff(a).level(3);
+                com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.ThrowingStone stone=new com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.ThrowingStone();
+                stone.quantity(2);stone.identify(false);require(stone.collect(a.belongings.backpack),"two actual independent physical stone units");
+            }
+            return rat;
+        }
+        static void action(CoopGeneratedRun r,Hero h,Kind k,int id,int v){RatkingStarterSmoke.act(r,h,k,id,v,true);}
+        static void train(CoopGeneratedRun r,Hero h,int rank){
+            int budget=h.talentPointsAvailable(2);require(budget>=rank,"actual earned second-tier point budget");
+            for(int n=0;n<rank;n++)action(r,h,Kind.UPGRADE_TALENT,PURSUIT.ordinal()+1,n);
+            require(h.rawTalentPoints(PURSUIT)==rank&&h.talentPointsAvailable(2)==budget-rank,"actual grouped native investment");
+            for(Talent t:GROUP)require(h.rawTalentPoints(t)==0&&h.pointsInTalent(t)==rank,"native Pursuit mapped talent "+t);
+        }
+        static Rat rat(CoopGeneratedRun r,int c,int hp,boolean asleep){
+            require(Actor.findChar(c)==null,"native test occupied fixture");
+            Rat rat=new Rat();rat.pos=c;rat.HP=rat.HT=hp;rat.defenseSkill=0;rat.state=asleep?rat.SLEEPING:rat.PASSIVE;
+            r.floor.mobs.add(rat);Actor.addDelayed(rat,asleep?0:100);r.party.refreshVision();return rat;
+        }
+        static float kill(CoopGeneratedRun r,Hero h,Hero peer,Rat target,long seed){
+            CoopConsumableSmoke.waitDue(r,h);float before=Actor.absoluteTime()+h.cooldown(),other=Actor.absoluteTime()+peer.cooldown();
+            require(h.buff(Talent.LethalMomentumTracker.class)==null&&peer.buff(Talent.LethalMomentumTracker.class)==null,"native no invented momentum");
+            Random.pushGenerator(seed);
+            try{action(r,h,Kind.ATTACK,target.id(),0);}finally{Random.popGenerator();}
+            require(!target.isAlive()&&h.buff(Talent.LethalMomentumTracker.class)==null&&peer.buff(Talent.LethalMomentumTracker.class)==null
+                    &&Math.abs(Actor.absoluteTime()+peer.cooldown()-other)<.001f,"one native real kill resolves own attack delay, never peer's hp="+target.HP+" alive="+target.isAlive()+" own momentum="+h.buff(Talent.LethalMomentumTracker.class)+" peer momentum="+peer.buff(Talent.LethalMomentumTracker.class)+" peer prior="+other+" now="+(Actor.absoluteTime()+peer.cooldown())+" seed="+seed);
+            return Actor.absoluteTime()+h.cooldown()-before;
+        }
+        static void waits(CoopGeneratedRun r,Hero h,int count){for(int n=0;n<count;n++)action(r,h,Kind.WAIT,-1,0);}
+        static void sleep(CoopGeneratedRun r,Hero h,Hero p,int center,int rank){
+            int w=r.floor.width(),distance=4-rank,original=h.pos,peerCell=p.pos;
+            // Use a native sleeping actor at the exact talent threshold.
+            // The other potential threat is actually invisible, not excluded
+            // by disabling its actor or changing native AI.
+            Buff.affect(p,Invisibility.class,60f);
+            Rat s=rat(r,original+distance*w,100,true);
+            Random.pushGenerator(48512L);
+            try{waits(r,h,12);}finally{Random.popGenerator();}
+            require(s.state==s.SLEEPING&&r.floor.distance(h.pos,s.pos)==distance,"native sleeper unaffected at exact owner Silent Steps threshold");
+            h.move(original+w);r.party.refreshVision();
+            Random.pushGenerator(48123L);
+            try{for(int n=0;n<16&&s.state==s.SLEEPING;n++)waits(r,h,1);}finally{Random.popGenerator();}
+            require(s.state!=s.SLEEPING,"actual native AI wakes one tile inside Silent Steps range");
+            s.destroyWithoutRewards();h.move(original);p.move(peerCell);
+            Invisibility.dispel(p);r.party.refreshVision();
+            Rat other=rat(r,original+distance*w,100,true);
+            Random.pushGenerator(84931L);
+            try{for(int n=0;n<16&&other.state==other.SLEEPING;n++)waits(r,h,1);}finally{Random.popGenerator();}
+            require(other.state!=other.SLEEPING,"unranked companion's actual visible presence can awaken sleeper");
+            other.destroyWithoutRewards();r.party.refreshVision();
+        }
+        static float wear(CoopGeneratedRun r,Hero h,Hero p,Rat rat,int rank){
+            com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.ThrowingStone m=stones(h),other=stones(p);
+            float expected=100f/Math.round(5f*(1+(1+rank)/4f))+.001f,base=100f/5f+.001f;
+            require(Math.abs(m.durabilityPerUse()-expected)<.001f&&Math.abs(other.durabilityPerUse()-base)<.001f,
+                    "native exact owner wear formula "+m.durabilityPerUse()+"/"+other.durabilityPerUse());
+            float before=m.normalDurabilityLeft(),peer=other.normalDurabilityLeft();
+            int oldHP=rat.HP;action(r,h,Kind.THROW_MISSILE,RatkingStarterSmoke.handle(r,h,m),rat.pos);
+            require(rat.HP<oldHP&&stones(h).quantity()==1&&Math.abs(stones(h).normalDurabilityLeft()-(before-expected))<.001f
+                    &&stones(p).quantity()==2&&stones(p).normalDurabilityLeft()==peer,
+                    "actual original landed stone and exact personal durable physical wear");
+            return stones(h).normalDurabilityLeft();
+        }
+        static Bundle exercise(CoopGeneratedRun r,int seat,int rank){
+            Rat target=prepare(r,seat);Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            train(r,h,rank);int center=target.pos;target.HP=1;
+            float normal=h.peekAttackDelay();int refunds=0,paid=0,N=rank==1?12:3;
+            for(int n=0;n<N;n++){
+                if(n>0)target=rat(r,center,1,false);
+                float spend=kill(r,h,p,target,38612L+n);
+                if(Math.abs(spend)<.001f)refunds++;
+                else if(Math.abs(spend-normal)<.001f)paid++;
+                else throw new AssertionError("non-native free or normal attack time "+spend);
+            }
+            require(refunds>0&&(rank==1?paid>0:paid==0),"native first rank RNG and second rank certainty "+refunds+"/"+paid);
+            Rat peerTarget=rat(r,center,1,false);float peerNormal=p.peekAttackDelay();
+            require(Math.abs(kill(r,p,h,peerTarget,62341L)-peerNormal)<.001f,"peer unranked kill never gets refund");
+            sleep(r,h,p,center,rank);
+            Rat projectile=rat(r,center,500,false);float remaining=wear(r,h,p,projectile,rank);
+            Bundle b=new Bundle();b.put("center",center);b.put("wear",remaining);b.put("projectile",projectile.id());return b;
+        }
+        /** Actual original ShadowClone diagnostic, without declaring that
+         * the separate crown or Rogue's Silent Steps unlock is shipped. */
+        static void cloneDiagnostic(CoopGeneratedRun r,int seat){
+            CoopRogueSmoke.ShadowCloneSmoke.fixture(r,seat);
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            // Native actor-only fixture for this previously unported raw
+            // talent; no new ordinary class/talent selection permission.
+            h.talents.get(1).put(Talent.SILENT_STEPS,2);
+            p.talents.get(1).put(Talent.SILENT_STEPS,0);
+            CoopRogueSmoke.ShadowCloneSmoke.spawn(r,h);
+            com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone.ShadowAlly clone=CoopRogueSmoke.ShadowCloneSmoke.clone(h);
+            require(clone!=null&&CoopParty.summonOwner(clone)==h,"actual bound original clone");
+            CoopTransitionSmoke.clearThreats(r);
+            int center=CoopWandAreaSmoke.blastCenter(r);
+            h.move(center-3);p.move(center+3);clone.move(center-2);
+            Actor.rebaseCoopActor(clone,200f);Buff.affect(h,Invisibility.class,60f);Buff.affect(p,Invisibility.class,60f);
+            Rat sleeper=rat(r,center,100,true);
+            Random.pushGenerator(48321L);
+            try{waits(r,h,12);}finally{Random.popGenerator();}
+            require(sleeper.state==sleeper.SLEEPING,"actual owner rank hides only the real clone at two tiles");
+            h.talents.get(1).put(Talent.SILENT_STEPS,0);p.talents.get(1).put(Talent.SILENT_STEPS,2);
+            Random.pushGenerator(65231L);
+            try{for(int n=0;n<16&&sleeper.state==sleeper.SLEEPING;n++)waits(r,h,1);}finally{Random.popGenerator();}
+            require(sleeper.state!=sleeper.SLEEPING,"real clone cannot borrow unrelated peer's Silent Steps");
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-ratking-pursuit-"),"0.3.2fix1",1006);
+            if(args[1].equals("cloneDiagnostic")){
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.ROGUE,HeroClass.ROGUE)){cloneDiagnostic(r,seat);}
+                System.out.println("PASS native Shadow Clone exact Silent Steps owner diagnostic seat="+seat);return;
+            }
+            int rank=Integer.parseInt(args[1]);String mode=args[2],path=args[3];
+            if(mode.equals("read")){
+                try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore st=new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(Paths.get(path));CoopGeneratedRun r=CoopGeneratedRun.restore(st.read())){
+                    for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                    CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                    Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];Bundle b=st.read().getBundle("pursuit");
+                    Rat projectile=(Rat)Actor.findById(b.getInt("projectile"));
+                    require(h.rawTalentPoints(PURSUIT)==rank&&p.rawTalentPoints(PURSUIT)==0&&stones(h).quantity()==1&&stones(p).quantity()==2
+                            &&Math.abs(stones(h).normalDurabilityLeft()-b.getFloat("wear"))<.001f&&projectile!=null,
+                            "fresh exact grouped rank, stone physical quantity and actual owner wear");
+                    projectile.HP=1;float normal=h.peekAttackDelay(),spent=kill(r,h,p,projectile,38612L);
+                    require(rank==2?Math.abs(spent)<.001f:Math.abs(spent)<.001f||Math.abs(spent-normal)<.001f,
+                            "actual native owner kill continues after fresh JVM");
+                }
+            }else{
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.RATKING,HeroClass.RATKING)){
+                    Bundle b=exercise(r,seat,rank),checkpoint=r.checkpoint();checkpoint.put("pursuit",b);
+                    try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore st=new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(Paths.get(path))){st.write(checkpoint);}
+                }
+            }
+            System.out.println("PASS original Rat King Pursuit seat="+seat+" rank="+rank+" "+mode);
         }
     }
 }

@@ -52,9 +52,11 @@ final class CoopNativeSpriteCatalog {
         @Override public void update(){
             super.update();aura.update();
         }
-        @Override public void draw(){
-            aura.camera=camera();aura.point(center());aura.scale.set(scale);aura.draw();
-            super.draw();
+        /** Game draws before the next update. A frame commit can replace
+         * the avatar, then a tween can move it before the following draw.
+         * Keep attached visuals coherent in both stages, not just in draw(). */
+        void syncAttachments(){
+            aura.camera=camera();aura.point(center());aura.scale.set(scale);
             if(overlay==null)return;
             // Original authored overlay is 16x16; align the live avatar width
             // and height (some heroes differ) at center and floor line.
@@ -65,7 +67,12 @@ final class CoopNativeSpriteCatalog {
             if(overlay.flipHorizontal!=flipHorizontal){
                 overlay.flipHorizontal=flipHorizontal;overlay.frame(overlay.frame());
             }
-            overlay.draw();
+        }
+        @Override public void draw(){
+            syncAttachments();
+            aura.draw();
+            super.draw();
+            if(overlay!=null)overlay.draw();
         }
         @Override public void destroy(){if(overlay!=null)overlay.destroy();aura.destroy();super.destroy();}
     }
@@ -163,6 +170,8 @@ final class CoopNativeSpriteCatalog {
             case "LandPiranhaSprite": return new Image(Assets.Sprites.LANDPIRANHA,0,0,16,15);
             case "LarvaSprite": return new Image(Assets.Sprites.LARVA,0,0,12,8);
             case "LotusSprite": return new Image(Assets.Sprites.LOTUS,0,0,19,16);
+            case "MimicCrocodileSprite": return new Image(Assets.Sprites.MIMIC_CROCODILE,0,0,16,16);
+            case "TapirCrocodileSprite": return new Image(Assets.Sprites.TAPIR_CROCODILE,0,0,16,16);
             case "MimicSprite": return new Image(Assets.Sprites.MIMIC,0,0,16,16);
             case "MonkMasterSprite": return new Image(Assets.Sprites.MONKMASTER,0,0,16,16);
             case "MonkSprite": return new Image(Assets.Sprites.MONK,0,0,15,14);

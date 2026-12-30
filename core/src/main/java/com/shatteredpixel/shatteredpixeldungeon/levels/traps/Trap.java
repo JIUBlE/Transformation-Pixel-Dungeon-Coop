@@ -50,7 +50,9 @@ public abstract class Trap implements Bundlable {
 
     public static boolean coopReclaimTypeSupported(Class<? extends Trap> type){
         return type==GrippingTrap.class||type==OozeTrap.class
-                ||type==BurningTrap.class||type==FrostTrap.class;
+                ||type==BurningTrap.class||type==FrostTrap.class
+                ||type==ShockingTrap.class||type==StormTrap.class||type==ToxicTrap.class
+                ||type==ConfusionTrap.class||type==CorrosionTrap.class||type==ChillingTrap.class;
     }
 
     public final boolean activateReclaimedForCoop(com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero owner){

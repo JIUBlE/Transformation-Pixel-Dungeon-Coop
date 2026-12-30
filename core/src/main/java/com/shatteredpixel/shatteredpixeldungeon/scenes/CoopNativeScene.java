@@ -984,7 +984,9 @@ public final class CoopNativeScene extends PixelScene {
     private boolean friendlyAim(JsonValue e){
         return shown!=null&&shown.getBoolean("friendlyFire",false)&&e.getInt("slot",-1)==1-session.slot&&"ACTIVE".equals(e.getString("life",""));
     }
-    private boolean automation(Kind k){return k!=null&&k.friendlyFireOption()|| k==Kind.STANDBY_ON||k==Kind.STANDBY_OFF||k==Kind.FOLLOW||k==Kind.CANCEL||k==Kind.TRANSITION||k==Kind.PIT_DESCENT||k==Kind.FINISH_RUN||k==Kind.START_ASCENT;}
+    // Consent is acknowledged immediately, not a normal actor event. A single
+    // return-boss vote can remain pending in the authority without changing the revision.
+    private static boolean automation(Kind k){return k!=null&&k.friendlyFireOption()|| k==Kind.STANDBY_ON||k==Kind.STANDBY_OFF||k==Kind.FOLLOW||k==Kind.CANCEL||k==Kind.TRANSITION||k==Kind.PIT_DESCENT||k==Kind.FINISH_RUN||k==Kind.START_ASCENT||k==Kind.START_RETURN_BOSS;}
     public JsonValue frame(){return shown;}
     public boolean send(Kind kind,int target,int amount){zapHandle=-1;clearPath();return sendInternal(kind,target,amount);}
     private boolean sendInternal(Kind kind,int target,int amount){
@@ -1411,6 +1413,8 @@ public final class CoopNativeScene extends PixelScene {
             if(im!=null){
                 for(JsonValue b:e.get("buffs"))if("SpectatorFreeze".equals(b.asString())){im.tint(0x3F3F3F,.65f);break;}
                 place(im,at,w);map.add(im);drawn.put(e.getInt("id"),im);
+                if(im instanceof CoopNativeSpriteCatalog.ReplicaImage)
+                    ((CoopNativeSpriteCatalog.ReplicaImage)im).syncAttachments();
             }
             else {
                 ColorBlock mark=new ColorBlock(8,8,e.getBoolean("hostile")?0xFFC87B5A:0xFF82A7B9);
@@ -1520,7 +1524,11 @@ public final class CoopNativeScene extends PixelScene {
             im.x+=(m.from%w-m.to%w)*TILE*rem;
             im.y+=(m.from/w-m.to/w)*TILE*rem;
             if(m.leap)im.y-=4*TILE*rem*(1-rem)*.65f;
-            if(im instanceof CoopNativeSpriteCatalog.ReplicaImage)((CoopNativeSpriteCatalog.ReplicaImage)im).moving(rem>0);
+            if(im instanceof CoopNativeSpriteCatalog.ReplicaImage){
+                CoopNativeSpriteCatalog.ReplicaImage replica=(CoopNativeSpriteCatalog.ReplicaImage)im;
+                replica.moving(rem>0);
+                replica.syncAttachments();
+            }
             if(rem<=0)iter.remove();
         }
     }
@@ -1959,7 +1967,10 @@ public final class CoopNativeScene extends PixelScene {
                         ||!visibleToSelf(shown,npc.getInt("cell"))||!near(current.getInt("cell"),npc.getInt("cell"),shown.getInt("width"))){
                     notice="店主或队伍状态已变化，请重新确认";return;
                 }
-                if(send(Kind.START_RETURN_BOSS,id,0))notice="同意挑战，等待另一位队员";
+                // The shared vote HUD is authoritative. A persistent local
+                // "waiting for teammate" notice would become stale upon the
+                // other player's commit, withdrawal, movement or disconnect.
+                send(Kind.START_RETURN_BOSS,id,0);
             }
         });
     }

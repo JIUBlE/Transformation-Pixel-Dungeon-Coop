@@ -99,7 +99,7 @@ jobs:
           - scope: tower-shared-native
             tasks: ":core:runCoopTowerChainShadowThiefSmoke :core:runCoopTowerMechanicalFistSmoke"
           - scope: tower-native-mirror
-            tasks: ":core:runCoopTowerPrismaticSourceSmoke"
+            tasks: ":core:runCoopTowerPrismaticSourceSmoke :core:runCoopTowerCrocodileSmoke :core:runCoopTowerTapirSmoke"
           - scope: slime-water-closed-diagnostic
             tasks: ":core:runCoopRapidWaterReclaimSmoke"
           - scope: native-virtual-equipment

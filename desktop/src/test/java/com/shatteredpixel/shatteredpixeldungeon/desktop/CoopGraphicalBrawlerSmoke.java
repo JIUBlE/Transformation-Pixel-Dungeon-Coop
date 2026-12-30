@@ -1267,6 +1267,207 @@ public final class CoopGraphicalBrawlerSmoke {
             },config);
         }
     }
+    /** Genuine two-seat D20 return merchant menu, using live map and window
+     * pointer events rather than directly invoking submit or option handlers. */
+    public static final class GreatShoperConsentGraphicalSmoke {
+        static JsonValue actor(JsonValue f,String type){
+            for(JsonValue e:f.get("entities"))if(type.equals(e.getString("type")))return e;
+            return null;
+        }
+        static boolean vote(JsonValue f,int seat){return f.getBoolean(seat==0?"firstReturnBossVote":"secondReturnBossVote");}
+        static boolean buff(JsonValue f,int seat,String name){
+            for(JsonValue b:hero(f,seat).get("buffs"))if(name.equals(b.asString()))return true;
+            return false;
+        }
+        static WndOptions dialog(CoopNativeScene scene){
+            for(com.watabou.noosa.Gizmo g:scene.members)if(g instanceof WndOptions){
+                WndOptions w=(WndOptions)g;
+                for(com.shatteredpixel.shatteredpixeldungeon.ui.Button button:w.agentMinCliOptionButtons())
+                    if("coop.return.shopkeeper.start".equals(button.agentMinControlId()))return w;
+            }
+            return null;
+        }
+        static com.shatteredpixel.shatteredpixeldungeon.ui.Button option(WndOptions w,boolean agree){
+            String id="coop.return.shopkeeper."+(agree?"start":"decline"),name=agree?"同意挑战":"撤回同意";
+            for(com.shatteredpixel.shatteredpixeldungeon.ui.Button b:w.agentMinCliOptionButtons())if(id.equals(b.agentMinControlId())){
+                check(name.equals(b.agentMinControlText())&&b.isVisible()&&b.isActive()&&w.agentMinCliOptionCurrent(b),
+                        "actual enabled native return consent option "+name);
+                return b;
+            }
+            throw new AssertionError("missing actual return consent option "+name);
+        }
+        static void click(WndOptions w,boolean agree){
+            com.shatteredpixel.shatteredpixeldungeon.ui.Button b=option(w,agree);
+            com.watabou.utils.Point pt=b.camera().cameraToScreen(b.left()+b.width()/2f,b.top()+b.height()/2f);
+            check(pt.x>=0&&pt.x<Game.width&&pt.y>=0&&pt.y<Game.height,"actual rendered return consent button center");
+            com.watabou.input.PointerEvent.addPointerEvent(new com.watabou.input.PointerEvent(pt.x,pt.y,63,
+                    com.watabou.input.PointerEvent.Type.DOWN,com.watabou.input.PointerEvent.LEFT));
+            com.watabou.input.PointerEvent.addPointerEvent(new com.watabou.input.PointerEvent(pt.x,pt.y,63,
+                    com.watabou.input.PointerEvent.Type.UP,com.watabou.input.PointerEvent.LEFT));
+        }
+        static void sprite(CoopNativeScene scene,JsonValue e,String type,float width,float height)throws Exception{
+            check(e!=null&&type.equals(e.getString("spriteType")),"genuine original return encounter sprite type "+type);
+            java.util.Map<?,?> drawn=(java.util.Map<?,?>)field("drawn").get(scene);
+            Object object=drawn.get(e.getInt("id"));
+            check(object instanceof com.watabou.noosa.Image&&((com.watabou.noosa.Image)object).visible
+                    &&((com.watabou.noosa.Image)object).width==width&&((com.watabou.noosa.Image)object).height==height,
+                    "actual original visible sprite frame, not fallback marker "+type);
+            check(rendered(),"actual nonempty GL framebuffer");
+        }
+        static void authority(Path room,int initiator)throws Exception{
+            String checkpoint=System.getenv("TPD_RETURN_BOSS_CHECKPOINT");
+            check(checkpoint!=null&&java.nio.file.Files.isRegularFile(Paths.get(checkpoint).resolve("coop-room-v1.dat")),
+                    "explicit newly generated controlled D24 checkpoint");
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),room,"0.3.2fix1",1006);
+            try(CoopGeneratedRun r=com.shatteredpixel.shatteredpixeldungeon.actors.CoopYogBossSmoke.restore(Paths.get(checkpoint));
+                CoopNativeServer server=new CoopNativeServer(0,System.getenv("TPD_NATIVE_SLOT0_TOKEN"),System.getenv("TPD_NATIVE_SLOT1_TOKEN"))){
+                int id=com.shatteredpixel.shatteredpixeldungeon.actors.CoopHuntressSmoke.GreatShoperConsentSmoke.prepare(r,initiator);
+                check(id>0&&!r.floor.locked&&r.party.ascending()&&r.party.amuletHolder()==initiator,
+                        "actual eligible native optional encounter reached on return");
+                System.out.println("native authority listening on 127.0.0.1:"+server.port()+" (loopback plaintext)");
+                server.serve(r);
+            }
+        }
+        public static void main(String[] args)throws Exception{
+            if("authority".equals(args[0])){authority(Paths.get(args[1]),Integer.parseInt(args[2]));return;}
+            if("ack-classifier".equals(args[0])){
+                // Headless check of the exact production acknowledgement path;
+                // the actual scene/UI event processing is tested by the GL case.
+                Method m=CoopNativeScene.class.getDeclaredMethod("automation",Kind.class);m.setAccessible(true);
+                check((Boolean)m.invoke(null,Kind.START_RETURN_BOSS)&&(Boolean)m.invoke(null,Kind.CANCEL)
+                        &&!(Boolean)m.invoke(null,Kind.WAIT)&&!(Boolean)m.invoke(null,Kind.CELL),
+                        "vote ack is immediate, real gameplay actions still require a native event");
+                System.out.println("PASS return consent ack classifier (headless, not GL)");return;
+            }
+            int port=Integer.parseInt(args[0]),slot=Integer.parseInt(args[1]),initiator=Integer.parseInt(args[3]);
+            Path root=Paths.get(args[2]),profile=root.resolve("profile-"+slot);java.nio.file.Files.createDirectories(profile);
+            String token=System.getenv("TPD_GRAPHICAL_TEST_TOKEN");check(token!=null&&token.matches("[0-9a-f]{64}"),"ephemeral graphical token");
+            String base=profile.toAbsolutePath()+File.separator;Game.version="0.3.2fix1";Game.versionCode=1006;
+            SPDSettings.set(new Lwjgl3Preferences(new Lwjgl3FileHandle(base+SPDSettings.DEFAULT_PREFS_FILE,Files.FileType.Absolute)));
+            FileUtils.setDefaultFileProperties(Files.FileType.Absolute,base);
+            Lwjgl3ApplicationConfiguration config=new Lwjgl3ApplicationConfiguration();config.setTitle("Coop native return merchant seat "+slot);
+            if("1".equals(System.getenv("TPD_GRAPHICAL_PORTRAIT")))config.setWindowedMode(360,720);else config.setWindowedMode(900,600);
+            config.setPreferencesConfig(base,Files.FileType.Absolute);config.disableAudio(true);config.setForegroundFPS(30);
+            Field pending=field("pending");
+            new Lwjgl3Application(new ShatteredPixelDungeon(new DesktopPlatformSupport(){@Override public void updateSystemUI(){}}){
+                final long deadline=System.nanoTime()+120_000_000_000L;
+                final String prefix="game-D20-greatshoper-consent-"+initiator+"-";
+                int phase=0,frames=0,id=-1,a=-1,b=-1,gold,ash;long revision,epoch,generation;float time;
+                @Override public void create(){super.create();CoopNativeScene.connect("127.0.0.1",port,"",slot,token);}
+                boolean settled(){return ++frames>=5;}
+                void next(int p){phase=p;frames=0;}
+                void capturePhase(String name)throws Exception{capture(root,prefix+name+"-seat-"+slot);marker(root,"return-boss-"+name+"-"+slot,"ok");}
+                void unchanged(JsonValue f){
+                    check(f.getInt("depth")==20&&f.getBoolean("ascending")&&f.getInt("amuletHolder")==initiator
+                            &&f.getLong("floorGeneration")==generation&&f.getLong("inputEpoch")==epoch
+                            &&f.getLong("revision")==revision&&Math.abs(f.getFloat("decisionTime")-time)<.001f
+                            &&f.getInt("gold")==gold&&f.getInt("ashCredits")==ash
+                            &&hero(f,0).getInt("cell")==a&&hero(f,1).getInt("cell")==b
+                            &&f.getInt("returnBossId")==id&&actor(f,"ShopBoss")!=null&&actor(f,"GreatShoper")==null
+                            &&!buff(f,0,"GoldCurse")&&!buff(f,1,"GoldCurse")&&!buff(f,0,"LockedFloor")&&!buff(f,1,"LockedFloor"),
+                            "single vote or withdrawal cannot spend time, gold, ash or alter native floor, position, or curse");
+                }
+                void open(CoopNativeScene scene,JsonValue f)throws Exception{
+                    check(dialog(scene)==null,"no stale consent modal");
+                    JsonValue npc=actor(f,"ShopBoss");
+                    check(npc!=null&&near(hero(f,slot).getInt("cell"),npc.getInt("cell"),f.getInt("width")),
+                            "own real visible merchant is adjacent");
+                    ShadowCloneCommandGraphicalSmoke.pointer(scene,npc.getInt("cell"),f);
+                    frames=0;
+                }
+                @Override public void render(){
+                    super.render();
+                    try{
+                        check(System.nanoTime()<deadline,"return merchant GL timeout seat="+slot+" phase="+phase);
+                        if(phase==99){if(java.nio.file.Files.exists(root.resolve("stop")))com.badlogic.gdx.Gdx.app.exit();return;}
+                        if(!(Game.scene() instanceof CoopNativeScene))return;
+                        CoopNativeScene scene=(CoopNativeScene)Game.scene();JsonValue f=scene.frame();
+                        if(f==null||f.getBoolean("paused"))return;
+                        CoopNativeClient client=(CoopNativeClient)field("client").get(scene);
+                        JsonValue latest=client.latest();
+                        boolean ready=pending.getLong(scene)<0&&client.ready()&&latest!=null
+                                &&latest.getLong("revision")==f.getLong("revision")&&latest.getLong("inputEpoch")==f.getLong("inputEpoch")
+                                &&latest.getInt("returnBossId")==f.getInt("returnBossId")
+                                &&vote(latest,0)==vote(f,0)&&vote(latest,1)==vote(f,1);
+                        WndOptions w=dialog(scene);
+                        if(phase==0&&ready){
+                            JsonValue npc=actor(f,"ShopBoss");
+                            if(npc==null||f.getInt("returnBossId")!=npc.getInt("id")||!settled())return;
+                            id=npc.getInt("id");a=hero(f,0).getInt("cell");b=hero(f,1).getInt("cell");gold=f.getInt("gold");ash=f.getInt("ashCredits");
+                            revision=f.getLong("revision");epoch=f.getLong("inputEpoch");generation=f.getLong("floorGeneration");time=f.getFloat("decisionTime");
+                            check(!vote(f,0)&&!vote(f,1),"both actual native initial votes off");unchanged(f);
+                            sprite(scene,npc,"ShopkeeperSprite",14f,14f);
+                            open(scene,f);next(1);return;
+                        }
+                        if(phase==1&&w!=null){
+                            if(!settled())return;option(w,true);option(w,false);
+                            check(rendered(),"actual consent modal GL framebuffer");capturePhase("menu");next(2);return;
+                        }
+                        if(phase==2&&both(root,"return-boss-menu")&&ready&&w!=null){
+                            click(w,slot==initiator);next(3);return;
+                        }
+                        if(phase==3&&ready&&w==null&&vote(f,initiator)&&!vote(f,1-initiator)){
+                            if(!settled())return;unchanged(f);
+                            check(FriendlyFireGraphicalSmoke.hud(scene).contains("店主挑战"),"actual shared HUD displays pending return consent");
+                            capturePhase("one");next(4);return;
+                        }
+                        if(phase==4&&both(root,"return-boss-one")&&ready){
+                            if(slot==initiator){open(scene,f);next(5);}else next(6);
+                            return;
+                        }
+                        if(phase==5&&ready&&w!=null){
+                            if(!settled())return;click(w,false);next(6);return;
+                        }
+                        if(phase==6&&ready&&w==null&&!vote(f,0)&&!vote(f,1)){
+                            if(!settled())return;unchanged(f);
+                            check(!FriendlyFireGraphicalSmoke.hud(scene).contains("店主挑战")&&!FriendlyFireGraphicalSmoke.hud(scene).contains("等待另一位队员"),"actual shared HUD removes withdrawn consent");
+                            capturePhase("withdrawn");next(7);return;
+                        }
+                        if(phase==7&&both(root,"return-boss-withdrawn")&&ready){
+                            if(slot==initiator){open(scene,f);next(8);}else next(9);
+                            return;
+                        }
+                        if(phase==8&&ready&&w!=null){
+                            if(!settled())return;click(w,true);next(9);return;
+                        }
+                        if(phase==9&&ready&&w==null&&vote(f,initiator)&&!vote(f,1-initiator)){
+                            if(!settled())return;unchanged(f);capturePhase("renewed");next(10);return;
+                        }
+                        if(phase==10&&both(root,"return-boss-renewed")&&ready){
+                            if(slot!=initiator){open(scene,f);next(11);}else next(12);
+                            return;
+                        }
+                        if(phase==11&&ready&&w!=null){
+                            if(!settled())return;click(w,true);next(12);return;
+                        }
+                        if(phase==12&&ready&&w==null&&actor(f,"GreatShoper")!=null){
+                            if(!settled())return;
+                            JsonValue boss=f.get("boss"),body=actor(f,"GreatShoper");
+                            check(f.getInt("depth")==20&&f.getLong("floorGeneration")==generation&&f.getLong("revision")>revision
+                                    &&f.getInt("returnBossId")==-1&&actor(f,"ShopBoss")==null&&!vote(f,0)&&!vote(f,1)
+                                    &&f.getInt("ashCredits")==ash&&f.getInt("amuletHolder")==initiator
+                                    &&hero(f,0).getInt("cell")==a&&hero(f,1).getInt("cell")==b
+                                    &&buff(f,0,"GoldCurse")&&buff(f,1,"GoldCurse")&&buff(f,0,"LockedFloor")&&buff(f,1,"LockedFloor")
+                                    &&boss!=null&&!boss.isNull()&&boss.getInt("maxHp")==1500,
+                                    "actual two-seat original boss entry, both native locks/curses, no displacement or premature ash");
+                            sprite(scene,body,"GreatShoperSprite",15f,16f);
+                            com.shatteredpixel.shatteredpixeldungeon.ui.RenderedTextBlock hud=(com.shatteredpixel.shatteredpixeldungeon.ui.RenderedTextBlock)field("bossStatus").get(scene);
+                            check(hud.text().contains("/1500")&&!FriendlyFireGraphicalSmoke.hud(scene).contains("店主挑战")
+                                    &&!FriendlyFireGraphicalSmoke.hud(scene).contains("等待另一位队员"),
+                                    "actual original boss health and consumed consent HUD");
+                            capturePhase("entered");next(13);return;
+                        }
+                        if(phase==13&&both(root,"return-boss-entered")&&client.rttMillis()>=0){
+                            marker(root,"seat-"+slot+".done",f.getString("stream")+" "+a+" "+b+" "+slot+" "+f.getLong("revision")+" "+client.rttMillis());
+                            System.out.println("PASS actual GL native D20 return merchant consent/withdraw/renew/entry seat="+slot+" initiator="+initiator);
+                            next(99);
+                        }
+                    }catch(Throwable e){e.printStackTrace();System.exit(2);}
+                }
+            },config);
+        }
+    }
+
     /** Actual two independent GL clients, authentic native Tower replicas.
      * Mixed original classes, original atlas tiles/tints and Myriad overlay. */
     public static final class TowerReplicaAppearanceGraphicalSmoke {

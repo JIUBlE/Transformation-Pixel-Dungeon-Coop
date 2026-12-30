@@ -1372,6 +1372,12 @@ public final class CoopConsumableSmoke {
                 if(mode.equals("chain-protection")){
                     TowerChainShadowThiefSmoke.warProtect(party,battle);return;
                 }
+                if(mode.equals("crocodile-protection")){
+                    TowerCrocodileSmoke.warProtect(party,battle);return;
+                }
+                if(mode.equals("tapir-protection")){
+                    TowerTapirSmoke.warProtect(party,battle);return;
+                }
                 if(burnProtection){
                     verifyProtectedBurning(party,battle,priorBurn,burnable);return;
                 }
@@ -5913,6 +5919,369 @@ public final class CoopConsumableSmoke {
                     first(!mode.equals("mirror"));if(mode.equals("cache-write")){exchangeBeforeSave();save(path);}else if(mode.equals("write"))save(path);else if(mode.equals("switch"))switchOwner();
                     else if(mode.equals("attack")||mode.equals("mirror"))attackCopy(mode.equals("mirror"));else timer();
                 }}
+            }finally{if(party!=null)party.close();Actor.clear();Dungeon.hero=null;Dungeon.level=null;}
+        }
+    }
+
+    /** Real native natural crocodile / unfiltered Myriad echo variant, private
+     * target ambush and persisted exact hostile bleeding. */
+    public static final class TowerCrocodileSmoke {
+        public static CoopParty party;
+        public static CoopFloorDriver driver;
+        public static com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.MimicCrocodile crocodile;
+        private static int seat;
+        public static CoopParty networkParty(){return party;}
+        public static int networkActor(){return crocodile.id();}
+        private static boolean free(int c){return TowerChaosSmoke.free(c)&&Dungeon.level.heaps.get(c)==null;}
+        private static Hero target(){return party.heroes()[seat];}
+        private static Hero peer(){return party.heroes()[1-seat];}
+        public static void prepare(int first,boolean echo,boolean mixed)throws Exception{
+            seat=first;TowerChaosSmoke.generation(com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerChaosController.Event.FORESIGHT);
+            party=TowerChaosSmoke.party;driver=TowerChaosSmoke.driver;
+            for(int n=0;n<4096;n++){
+                com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob m=echo?
+                        com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerMobRules.createMyriadEcho():
+                        com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerMobRules.createNaturalSpawn();
+                if(m.getClass()==com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.MimicCrocodile.class){
+                    crocodile=(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.MimicCrocodile)m;break;
+                }
+            }
+            check(crocodile!=null&&(!echo||crocodile.HT==1&&crocodile.HP==1&&crocodile.EXP==0
+                    &&crocodile.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MyriadEcho.class)!=null),
+                    "actual native unfiltered natural or original echo factory");
+            int c=-1,near=-1,far=-1;
+            outer:for(int i=0;i<Dungeon.level.length();i++)if(free(i))
+                for(int off:com.watabou.utils.PathFinder.NEIGHBOURS8)if(free(i+off)){
+                    c=i;near=i+off;break outer;
+                }
+            check(c>=0,"actual native crocodile attack geometry");
+            for(int i=0;i<Dungeon.level.length();i++)if(free(i)&&Dungeon.level.distance(i,c)>12){far=i;break;}
+            check(far>=0,"actual remote peer");
+            for(Hero h:party.heroes()){
+                h.HP=h.HT=500;h.belongings.armor=null; // controlled fixture, no armor DR for exact native 60 damage
+            }
+            // Native first hit must be guaranteed even with deliberately high evasion.
+            java.lang.reflect.Field defense=Hero.class.getDeclaredField("defenseSkill");defense.setAccessible(true);
+            defense.setInt(target(),10000);
+            crocodile.pos=c;target().pos=near;peer().pos=far;
+            Dungeon.level.mobs.add(crocodile);Actor.add(crocodile);
+            crocodile.postpone(1f);crocodile.aggro(target());
+            if(mixed){
+                // Existing stronger native self bleed fixture. Its identity must
+                // NOT be credited with the crocodile's later additive strength.
+                Bleeding b=Buff.affect(target(),Bleeding.class);b.setFromCast(100f,null,target());b.postpone(4f);
+            }
+            party.refreshVision();
+            check(crocodile.isLurking(),"native lurking opening before first actual attack");
+            for(int s=0;s<2;s++)for(CoopWorldJournal.Entity e:driver.journal().snapshot(s).entities)
+                check(e.id!=crocodile.id(),"native hidden crocodile has no target capability in either world frame");
+        }
+        private static void due(Actor wanted){
+            for(int n=0;n<2000&&driver.due()!=wanted;n++)TowerChaosSmoke.step();
+            check(driver.due()==wanted,"actual native named actor due "+wanted.getClass().getSimpleName());
+        }
+        private static void attack(boolean mixed)throws Exception{
+            due(crocodile);Hero h=target(),p=peer();
+            int hp=h.HP,ph=p.HP;long taken=party.combatStats().run(seat).taken,dealt=party.combatStats().run(seat).dealt;
+            float when=Actor.absoluteTime()+crocodile.cooldown();
+            check(driver.advanceOne()==CoopFloorDriver.Result.ADVANCED&&Actor.absoluteTime()==when,
+                    "real native crocodile actor attack and clock");
+            int loss=hp-h.HP;
+            Bleeding b=h.buff(Bleeding.class);
+            check(loss==60&&b!=null&&b.level()==(mixed?120f:50f)&&!crocodile.isLurking()
+                    &&h.buff(Cripple.class)!=null&&p.HP==ph&&p.buff(Bleeding.class)==null&&p.buff(Cripple.class)==null,
+                    "actual first native 60-hit, half-loss bleed plus 20 strength and cripple only actual Hero, loss="+loss+
+                            " bleed="+(b==null?-1:b.level()));
+            check(b.responsibleChar(h)==(mixed?null:crocodile)&&party.combatStats().run(seat).taken-taken==60
+                    &&party.combatStats().run(seat).dealt==dealt,"exact enemy vs mixed provenance and native damage accounting");
+            party.refreshVision();
+            for(int s=0;s<2;s++){
+                CoopWorldJournal.Entity found=null;
+                for(CoopWorldJournal.Entity e:driver.journal().snapshot(s).entities)if(e.id==crocodile.id())found=e;
+                check(found!=null&&found.summonOwnerSlot==-1&&found.hostile&&"MimicCrocodileSprite".equals(found.spriteType),
+                        "committed native revealed actor and original sprite");
+            }
+            // Isolate the first native bleed tick, not its timing/damage.
+            crocodile.postpone(75f);
+            System.out.println("PASS original native Crocodile ambush seat="+seat+" damage="+loss+" bleed="+b.level()+" mixed="+mixed);
+        }
+        private static void normal()throws Exception{
+            Hero h=target();h.buff(Bleeding.class).detach();
+            java.lang.reflect.Field defense=Hero.class.getDeclaredField("defenseSkill");defense.setAccessible(true);defense.setInt(h,0);
+            Actor.rebaseCoopActor(crocodile,0f);crocodile.aggro(h);due(crocodile);
+            int hp=h.HP;
+            check(driver.advanceOne()==CoopFloorDriver.Result.ADVANCED,"actual second native crocodile attack");
+            int loss=hp-h.HP;Bleeding b=h.buff(Bleeding.class);
+            check(loss>=20&&loss<=30&&b!=null&&b.level()==Math.max(1,Math.round(loss*.5f))
+                    &&b.responsibleChar(h)==crocodile&&!crocodile.isLurking(),
+                    "actual ordinary native hit after reveal never gets ambush bonus, damage="+loss);
+            crocodile.postpone(75f);tick(false);
+        }
+        private static void downed()throws Exception{
+            Hero h=target(),p=peer();party.defeat(h);party.refreshVision();
+            due(crocodile);check(driver.advanceOne()==CoopFloorDriver.Result.ADVANCED
+                    &&party.incapacitated(h)&&h.buff(Bleeding.class)==null&&h.buff(Cripple.class)==null
+                    &&crocodile.isLurking(),"actual native downed victim not attacked or revealed");
+            int near=-1;for(int off:com.watabou.utils.PathFinder.NEIGHBOURS8)if(free(crocodile.pos+off)){near=crocodile.pos+off;break;}
+            check(near>=0,"actual alternate living target geometry");
+            p.pos=near;seat=1-seat;crocodile.aggro(p);party.refreshVision();
+            attack(false);tick(false);
+        }
+        static void warProtect(CoopParty p,WarBattleController battle)throws Exception{
+            party=TowerChaosSmoke.party=p;driver=TowerChaosSmoke.driver=new CoopFloorDriver(p);
+            TowerChaosSmoke.tower=(com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerLevel)Dungeon.level;
+            for(int s=0;s<2;s++){
+                Hero h=p.heroes()[s];int c=-1;
+                for(int off:com.watabou.utils.PathFinder.NEIGHBOURS8)if(free(h.pos+off)){c=h.pos+off;break;}
+                check(c>=0,"actual legal protected commander geometry");
+                crocodile=new com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.MimicCrocodile();crocodile.pos=c;
+                Dungeon.level.mobs.add(crocodile);Actor.add(crocodile);crocodile.aggro(h);party.refreshVision();due(crocodile);
+                int hp=h.HP;check(driver.advanceOne()==CoopFloorDriver.Result.ADVANCED&&h.HP==hp&&h.buff(Bleeding.class)==null
+                        &&h.buff(Cripple.class)==null&&com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.source(h)==battle,
+                        "actual native Crocodile cannot harm or bleed original protected War commander seat="+s);
+                crocodile.destroyWithoutRewards();
+            }
+            System.out.println("PASS native two actual War commander leases prevent Crocodile attack and bleeding");
+        }
+        private static void tick(boolean mixed)throws Exception{
+            Hero h=target(),p=peer();Bleeding b=h.buff(Bleeding.class);check(b!=null,"actual pending native bleed actor");
+            due(b);int hp=h.HP,ph=p.HP;
+            long taken=party.combatStats().run(seat).taken,other=party.combatStats().run(seat).otherLoss;
+            float level=b.level(),clock=Actor.absoluteTime()+b.cooldown();
+            check(driver.advanceOne()==CoopFloorDriver.Result.ADVANCED&&Actor.absoluteTime()==clock,"actual due native bleeding tick");
+            int loss=hp-h.HP;
+            check(loss>0&&loss==Math.round(b.level())&&b.level()>=level/2f&&b.level()<=level
+                    &&p.HP==ph&&party.combatStats().run(seat).taken-taken==(mixed?0:loss)
+                    &&party.combatStats().run(seat).otherLoss-other==(mixed?loss:0),
+                    "native actual decaying mixed/hostile bleed and correct output/taken stats");
+            System.out.println("PASS real native bleed tick seat="+seat+" damage="+loss+" source="+(mixed?"mixed":"crocodile"));
+        }
+        private static void save(java.nio.file.Path path)throws Exception{
+            java.util.Map<Integer,com.shatteredpixel.shatteredpixeldungeon.levels.Level> levels=new java.util.HashMap<>();
+            levels.put(Dungeon.depth,Dungeon.level);
+            com.watabou.utils.Bundle b=new com.watabou.utils.Bundle();
+            b.put("game",Dungeon.coopGameBundle());b.put("peer",party.heroes()[1]);b.put("floor",Dungeon.level);
+            b.put("party",party.checkpoint(levels));b.put("schedule",Actor.coopSchedule());b.put("driver",driver.checkpoint());
+            b.put("rng",com.watabou.utils.Random.coopBaseState());b.put("actor",crocodile.id());
+            b.put("bleed",target().buff(Bleeding.class).id());b.put("level",target().buff(Bleeding.class).level());
+            b.put("time",Actor.absoluteTime());b.put("clock",target().buff(Bleeding.class).cooldown());
+            try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore store=new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(path)){store.write(b);}
+        }
+        private static void restore(java.nio.file.Path path)throws Exception{
+            try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore store=new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(path)){
+                com.watabou.utils.Bundle b=store.read();Dungeon.restoreCoopGameBundle(b.getBundle("game"));
+                Hero peer=(Hero)b.get("peer");peer.enableIndependentQuickSlots();
+                com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerLevel floor=(com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerLevel)b.get("floor");
+                java.util.Map<Integer,com.shatteredpixel.shatteredpixeldungeon.levels.Level> levels=new java.util.HashMap<>();
+                levels.put(Dungeon.depth,floor);Dungeon.installCoopRestoredLevel(floor,peer);
+                party=TowerChaosSmoke.party=CoopParty.restoreCheckpoint(floor,Dungeon.hero,peer,b.getBundle("party"),b.getBundle("schedule"),levels);
+                driver=TowerChaosSmoke.driver=new CoopFloorDriver(party,null,b.getBundle("driver"));
+                TowerChaosSmoke.tower=floor;
+                party.inputs().setConnected(0,true);party.inputs().setConnected(1,true);
+                com.watabou.utils.Random.restoreCoopBase(b.getLong("rng"));
+                crocodile=(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.MimicCrocodile)Actor.findById(b.getInt("actor"));
+                Bleeding bleed=target().buff(Bleeding.class);
+                check(crocodile!=null&&!crocodile.isLurking()&&bleed!=null&&bleed.id()==b.getInt("bleed")
+                        &&bleed.responsibleChar(target())==crocodile&&bleed.level()==b.getFloat("level")
+                        &&bleed.cooldown()==b.getFloat("clock")&&Actor.absoluteTime()==b.getFloat("time"),
+                        "fresh JVM exact revealed native actor, hostile bleed source, strength and native clock");
+                // Restore controlled HP fixture after validating original
+                // serialization; native load recalculates maximum from level.
+                for(Hero h:party.heroes())h.HP=h.HT=500;
+                tick(false);
+            }
+        }
+        public static void main(String[] args)throws Exception{
+            String mode=args[0];seat=Integer.parseInt(args[1]);boolean echo=Boolean.parseBoolean(args[2]);
+            java.nio.file.Path path=Paths.get(args[3]);
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-native-crocodile-"),"0.3.2fix1",1006);
+            try{
+                if(mode.equals("read"))restore(path);
+                else{
+                    boolean mixed=mode.equals("mixed");
+                    prepare(seat,echo,mixed);
+                    if(mode.equals("downed"))downed();
+                    else{
+                        attack(mixed);
+                        if(mode.equals("write"))save(path);
+                        else if(mode.equals("normal"))normal();
+                        else tick(mixed);
+                    }
+                }
+            }finally{if(party!=null)party.close();Actor.clear();Dungeon.hero=null;Dungeon.level=null;}
+        }
+    }
+
+    /** Native rare Tapir from actual natural pool, never a fabricated
+     * Myriad Echo (the original echo factory only includes ordinary Croc). */
+    public static final class TowerTapirSmoke {
+        public static CoopParty party;
+        public static CoopFloorDriver driver;
+        private static com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.TapirCrocodile tapir;
+        private static int seat;
+        public static CoopParty networkParty(){return party;}
+        public static int networkActor(){return tapir.id();}
+        private static Hero target(){return party.heroes()[seat];}
+        private static Hero peer(){return party.heroes()[1-seat];}
+        private static boolean free(int c){return TowerChaosSmoke.free(c)&&Dungeon.level.heaps.get(c)==null&&!Dungeon.level.solid[c];}
+        public static void prepare(int first)throws Exception{
+            seat=first;TowerChaosSmoke.generation(com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerChaosController.Event.FORESIGHT);
+            party=TowerChaosSmoke.party;driver=TowerChaosSmoke.driver;
+            for(int i=0;i<8192;i++){
+                com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob m=com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerMobRules.createNaturalSpawn();
+                if(m instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.TapirCrocodile){
+                    tapir=(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.TapirCrocodile)m;break;
+                }
+            }
+            check(tapir!=null&&tapir.HT==100,"actual original natural rare tapir factory");
+            int c=-1,near=-1,far=-1;
+            outer:for(int i=0;i<Dungeon.level.length();i++)if(free(i))
+                for(int off:com.watabou.utils.PathFinder.NEIGHBOURS8)if(free(i+off)&&free(i+2*off)
+                        &&Dungeon.level.distance(i,i+2*off)==2
+                        &&new com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica(i,i+2*off,
+                        com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica.MAGIC_BOLT).collisionPos==i+2*off){
+                    c=i;near=i+2*off;break outer;
+                }
+            check(c>=0,"real original ranged magic line distance two");
+            for(int i=0;i<Dungeon.level.length();i++)if(free(i)&&Dungeon.level.distance(i,c)>12){far=i;break;}
+            check(far>=0,"real distant unseen peer");
+            for(Hero h:party.heroes()){h.HP=h.HT=500;h.belongings.armor=null;}
+            java.lang.reflect.Field defense=Hero.class.getDeclaredField("defenseSkill");defense.setAccessible(true);defense.setInt(target(),10000);
+            tapir.pos=c;target().pos=near;peer().pos=far;Dungeon.level.mobs.add(tapir);Actor.add(tapir);
+            tapir.postpone(1f);tapir.aggro(target());party.refreshVision();
+            check(tapir.isLurking()&&tapir.canRangedAttack(target()),"actual original hidden ranged opening");
+            for(int s=0;s<2;s++)for(CoopWorldJournal.Entity e:driver.journal().snapshot(s).entities)
+                check(e.id!=tapir.id(),"actual hidden tapir has no target capability");
+        }
+        private static void step(){
+            Actor due=driver.due();check(due!=null,"native Tapir world step");
+            if(due==target()&&target().paralysed>0){
+                check(driver.advanceOne()==CoopFloorDriver.Result.ADVANCED,"actual native controlled sleeping owner turn");
+            }else TowerChaosSmoke.step();
+        }
+        private static void due(Actor a){
+            for(int n=0;n<3000&&driver.due()!=a;n++)step();
+            check(driver.due()==a,"actual due native "+a.getClass().getSimpleName());
+        }
+        private static void first()throws Exception{
+            due(tapir);Hero h=target(),p=peer();int hp=h.HP,ph=p.HP;long taken=party.combatStats().run(seat).taken;
+            float clock=Actor.absoluteTime()+tapir.cooldown();
+            check(driver.advanceOne()==CoopFloorDriver.Result.ADVANCED&&Actor.absoluteTime()==clock&&tapir.cooldown()==1f,
+                    "actual native ranged magic exactly one turn");
+            check(hp-h.HP==60&&h.buff(MagicalSleep.class)!=null&&h.paralysed>0
+                    &&h.buff(Bleeding.class)==null&&p.HP==ph&&p.buff(MagicalSleep.class)==null
+                    &&party.combatStats().run(seat).taken-taken==60&&!tapir.isLurking(),
+                    "actual original guaranteed ranged60 and only victim native sleep with enemy attribution");
+            System.out.println("PASS original rare Tapir actual ranged 60, one-turn, real native sleep seat="+seat);
+        }
+        private static void sleepTick()throws Exception{
+            Hero h=target(),p=peer();MagicalSleep sleep=h.buff(MagicalSleep.class);
+            check(sleep!=null&&h.paralysed>0,"actual target still magically asleep");
+            tapir.postpone(50f);due(sleep);int hp=h.HP,ph=p.HP;
+            long spent=h.actionSpendCount();float when=Actor.absoluteTime()+sleep.cooldown();
+            check(driver.advanceOne()==CoopFloorDriver.Result.ADVANCED&&Actor.absoluteTime()==when
+                    &&h.HP==hp+1&&p.HP==ph&&h.actionSpendCount()==spent,
+                    "actual native sleep tick heals one HP without consuming either player's action");
+            System.out.println("PASS actual native owner-only sleeping heal and original clock");
+        }
+        private static void save(java.nio.file.Path path)throws Exception{
+            java.util.Map<Integer,com.shatteredpixel.shatteredpixeldungeon.levels.Level> levels=new java.util.HashMap<>();
+            levels.put(Dungeon.depth,Dungeon.level);
+            com.watabou.utils.Bundle b=new com.watabou.utils.Bundle();b.put("game",Dungeon.coopGameBundle());b.put("peer",party.heroes()[1]);b.put("floor",Dungeon.level);
+            b.put("party",party.checkpoint(levels));b.put("schedule",Actor.coopSchedule());b.put("driver",driver.checkpoint());b.put("rng",com.watabou.utils.Random.coopBaseState());
+            b.put("tapir",tapir.id());b.put("sleep",target().buff(MagicalSleep.class).id());b.put("clock",target().buff(MagicalSleep.class).cooldown());
+            b.put("time",Actor.absoluteTime());
+            try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore store=new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(path)){store.write(b);}
+        }
+        private static void restore(java.nio.file.Path path)throws Exception{
+            try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore store=new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(path)){
+                com.watabou.utils.Bundle b=store.read();Dungeon.restoreCoopGameBundle(b.getBundle("game"));Hero peer=(Hero)b.get("peer");peer.enableIndependentQuickSlots();
+                com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerLevel floor=(com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerLevel)b.get("floor");
+                java.util.Map<Integer,com.shatteredpixel.shatteredpixeldungeon.levels.Level> levels=new java.util.HashMap<>();levels.put(Dungeon.depth,floor);
+                Dungeon.installCoopRestoredLevel(floor,peer);party=TowerChaosSmoke.party=CoopParty.restoreCheckpoint(floor,Dungeon.hero,peer,b.getBundle("party"),b.getBundle("schedule"),levels);
+                driver=TowerChaosSmoke.driver=new CoopFloorDriver(party,null,b.getBundle("driver"));TowerChaosSmoke.tower=floor;
+                party.inputs().setConnected(0,true);party.inputs().setConnected(1,true);com.watabou.utils.Random.restoreCoopBase(b.getLong("rng"));
+                tapir=(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.TapirCrocodile)Actor.findById(b.getInt("tapir"));
+                MagicalSleep sleep=target().buff(MagicalSleep.class);
+                check(tapir!=null&&!tapir.isLurking()&&sleep!=null&&sleep.id()==b.getInt("sleep")&&sleep.cooldown()==b.getFloat("clock")
+                        &&target().paralysed>0&&Actor.absoluteTime()==b.getFloat("time")&&peer().buff(MagicalSleep.class)==null,
+                        "fresh JVM exact hidden-to-revealed enemy, owner sleep actor and original fractional clock: tapir="+tapir+
+                        " lurking="+(tapir==null?"null":tapir.isLurking())+" sleep="+sleep+" id="+(sleep==null?-1:sleep.id())+
+                        " expectId="+b.getInt("sleep")+" clock="+(sleep==null?-1:sleep.cooldown())+" expectClock="+b.getFloat("clock")+
+                        " para="+target().paralysed+" now="+Actor.absoluteTime()+" expect="+b.getFloat("time")+" peerSleep="+peer().buff(MagicalSleep.class));
+                // Restore controlled HP fixture only after exact actor verification.
+                target().HP=440;target().HT=500;peer().HP=peer().HT=500;
+                sleepTick();
+            }
+        }
+        private static void normal()throws Exception{
+            Hero h=target(),p=peer();boolean slept=false,awake=false;
+            java.lang.reflect.Field defense=Hero.class.getDeclaredField("defenseSkill");defense.setAccessible(true);defense.setInt(h,0);
+            for(int i=0;i<16&&!(slept&&awake);i++){
+                Buff.detach(h,MagicalSleep.class);Actor.rebaseCoopActor(tapir,0f);tapir.aggro(h);due(tapir);
+                int before=h.HP,ph=p.HP;
+                check(driver.advanceOne()==CoopFloorDriver.Result.ADVANCED,"actual normal ranged native actor");
+                int loss=before-h.HP;
+                check(loss>=20&&loss<=30&&p.HP==ph&&!tapir.isLurking(),"actual original ordinary ranged 20–30, no repeated ambush");
+                if(h.buff(MagicalSleep.class)!=null)slept=true;else awake=true;
+            }
+            check(slept&&awake,"actual untouched original 50% sleep random outcomes both exercised");
+            System.out.println("PASS original normal ranged random damage and both native sleep outcomes");
+        }
+        private static void melee()throws Exception{
+            Hero h=target();int near=-1;
+            for(int off:com.watabou.utils.PathFinder.NEIGHBOURS8)if(free(tapir.pos+off)){near=tapir.pos+off;break;}
+            check(near>=0,"actual adjacent sleeping victim fixture");h.pos=near;party.refreshVision();
+            java.lang.reflect.Field defense=Hero.class.getDeclaredField("defenseSkill");defense.setAccessible(true);defense.setInt(h,0);
+            Actor.rebaseCoopActor(tapir,0f);tapir.aggro(h);due(tapir);int hp=h.HP;
+            check(driver.advanceOne()==CoopFloorDriver.Result.ADVANCED,"actual native sleeping adjacent melee");
+            int damage=hp-h.HP;Bleeding bleed=h.buff(Bleeding.class);
+            check(damage>=20&&damage<=30&&h.buff(MagicalSleep.class)==null&&bleed!=null&&bleed.level()==Math.round(damage*.5f)
+                    &&bleed.responsibleChar(h)==tapir,"actual normal melee wakes sleeping target and applies exact own bleed, no new ranged sleep");
+            System.out.println("PASS actual sleeping adjacent Tapir ordinary melee and true enemy bleed");
+        }
+        static void warProtect(CoopParty p,WarBattleController battle)throws Exception{
+            party=TowerChaosSmoke.party=p;driver=TowerChaosSmoke.driver=new CoopFloorDriver(p);
+            TowerChaosSmoke.tower=(com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerLevel)Dungeon.level;
+            for(int s=0;s<2;s++){
+                seat=s;Hero h=p.heroes()[s];int c=-1;
+                for(int i=0;i<Dungeon.level.length();i++)if(free(i)&&Dungeon.level.distance(i,h.pos)==2
+                        &&new com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica(i,h.pos,
+                        com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica.MAGIC_BOLT).collisionPos==h.pos){c=i;break;}
+                check(c>=0,"actual native ranged line toward protected original commander");
+                tapir=new com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.TapirCrocodile();tapir.pos=c;
+                Dungeon.level.mobs.add(tapir);Actor.add(tapir);tapir.aggro(h);party.refreshVision();due(tapir);
+                int hp=h.HP;
+                check(driver.advanceOne()==CoopFloorDriver.Result.ADVANCED&&h.HP==hp&&h.buff(MagicalSleep.class)==null
+                        &&com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.source(h)==battle,
+                        "actual original rare Tapir cannot mental-shock or control protected commander seat="+s);
+                tapir.destroyWithoutRewards();
+            }
+            System.out.println("PASS actual both native War commander leases prevent original Tapir mental shock and sleep");
+        }
+        private static void lethal()throws Exception{
+            Hero h=target();h.HP=1;due(tapir);
+            check(driver.advanceOne()==CoopFloorDriver.Result.ADVANCED&&party.incapacitated(h)
+                    &&h.buff(MagicalSleep.class)==null&&!party.incapacitated(peer())&&!party.failed(),
+                    "actual native lethal mental shock uses own downed mechanism, never solo fail or post-defeat sleep");
+            System.out.println("PASS actual lethal native mental shock seat="+seat+" downed, peer remains active");
+        }
+        public static void main(String[] args)throws Exception{
+            String mode=args[0];seat=Integer.parseInt(args[1]);java.nio.file.Path path=Paths.get(args[2]);
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-native-tapir-"),"0.3.2fix1",1006);
+            try{
+                if(mode.equals("read"))restore(path);
+                else{
+                    prepare(seat);
+                    if(mode.equals("lethal"))lethal();
+                    else{
+                        first();
+                        if(mode.equals("write"))save(path);
+                        else if(mode.equals("normal"))normal();
+                        else if(mode.equals("melee"))melee();
+                        else sleepTick();
+                    }
+                }
             }finally{if(party!=null)party.close();Actor.clear();Dungeon.hero=null;Dungeon.level=null;}
         }
     }
