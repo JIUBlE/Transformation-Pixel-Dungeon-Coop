@@ -830,6 +830,10 @@ public final class CoopWorldJournal {
         }
         for(int c:com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb.coopWarningCells(level))
             if(fov[c])masks[c]|=1024;
+        for(Actor actor:Actor.all())if(actor instanceof com.shatteredpixel.shatteredpixeldungeon.actors.buffs.SuperNovaTracker){
+            boolean[] warning=((com.shatteredpixel.shatteredpixeldungeon.actors.buffs.SuperNovaTracker)actor).coopWarningCells();
+            if(warning!=null)for(int c=0;c<masks.length;c++)if(fov[c]&&warning[c])masks[c]|=1024;
+        }
         for(Mob mob:level.mobs) for(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Tengu.BombAbility bomb:
                 mob.buffs(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Tengu.BombAbility.class)){
             if(bomb.bombPos<0||bomb.bombPos>=level.length())continue;

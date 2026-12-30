@@ -2024,6 +2024,8 @@ public final class CoopParty implements AutoCloseable {
         // Delayed environmental pitfall is associated with a hero for native
         // persistence, but it must still resolve if that anchor is downed.
         if(actor instanceof com.shatteredpixel.shatteredpixeldungeon.levels.traps.PitfallTrap.DelayedPit)return false;
+        if(actor instanceof com.shatteredpixel.shatteredpixeldungeon.actors.buffs.SuperNovaTracker
+                &&((com.shatteredpixel.shatteredpixeldungeon.actors.buffs.SuperNovaTracker)actor).cooperativeTimedNova())return false;
         if (actor instanceof Char) return incapacitated((Char) actor);
         return actor instanceof Buff && incapacitated(((Buff) actor).target);
     }
@@ -2041,7 +2043,7 @@ public final class CoopParty implements AutoCloseable {
         guardUntil[slot] = -1;
         inputs.setDowned(slot, true);
         cancelRescue(slot);
-        for (Buff b : hero.buffs()) if(!(b instanceof com.shatteredpixel.shatteredpixeldungeon.levels.traps.PitfallTrap.DelayedPit))pausedBuffs.put(b, Math.max(0f, b.cooldown()));
+        for (Buff b : hero.buffs()) if(suspended(b))pausedBuffs.put(b, Math.max(0f, b.cooldown()));
         // No rescue from an invalid/pit cell. Never call the single-player
         // death routine, which would delete the entire game.
         if (!floor.insideMap(hero.pos) || floor.pit[hero.pos] || floor.invalidHeroPos(hero.pos)) {

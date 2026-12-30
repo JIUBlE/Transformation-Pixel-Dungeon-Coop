@@ -3201,4 +3201,102 @@ public final class CoopDuelistNetworkSmoke {
         }
     }
 
+
+    public static final class ElementalWondrousNovaNetworkSmoke {
+        static boolean positive(String k){return k.startsWith("Positive");}
+        static boolean unsafe(String k){return k.endsWith("Unsafe")&&!k.contains("Dynamic");}
+        static boolean consent(String k){return k.contains("Peer");}
+        static JsonValue byId(JsonValue f,int id){return ElementalDisplacementNetworkSmoke.byId(f,id);}
+        static boolean warning(JsonValue f,int c){
+            JsonValue cells=f.get("hazards");
+            for(int i=0;i<cells.size;i+=2)if(cells.getInt(i)==c&&(cells.getInt(i+1)&1024)!=0)return true;
+            return false;
+        }
+        static JsonValue detail(JsonValue f){
+            for(JsonValue row:f.get("selfBuffDetails"))if(row.getInt("icon")==com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator.TARGETED)return row;
+            return null;
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String k=args[1],t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();AtomicReference<Integer> center=new AtomicReference<>(),width=new AtomicReference<>(),victim=new AtomicReference<>();
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-native-supernova-tcp-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,seat==0?HeroClass.DUELIST:HeroClass.WARRIOR,seat==1?HeroClass.DUELIST:HeroClass.WARRIOR)){
+                        int c=com.shatteredpixel.shatteredpixeldungeon.actors.CoopDuelistSmoke.ElementalWondrousNovaSmoke.fixture(r,seat,k),w=r.floor.width();
+                        center.set(c);width.set(w);victim.set(com.shatteredpixel.shatteredpixeldungeon.actors.Actor.findChar(c).id());
+                        if(k.contains("EarlyDown"))com.shatteredpixel.shatteredpixeldungeon.actors.CoopDuelistSmoke.ElementalWondrousNovaSmoke.earlyPoison(r,seat);
+                        ready.countDown();server.serve(r);
+                    }
+                }catch(Throwable t){failure.set(t);server.close();}finally{ready.countDown();}
+            },"native-supernova-authority");authority.start();
+            try{
+                check(ready.await(60,java.util.concurrent.TimeUnit.SECONDS)&&failure.get()==null,"native Nova fixture "+failure.get());
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                    Remote h=seat==0?a:b,p=seat==0?b:a;CoopMissileNetworkSmoke.due(a,b,seat);
+                    int c=center.get(),w=width.get(),target=c-1,id=victim.get();
+                    if(consent(k)){
+                        await(()->stable(a,b),a,b);long first=h.client.submit(Kind.FRIENDLY_FIRE_ON,-1,0);await(()->h.ack(first,true),a,b);
+                        check(!h.f().getBoolean("friendlyFire"),"one vote cannot enable negative damage");
+                        long second=p.client.submit(Kind.FRIENDLY_FIRE_ON,-1,0);await(()->p.ack(second,true)&&h.f().getBoolean("friendlyFire")&&p.f().getBoolean("friendlyFire"),a,b);
+                    }
+                    float charge=h.f().getFloat("armorCharge");int initialH=player(h.f(),seat).getInt("hp"),initialP=player(p.f(),1-seat).getInt("hp");
+                    if(unsafe(k)){
+                        long seq=h.client.submit(Kind.TARGET_ARMOR_ABILITY,target,0);await(()->h.ack(seq,false)||h.rejected(seq),a,b);
+                        await(()->stable(a,b),a,b);
+                        check(detail(h.f())==null&&detail(p.f())==null&&!warning(h.f(),c)&&!warning(p.f(),c)
+                                &&Math.abs(h.f().getFloat("armorCharge")-charge)<.002f&&byId(h.f(),id).getInt("hp")==480,"unsafe no native Nova or partial action on actual TCP");
+                    }else{
+                        long action=ElementalDotNetworkSmoke.cast(a,b,seat,target);
+                        JsonValue hf=FeintNetworkSmoke.actionFrame(h,action),pf=FeintNetworkSmoke.actionFrame(p,action);
+                        check(detail(hf)!=null&&detail(pf)==null&&Math.abs(detail(hf).getFloat("turns")-10f)<.002f
+                                &&detail(hf).getFloat("red")== (positive(k)?0:1)&&detail(hf).getFloat("green")== (positive(k)?1:0)
+                                &&Math.abs(hf.getFloat("armorCharge")-charge+25f)<.002f,"actual independent private original 10-turn countdown and debit");
+                        check(warning(hf,c)&&warning(pf,c)&&!warning(hf,c-2*w)&&!warning(pf,c-2*w),"actual clipped initial radius one warning");
+                        await(()->stable(a,b),a,b);
+                        if(k.contains("Dynamic")){
+                            CoopMissileNetworkSmoke.due(a,b,1-seat);
+                            JsonValue potion=null;for(JsonValue row:p.f().get("inventory"))if("PotionOfFrost".equals(row.getString("knownType",null)))potion=row;
+                            check(potion!=null,"actual peer-owned volatile native potion");
+                            int actor=player(p.f(),1-seat).getInt("id");long rev=p.f().getLong("revision");
+                            long seq=p.client.submit(Kind.DROP_ITEM,potion.getInt("handle"),1);
+                            await(()->p.ack(seq,true)&&p.event(actor,"DROP_ITEM",rev)!=null&&h.event(actor,"DROP_ITEM",rev)!=null,a,b);
+                            await(()->stable(a,b),a,b);
+                        }
+                        boolean grown=false,earlyDown=false;
+                        for(int i=0;detail(h.f())!=null;i++){
+                            check(i<100,"original full native countdown resolves on connected TCP");
+                            if(warning(h.f(),c-2*w)||warning(p.f(),c-2*w))grown=true;
+                            if(!"ACTIVE".equals(player(h.f(),seat).getString("life")))earlyDown=true;
+                            check(detail(p.f())==null&&byId(p.f(),id).getInt("hp")==480,"other seat has no private countdown or early damage");
+                            ElementalFlameNetworkSmoke.waitTurn(a,b);
+                        }
+                        await(()->stable(a,b),a,b);JsonValue doneH=h.f(),doneP=p.f();
+                        check(grown&&!warning(doneH,c)&&!warning(doneP,c)&&detail(doneP)==null,"actual expanding warning vanishes at native due time");
+                        if(k.contains("Dynamic")){
+                            for(JsonValue f:new JsonValue[]{doneH,doneP})
+                                check(byId(f,id).getInt("hp")==480&&f.get("terrain").getInt(c+1)==com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.BARRICADE
+                                        &&player(f,seat).getInt("hp")==initialH&&player(f,1-seat).getInt("hp")==initialP,
+                                        "actual late native peer drop causes atomic cancellation on both TCP seats");
+                        }else
+                        for(JsonValue f:new JsonValue[]{doneH,doneP}){
+                            check(byId(f,id).getInt("hp")<465&&f.get("terrain").getInt(c)==com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.EMBERS
+                                    &&f.get("terrain").getInt(c+1)==com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.EMBERS,
+                                    "both TCP recipients see actual repeated damage and cumulative native destruction");
+                            if(k.contains("Talent"))check(FeintNetworkSmoke.buff(byId(f,id),"Paralysis")||FeintNetworkSmoke.buff(byId(f,id),"ParalysisResist"),"native real owner Shock Bomb or original break resistance visible to both");
+                            int hh=player(f,seat).getInt("hp"),ph=player(f,1-seat).getInt("hp");
+                            check(k.contains("Down")?!"ACTIVE".equals(player(f,seat).getString("life")):positive(k)?hh==initialH:hh<initialH,
+                                    "actual caster native positive immunity or negative harm/down");
+                            check(!positive(k)&&consent(k)?ph<initialP:ph==initialP,"actual peer negative consent or immunity");
+                        }
+                        if(k.contains("EarlyDown"))check(earlyDown,"actual poison downs caster before delayed resolution while both seats connected");
+                    }
+                }
+            }finally{server.close();authority.join(15000);}
+            check(!authority.isAlive()&&failure.get()==null,"native Nova authority stopped "+failure.get());
+            System.out.println("PASS real TCP Wondrous "+k+" native Supernova seat "+seat);
+        }
+    }
+
 }

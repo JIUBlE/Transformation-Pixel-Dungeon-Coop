@@ -4445,7 +4445,8 @@ tasks.register('runCoopConnectionCodeSmoke', JavaExec) {
     'WondrousForest':['PositiveForestFire','PositiveForestFirePeer','PositiveForestFireUnsafe','ForestFireOne','ForestFireMany','ForestFireOnePeer','ForestFireManyPeer','ForestFireOneUnsafe'],
     'WondrousSink':['SinkHole','SinkHolePeer','PositiveSinkHole','PositiveSinkHolePeer','SinkHoleFeather'],
     'WondrousGolden':['PositiveGoldenMimicLedger','PositiveGoldenMimic','PositiveGoldenMimicStealthy','PositiveGoldenMimicPeer','GoldenMimicWeapon','GoldenMimicArmor','GoldenMimicRing','GoldenMimicWand','PositiveGoldenMimicUnsafe','GoldenMimicUnsafe'],
-    'WondrousGravity':['PositiveGravityChaos','GravityChaos','GravityChaosPeer','PositiveGravityChaosPeer','GravityChaosUnsafe','GravityChaosDynamicUnsafe','PositiveGravityChaosExpiry','GravityChaosExpiry']
+    'WondrousGravity':['PositiveGravityChaos','GravityChaos','GravityChaosPeer','PositiveGravityChaosPeer','GravityChaosUnsafe','GravityChaosDynamicUnsafe','PositiveGravityChaosExpiry','GravityChaosExpiry'],
+    'WondrousNova':['SuperNova','PositiveSuperNova','SuperNovaPeer','PositiveSuperNovaPeer','SuperNovaDown','SuperNovaChestUnsafe','SuperNovaLootUnsafe','PositiveSuperNovaEarlyDown','SuperNovaDynamicUnsafe','PositiveSuperNovaTalent','PositiveSuperNovaPeerTalent']
 ].each { family, kinds ->
     tasks.register("runCoopElemental${family}Smoke") {
         group = 'verification'
