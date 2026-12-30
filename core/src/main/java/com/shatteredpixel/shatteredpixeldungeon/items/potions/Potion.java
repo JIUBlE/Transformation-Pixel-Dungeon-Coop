@@ -431,6 +431,7 @@ public class Potion extends Item {
                 ||type==com.shatteredpixel.shatteredpixeldungeon.items.potions.brews.ShockingBrew.class
                 ||type==com.shatteredpixel.shatteredpixeldungeon.items.potions.brews.InfernalBrew.class
                 ||type==com.shatteredpixel.shatteredpixeldungeon.items.potions.brews.AquaBrew.class
+                ||type==com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfSnapFreeze.class
                 ||type==com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfDivineInspiration.class
                 ||type==com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfDragonsBreath.class
                 ||type==com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfEarthenArmor.class
@@ -452,7 +453,9 @@ public class Potion extends Item {
     public final boolean coopChasmShatterAllowed(int cell){
         return coopChasmShatterAllowed()
                 &&(getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.potions.brews.AquaBrew.class
-                ||com.shatteredpixel.shatteredpixeldungeon.levels.traps.GeyserTrap.coopChasmLandingAllowed(cell));
+                ||com.shatteredpixel.shatteredpixeldungeon.levels.traps.GeyserTrap.coopChasmLandingAllowed(cell))
+                &&(getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfSnapFreeze.class
+                ||com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Freezing.coopChasmSnapAllowed(cell));
     }
 
     /** Exact queued native environmental callback, not drinking, throwing,

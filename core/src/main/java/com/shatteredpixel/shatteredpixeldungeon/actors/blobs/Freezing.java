@@ -364,6 +364,48 @@ public class Freezing extends OwnedFlame {
 		return Messages.get(this, "desc");
 	}
 	
+    /** A committed chasm SnapFreeze is synchronous. Inspect the entire
+     * original footprint and every genuine initial native item candidate.
+     * An unverified nested callback defers the complete physical bottle,
+     * not merely that candidate. No delayed cold policy or voluntary
+     * throw/plant admission is changed by this internal arrival check. */
+    public static boolean coopChasmSnapAllowed(int center){
+        CoopParty party=CoopParty.active();
+        Level floor=Dungeon.level;
+        if(party==null||floor==null||Dungeon.branch!=0||!floor.insideMap(center))return false;
+        for(int step:com.watabou.utils.PathFinder.NEIGHBOURS9){
+            int cell=center+step;
+            if(cell<0||cell>=floor.length())return false;
+            if(floor.solid[cell])continue;
+            if(!floor.insideMap(cell))return false;
+            Char target=Actor.findChar(cell);
+            if(coldTarget(target,null,party)){
+                // The initial native attach may freeze ANY original direct
+                // inventory candidate, not a filtered sample or a guessed
+                // visible type. The exact splash-only pool cannot seed a
+                // second delayed cold/fire or move someone into this scan.
+                if(target instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mimic
+                        ||target instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.NPC
+                        ||Char.hasProp(target,Char.Property.BOSS)||Char.hasProp(target,Char.Property.BOSS_MINION))return false;
+                if(target.buff(Frost.class)==null&&!Frost.coopInventoryFreezeAllowed(target,null,false))return false;
+            }
+            Heap heap=floor.heaps.get(cell);
+            if(heap==null||heap.type!=Heap.Type.HEAP)continue;
+            for(com.shatteredpixel.shatteredpixeldungeon.items.Item item:heap.items){
+                if(item instanceof com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion&&!item.unique
+                        &&!((com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion)item)
+                        .canFreezeShatterForCoop(cell,null,false))return false;
+                if(item instanceof com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb
+                        &&((com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb)item).fuse!=null
+                        &&!(item instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.SpiderJar.Spider)
+                        &&(item.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb.class
+                        ||!(((com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb)item).fuse
+                        instanceof com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb.CoopFuse)))return false;
+            }
+        }
+        return true;
+    }
+
 	//legacy functionality from before this was a proper blob. Returns true if this cell is visible
 	public static boolean affect( int cell ) {return affect(cell,null);}
 
