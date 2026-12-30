@@ -3354,4 +3354,60 @@ public final class CoopNativeNetworkSmoke {
         }
     }
 
+    public static final class TowerFuryExtraNetworkSmoke {
+        private static JsonValue effectFrame(Remote r,int seat,String effect,int from,long after){
+            for(JsonValue frame:r.packets)if("frame".equals(frame.getString("type"))&&frame.getLong("revision")>after){
+                JsonValue p=player(frame,seat);
+                if(effect.equals("SelfOoze")?CoopSlimeNetworkSmoke.buff(p,"Ooze"):p.getInt("cell")!=from)return frame;
+            }
+            return null;
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String effect=args[1];
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);AtomicReference<Throwable> failure=new AtomicReference<>();
+            java.util.concurrent.atomic.AtomicInteger aim=new java.util.concurrent.atomic.AtomicInteger(-1);
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-fury-extra-wire-"),"0.3.2fix1",1006);
+                    com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke.TowerFurySmoke.prepare(seat);
+                    aim.set(com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke.TowerFurySmoke.aim);
+                    long seed=com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke.TowerFuryExtraSmoke.wireSeed(effect,false);
+                    com.watabou.utils.Random.restoreCoopBase(seed);
+                    java.lang.reflect.Constructor<CoopGeneratedRun> ctor=CoopGeneratedRun.class.getDeclaredConstructor(Level.class,CoopParty.class);
+                    ctor.setAccessible(true);
+                    try(CoopGeneratedRun run=ctor.newInstance(Dungeon.level,
+                            com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke.TowerFurySmoke.party)){server.serve(run);}
+                }catch(Throwable t){failure.set(t);server.close();}
+            },"native-fury-extra-authority");authority.start();
+            try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                await(()->stable(a,b)&&a.client.ready()&&b.client.ready(),a,b);
+                check(a.f().getInt("dueSlot")==seat,"actual native scheduled caster");
+                Remote own=seat==0?a:b,peer=seat==0?b:a;
+                JsonValue w=TowerChaosNetworkSmoke.wand(own),other=TowerChaosNetworkSmoke.wand(peer);
+                int from=player(own.f(),seat).getInt("cell"),peerFrom=player(peer.f(),1-seat).getInt("cell");
+                int charge=w.getInt("wandCharges"),otherCharge=other.getInt("wandCharges"),actor=player(own.f(),seat).getInt("id");
+                float due=player(own.f(),seat).getFloat("nextTime");
+                long rev=own.f().getLong("revision");
+                long seq=own.client.submit(Kind.ZAP_WAND,w.getInt("handle"),aim.get());
+                check(seq>=0,"actual authenticated original wand command");
+                await(()->own.event(actor,"ZAP_WAND",rev)!=null&&peer.event(actor,"ZAP_WAND",rev)!=null,a,b);
+                await(()->effectFrame(a,seat,effect,from,rev)!=null&&effectFrame(b,seat,effect,from,rev)!=null,a,b);
+                JsonValue x=effectFrame(a,seat,effect,from,rev),y=effectFrame(b,seat,effect,from,rev);
+                check(x.getLong("revision")==y.getLong("revision")&&x.getFloat("time")==due&&y.getFloat("time")==due
+                        &&player(x,seat).getInt("cell")==player(y,seat).getInt("cell")
+                        &&player(x,1-seat).getInt("cell")==peerFrom&&player(y,1-seat).getInt("cell")==peerFrom
+                        &&!CoopSlimeNetworkSmoke.buff(player(x,1-seat),"Ooze")&&!CoopSlimeNetworkSmoke.buff(player(y,1-seat),"Ooze"),
+                        "real same event revision, shared actual due time, both perspectives and unaffected peer");
+                await(()->stable(a,b),a,b);
+                check(TowerChaosNetworkSmoke.wand(own).getInt("wandCharges")==charge-1
+                        &&TowerChaosNetworkSmoke.wand(peer).getInt("wandCharges")==otherCharge,"native deferred effect does not consume another charge or peer charge");
+                System.out.println("PASS real dual TCP native "+effect+" caster seat="+seat+" same world event and actual perspective");
+            }finally{
+                server.close();authority.join(10000);check(!authority.isAlive(),"native extra authority stopped");
+                if(failure.get()!=null)throw new AssertionError("native extra authority failure",failure.get());
+            }
+        }
+    }
+
 }

@@ -26,8 +26,6 @@ ENCODING_TEST = (
 # Exact-path allowlist only; new files require review. The tracked-content secret
 # scan and the private-directory/history rejection remain independent.
 PUBLIC_COOP_PATHS = frozenset({
-    "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/actors/CoopWaterWellSmoke.java",
-    "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/services/coop/CoopWaterWellNetworkSmoke.java",
     "docs/coop/V80_RECOVERY_CHECKLIST.md",
     "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/actors/CoopDamageGearSmoke.java",
     "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/services/coop/CoopDamageGearNetworkSmoke.java",
@@ -75,6 +73,11 @@ PUBLIC_COOP_PATHS = frozenset({
     "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/actors/CoopHuntressBossSmoke.java",
     "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/actors/CoopHuntressPersistenceSmoke.java",
     "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/actors/CoopHuntressSmoke.java",
+    "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/actors/CoopWaterWellSmoke.java",
+    "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/actors/CoopMagicFeatherSmoke.java",
+    "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/actors/CoopTattekiEnchantSmoke.java",
+    "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/services/coop/CoopTattekiEnchantNetworkSmoke.java",
+    "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/actors/mobs/tmobs/CoopObscuraRevivalSmoke.java",
     "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/actors/CoopItemTransferSmoke.java",
     "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/actors/CoopMainlineArrivalSmoke.java",
     "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/actors/CoopMissileFamiliesSmoke.java",
@@ -104,6 +107,7 @@ PUBLIC_COOP_PATHS = frozenset({
     "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/services/coop/CoopEndgameNetworkSmoke.java",
     "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/services/coop/CoopHuntressBossNetworkSmoke.java",
     "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/services/coop/CoopHuntressNetworkSmoke.java",
+    "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/services/coop/CoopWaterWellNetworkSmoke.java",
     "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/services/coop/CoopLatencySmoke.java",
     "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/services/coop/CoopMissileNetworkSmoke.java",
     "core/src/test/java/com/shatteredpixel/shatteredpixeldungeon/services/coop/CoopNativeNetworkSmoke.java",
