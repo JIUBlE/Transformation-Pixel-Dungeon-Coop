@@ -11,7 +11,10 @@
 package com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander;
 import com.shatteredpixel.shatteredpixeldungeon.actors.DamageTag;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.RuneWeb;
@@ -68,9 +71,11 @@ public class RuneSpinner extends Spinner {
 	}
 
 	protected boolean prepareTargetArmorCurse(Char defender) {
-		if (!(defender instanceof Hero) || defender != Dungeon.hero) {
-			return false;
-		}
+		CoopParty party = CoopParty.active();
+		if (!(defender instanceof Hero)) return false;
+		if (party == null ? defender != Dungeon.hero
+				: !party.contains(defender) || !defender.isAlive() || party.incapacitated(defender)
+				|| WarCommander.protects(defender) || !Actor.isHostile(this, defender)) return false;
 		Armor armor = ((Hero) defender).belongings.armor();
 		return prepareArmorCurse(armor, defender);
 	}
@@ -81,7 +86,7 @@ public class RuneSpinner extends Spinner {
 		}
 
 		if ((armor.glyph == null || !armor.glyph.curse()) && rollArmorCurse()) {
-			Armor.Glyph curse = randomArmorCurse();
+			Armor.Glyph curse = CoopParty.active() == null ? randomArmorCurse() : randomArmorCurse((Hero) defender);
 			if (curse != null) {
 				armor.inscribe(curse);
 				armor.cursed = true;
@@ -105,6 +110,28 @@ public class RuneSpinner extends Spinner {
 
 	protected Armor.Glyph randomArmorCurse() {
 		return Armor.Glyph.randomCurse();
+	}
+
+	/** Use the actual equipped armor owner's original seeded quality pool,
+	 * never a narrowed set of currently tested curses. The Tower branch
+	 * remains unadmitted until every possible original result is verified. */
+	private Armor.Glyph randomArmorCurse(Hero owner) {
+		Class<?>[] pool = Armor.Glyph.qualityPool(owner.randomMode, Dungeon.seed, 3);
+		Class<?> selected = pool[Random.Int(pool.length)];
+		return (Armor.Glyph) com.watabou.utils.Reflection.newInstance(selected);
+	}
+
+	@Override
+	public boolean attack(Char enemy, float dmgMulti, float dmgBonus, float accMulti,
+			DamageTag... damageTags) {
+		if (CoopParty.active() == null) return super.attack(enemy,dmgMulti,dmgBonus,accMulti,damageTags);
+		try {
+			return super.attack(enemy,dmgMulti,dmgBonus,accMulti,damageTags);
+		} finally {
+			// Native defense may intercept, suppress or end a hit before
+			// attackProc. The one-hit curse marker must never survive it.
+			Armor.Glyph.clearForcedCurseProc(enemy);
+		}
 	}
 
 	@Override

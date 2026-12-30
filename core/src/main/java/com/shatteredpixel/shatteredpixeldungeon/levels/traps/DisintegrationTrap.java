@@ -28,6 +28,12 @@ import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.EquipableItem;
+import com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb;
+import com.shatteredpixel.shatteredpixeldungeon.items.Honeypot;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
@@ -52,8 +58,40 @@ public class DisintegrationTrap extends Trap {
 		avoidsClosedSpaces = GENERATION_AVOIDS_CLOSED_SPACES;
 	}
 
+    static boolean coopHeapAllowed(int cell){
+        if(Dungeon.level==null||!Dungeon.level.insideMap(cell))return false;
+        Heap heap=Dungeon.level.heaps.get(cell);
+        if(heap==null||heap.type!=Heap.Type.HEAP)return true;
+        // These exact native ground callbacks are not yet audited for
+        // reclaimed ray provenance. Permit chest opening and ordinary
+        // breakable items; never consume the spell and silently omit a
+        // potion burst, honeypot transformation or another bomb fuse.
+        for(Item item:heap.items){
+            if(item.unique||item.isUpgradable()||item instanceof EquipableItem)continue;
+            if(item instanceof Potion||item instanceof Bomb||item instanceof Honeypot.ShatteredPot)return false;
+        }
+        return true;
+    }
+
+    private void activateForCoop(CoopParty party){
+        Hero owner=coopReclaimOwner();
+        if(owner!=null&&!coopHeapAllowed(pos))throw new IllegalStateException("unverified reclaimed disintegration heap");
+        Char target=coopProjectileTarget(party,pos);
+        // Preserve the original callback at the ray origin, even when a
+        // physically intervening hero is protected or no target is found.
+        Heap heap=Dungeon.level.heaps.get(pos);
+        if(heap!=null)heap.explode();
+        if(!projectileEligible(party,target)||coopReclaimBlocks(owner,target))return;
+        if(target instanceof Mob)Buff.prolong(target,Trap.HazardAssistTracker.class,HazardAssistTracker.DURATION);
+        final int damage=Random.NormalIntRange(30,50)+scalingDepth();
+        if(owner==null)target.damage(damage,this,damageTag());
+        else party.combatStats().withActorEffect(owner,target,this,()->target.damage(damage,this,damageTag()));
+    }
+
 	@Override
 	public void activate() {
+        CoopParty party=CoopParty.active();
+        if(party!=null){activateForCoop(party);return;}
 		Char target = Actor.findChar(pos);
 
 		//find the closest char that can be aimed at

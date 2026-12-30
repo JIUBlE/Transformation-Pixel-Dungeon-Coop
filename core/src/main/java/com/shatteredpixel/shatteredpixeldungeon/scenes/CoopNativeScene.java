@@ -1202,6 +1202,8 @@ public final class CoopNativeScene extends PixelScene {
             case "HORN_FEED":return "献祭食物";
             case "CHOOSE_SUBCLASS":return "转职";
             case "SUBCLASS_PRISM":return "职业蜕变";
+            case "DETACH_SEAL":return "取下纹章";
+            case "AFFIX_SEAL_KEEP_GLYPH":return "缀附纹章";
             case "RESIN_APPLY":return "使用奥术树脂";
             case "STAFF_IMBUE":return "法杖注入";
             case "PREPARED_ATTACK":return "刺杀";

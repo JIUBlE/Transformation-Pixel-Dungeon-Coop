@@ -243,7 +243,7 @@ tasks.register('runCoopAlchemyNetworkSmoke') {
 
 tasks.register('runCoopAdvancedAlchemyNetworkSmoke') {
     group = 'verification'
-    dependsOn testClasses
+    dependsOn testClasses, configurations.testRuntimeClasspath
     doLast {
         ['0','1'].each { slot ->
             javaexec {
@@ -5766,6 +5766,13 @@ tasks.register('runCoopRatkingStarterSmoke') {
                         run(true,'actors.CoopGeneratedRunSmoke$RatkingResinSmoke',[seat,rank,mode,resin.absolutePath])
                     }
                     run(true,'services.coop.CoopFreemanContractNetworkSmoke$RatkingResinNetworkSmoke',[seat,rank])
+                    def power = new File(scratch, "power-${seat}-${rank}")
+                    power.mkdirs()
+                    ['write','read'].each { mode ->
+                        run(true,'actors.CoopGeneratedRunSmoke$RatkingPowerMechanicsSmoke',[seat,rank,mode,power.absolutePath])
+                    }
+                    run(true,'services.coop.CoopFreemanContractNetworkSmoke$RatkingSealNetworkSmoke',[seat,rank])
+                    run(true,'actors.CoopGeneratedRunSmoke$RatkingRunicUpgradeSmoke',[seat,rank])
                 }
                 run(false,'actors.CoopGeneratedRunSmoke$RatkingPursuitSmoke',[seat,'cloneDiagnostic'])
             }
@@ -6149,6 +6156,27 @@ tasks.register('runCoopReclaimTrapSmoke') {
                         runRime(!['natural','away'].contains(phase),[seat,mode+'-'+phase,room.absolutePath])
                     }
                 }
+                def runRay = { boolean isolated, List argv ->
+                    javaexec {
+                        classpath = isolated?files(overlay)+sourceSets.test.runtimeClasspath:sourceSets.test.runtimeClasspath
+                        mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopEquipmentSmoke$ReclaimRaySmoke'
+                        workingDir = rootProject.projectDir
+                        args argv
+                        systemProperty 'file.encoding','UTF-8'
+                    }
+                }
+                ['grim','disintegration'].each { trap ->
+                    def cases=['gate','direct','safe','ff','fatal','natural','downed','self','immune','resist','tcp','tie','occluded','invisible']
+                    cases+=(trap=='grim'?['revoked','owner-down','boss-resist']:['heap','heap-chest','heap-block'])
+                    cases.each { mode -> runRay(!['gate','natural'].contains(mode),[seat,trap,mode]) }
+                    (trap=='grim'?['stored','pending','natural','immune']:['stored']).each { phase ->
+                        def room=new File(scratch,seat+'-ray-'+trap+'-'+phase);room.mkdirs()
+                        ['write','read'].each { mode ->
+                            runRay(phase!='natural',[seat,trap,mode+'-'+phase,room.absolutePath])
+                        }
+                    }
+                }
+
 
             }
         } finally { scratch.deleteDir() }
@@ -6365,3 +6393,97 @@ tasks.register('runCoopTowerRuneSpinnerSmoke') {
     }
 }
 tasks.named('runCoopNativeWarEntrySmoke') { dependsOn tasks.named('runCoopTowerRuneSpinnerSmoke') }
+
+/** Owner-targeted native RuneSpinner curse diagnostics (sealed Tower gate).
+ * Test-only RNG preserves all original 9 choices and exact 1% threshold.
+ * Multiplicity and Overgrowth are selected with MagicImmune only;
+ * their active effects remain unadmitted until separate verification. */
+tasks.register('runCoopTowerRuneCurseSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        ['0','1'].each { seat ->
+            def room=java.nio.file.Files.createTempDirectory('tpd-rune-curse-').toFile()
+            try {
+                def cases=[]
+                ['0','1','2','3','5','7','8'].each { index ->
+                    ['new','existing'].each { mode -> cases.add([mode,index,'false']) }
+                }
+                ['0','1','5'].each { index -> cases.add(['existing',index,'true']) }
+                ['1','4','6'].each { index -> cases.add(['suppressed',index,'false']) }
+                cases.add(['threshold','1','false'])
+                cases.add(['random-mode','4','false'])
+                ['1','5'].each { index ->
+                    cases.add(['write',index,'false'])
+                    cases.add(['read',index,'false'])
+                    cases.add(['revoke',index,'true'])
+                }
+                cases.each { params ->
+                    def mode=params[0],index=params[1],ff=params[2]
+                    def store=new File(room,index)
+                    store.mkdirs()
+                    javaexec {
+                        classpath = sourceSets.test.runtimeClasspath
+                        mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke$TowerRuneCurseSmoke'
+                        workingDir = rootProject.projectDir
+                        args mode,seat,index,ff,store.absolutePath
+                        systemProperty 'file.encoding','UTF-8'
+                    }
+                }
+                ['0','1','2','3','5'].each { index ->
+                    (index=='0'||index=='1'?['false','true']:['false']).each { ff ->
+                        javaexec {
+                            classpath = sourceSets.test.runtimeClasspath
+                            mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke$TowerRuneCurseNetworkSmoke'
+                            workingDir = rootProject.projectDir
+                            args seat,index,ff
+                            systemProperty 'file.encoding','UTF-8'
+                        }
+                    }
+                }
+            } finally { delete room }
+        }
+        def war=java.nio.file.Files.createTempDirectory('tpd-rune-curse-war-').toFile()
+        try {
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke$NativeWarEntrySmoke'
+                workingDir = rootProject.projectDir
+                args 'spinner-curse-protection',war.absolutePath
+                systemProperty 'file.encoding','UTF-8'
+            }
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke$TowerRuneCurseSmoke'
+                workingDir = rootProject.projectDir
+                args 'solo','0','8','false',war.absolutePath
+                systemProperty 'file.encoding','UTF-8'
+            }
+        } finally { delete war }
+    }
+}
+tasks.named('runCoopNativeWarEntrySmoke') { dependsOn tasks.named('runCoopTowerRuneCurseSmoke') }
+
+
+// Owner-specific identified Leaden requirement; private view and fresh JVM.
+tasks.register('runCoopLeadenProjectionSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        ['0','1'].each { seat ->
+            def room=java.nio.file.Files.createTempDirectory('tpd-leaden-view-').toFile()
+            try {
+                ['write','read'].each { mode ->
+                    javaexec {
+                        classpath=sourceSets.test.runtimeClasspath
+                        mainClass='com.shatteredpixel.shatteredpixeldungeon.actors.CoopEquipmentSmoke$LeadenProjectionSmoke'
+                        workingDir=rootProject.projectDir
+                        args seat,mode,room.absolutePath
+                        systemProperty 'file.encoding','UTF-8'
+                    }
+                }
+            } finally { delete room }
+        }
+    }
+}
+tasks.named('runCoopReclaimTrapSmoke') { dependsOn tasks.named('runCoopLeadenProjectionSmoke') }

@@ -1379,7 +1379,10 @@ public enum Talent {
 	public static class RejuvenatingStepsCooldown extends FlavourBuff{
 		public int icon() { return BuffIndicator.TIME; }
 		public void tintIcon(Image icon) { icon.hardlight(0f, 0.35f, 0.15f); }
-		public float iconFadePercent() { return GameMath.gate(0, visualcooldown() / (15 - 5*Dungeon.hero.pointsInTalent(REJUVENATING_STEPS)), 1); }
+		public float iconFadePercent() {
+            Hero owner=CoopParty.active()!=null&&target instanceof Hero?(Hero)target:Dungeon.hero;
+            return GameMath.gate(0, visualcooldown() / (15 - 5*owner.pointsInTalent(REJUVENATING_STEPS)), 1);
+        }
 	};
 	public static class RejuvenatingStepsFurrow extends CounterBuff{{revivePersists = true;}};
 	public static class NaturalChildFurrowCounter extends CounterBuff {

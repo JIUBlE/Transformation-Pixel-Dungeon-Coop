@@ -27,6 +27,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
@@ -46,7 +47,8 @@ public class GrimTrap extends Trap {
 	public static final boolean GENERATION_AVOIDS_CLOSED_SPACES = true;
 
 	public static int grimDamage(Char target) {
-		return grimDamage(target.HT, target.HP, target == Dungeon.hero);
+		CoopParty party=CoopParty.active();
+        return grimDamage(target.HT,target.HP,party!=null?party.contains(target):target==Dungeon.hero);
 	}
 
 	static int grimDamage(int maxHealth, int currentHealth, boolean capForHero) {
@@ -63,6 +65,9 @@ public class GrimTrap extends Trap {
 
 	@Override
 	public void activate() {
+        if(CoopParty.active()!=null){
+            WornDartTrap.PendingDart.schedule(this,coopReclaimOwner());return;
+        }
 
 		//we handle this inside of a separate actor as the trap may produce a visual effect we need to pause for
 		Actor.add(new Actor() {

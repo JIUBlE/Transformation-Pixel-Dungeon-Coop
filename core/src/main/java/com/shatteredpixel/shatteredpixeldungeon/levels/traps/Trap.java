@@ -27,6 +27,9 @@ import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.BlacksmithWebAnchor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.SacrificialFire;
@@ -56,7 +59,40 @@ public abstract class Trap implements Bundlable {
                 ||type==WornDartTrap.class||type==PoisonDartTrap.class
                 ||type==BlazingTrap.class||type==WeakeningTrap.class
                 ||type==FlashingTrap.class||type==RockfallTrap.class||type==RimeTrap.class
-                ||type==CursedFlameTrap.class||type==SoulScorchTrap.class;
+                ||type==CursedFlameTrap.class||type==SoulScorchTrap.class||type==GrimTrap.class||type==DisintegrationTrap.class;
+    }
+
+    /** Refuse an unaudited native heap explosion before the spell spends
+     * its stored trap. Ordinary noninteractive heap contents still follow
+     * the original disintegration callback. */
+    public static boolean coopReclaimLandingAllowed(Class<? extends Trap> type,int cell){
+        return type!=DisintegrationTrap.class||DisintegrationTrap.coopHeapAllowed(cell);
+    }
+
+    /** Shared original projectile search used by the native dart, grim and
+     * disintegration traps. Only genuinely actionable actors are eligible;
+     * an allied target still physically obstructs the ray even with FF off.
+     * A stable ID resolves otherwise unordered same-category ties. */
+    static Char coopProjectileTarget(CoopParty party,int cell){
+        Char target=Actor.findChar(cell);
+        if(projectileEligible(party,target))return target;
+        target=null;
+        float range=Math.max(6,Dungeon.level.viewDistance)+0.5f,closest=Float.MAX_VALUE;
+        for(Char ch:Actor.chars()){
+            if(!projectileEligible(party,ch))continue;
+            float dist=Dungeon.level.trueDistance(cell,ch.pos);
+            if(ch.invisible>0)dist=Math.max(dist,range);
+            if(dist>range||new Ballistica(cell,ch.pos,Ballistica.PROJECTILE).collisionPos!=ch.pos)continue;
+            if(target==null||dist<closest||dist==closest&&
+                    (target instanceof Hero&&!(ch instanceof Hero)
+                    ||(target instanceof Hero)==(ch instanceof Hero)&&ch.id()<target.id())){
+                target=ch;closest=dist;
+            }
+        }
+        return target;
+    }
+    static boolean projectileEligible(CoopParty party,Char ch){
+        return ch!=null&&ch.isAlive()&&!party.incapacitated(ch);
     }
 
     public final boolean activateReclaimedForCoop(com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero owner){
@@ -65,6 +101,7 @@ public abstract class Trap implements Bundlable {
         if(party==null||owner==null||!party.contains(owner)||party.incapacitated(owner)
                 ||!Actor.isCurrentActor(owner)||!reclaimed||!coopReclaimTypeSupported(getClass())
                 ||Dungeon.level==null||!Dungeon.level.insideMap(pos)||Dungeon.level.traps.get(pos)==this
+                ||!coopReclaimLandingAllowed(getClass(),pos)
                 ||coopReclaimOwner!=null)return false;
         coopReclaimOwner=owner;
         try{activate();return true;}finally{coopReclaimOwner=null;}

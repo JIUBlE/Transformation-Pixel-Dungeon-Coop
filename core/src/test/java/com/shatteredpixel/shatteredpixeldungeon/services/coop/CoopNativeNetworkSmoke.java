@@ -5235,4 +5235,87 @@ public final class CoopNativeNetworkSmoke {
         }
     }
 
+    /** Actual TCP native RuneSpinner forced existing glyph effects, not
+     * direct glyph calls, and only each viewer's real physical armor. */
+    public static final class TowerRuneCurseNetworkSmoke {
+        private static JsonValue armor(Remote r){
+            for(JsonValue item:r.f().get("inventory"))if("ClothArmor".equals(item.getString("knownType",""))
+                    &&item.getBoolean("equipped"))return item;
+            return null;
+        }
+        private static JsonValue hit(Remote r,int id,int seat,int index,int from){
+            JsonValue previous=null;
+            for(JsonValue f:r.packets)if("frame".equals(f.getString("type"))||"snapshot".equals(f.getString("type"))){
+                JsonValue h=player(f,seat);
+                if("frame".equals(f.getString("type"))&&"WORLD".equals(f.get("event").getString("type"))
+                        &&f.get("event").getInt("actorId")==id){
+                    if(index==0&&TowerCrocodileNetworkSmoke.buff(h,"Burning")
+                            ||index==1&&TowerCrocodileNetworkSmoke.buff(h,"Ooze")
+                            ||index==2&&h.getInt("cell")!=from
+                            ||index==3&&previous!=null&&h.getInt("hunger")-previous.getInt("hunger")==40
+                            ||index==5&&(r.client.slot()!=seat||CoopSlimeHazardsNetworkSmoke.hazard(f,from,4)))return f;
+                }
+                previous=h;
+            }
+            return null;
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]),index=Integer.parseInt(args[1]);boolean ff=Boolean.parseBoolean(args[2]);
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);int[] proof=new int[1];
+            Thread auth=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-rune-curse-wire-"),"0.3.2fix1",1006);
+                    com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke.TowerRuneCurseSmoke.prepare(seat,index,true,false,false);
+                    proof[0]=com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke.TowerRuneCurseSmoke.networkActor();
+                    java.lang.reflect.Constructor<CoopGeneratedRun> ctor=CoopGeneratedRun.class.getDeclaredConstructor(Level.class,CoopParty.class);ctor.setAccessible(true);
+                    try(CoopGeneratedRun r=ctor.newInstance(Dungeon.level,com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke.TowerRuneCurseSmoke.networkParty())){
+                        ready.countDown();server.serve(r);
+                    }
+                }catch(Throwable e){failure.set(e);ready.countDown();server.close();}
+            },"native-rune-curse-auth");auth.start();
+            try{
+                check(ready.await(60,java.util.concurrent.TimeUnit.SECONDS)&&failure.get()==null,"actual native RuneSpinner curse authority ready");
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                    await(()->stable(a,b)&&a.client.ready()&&b.client.ready(),a,b);
+                    Remote owner=seat==0?a:b,peer=seat==0?b:a;
+                    JsonValue ownArmor=armor(owner),otherArmor=armor(peer);
+                    check(ownArmor!=null&&otherArmor!=null&&ownArmor.getBoolean("cursed")&&!otherArmor.getBoolean("cursed"),
+                            "actual independently held private known equipped armor curse, no peer inventory substitution");
+                    int from=player(owner.f(),seat).getInt("cell"),peerCell=player(owner.f(),1-seat).getInt("cell");
+                    if(ff){
+                        long seq=a.client.submit(Kind.FRIENDLY_FIRE_ON,-1,0);await(()->a.ack(seq,true),a,b);
+                        check(!a.f().getBoolean("friendlyFire"),"one seat cannot turn on FF");
+                        long seq2=b.client.submit(Kind.FRIENDLY_FIRE_ON,-1,0);
+                        await(()->b.ack(seq2,true)&&a.f().getBoolean("friendlyFire")&&b.f().getBoolean("friendlyFire"),a,b);
+                    }
+                    for(int n=0;n<15&&(hit(a,proof[0],seat,index,from)==null||hit(b,proof[0],seat,index,from)==null);n++)
+                        TowerRuneSpinnerNetworkSmoke.waitOne(a,b);
+                    JsonValue x=hit(a,proof[0],seat,index,from),y=hit(b,proof[0],seat,index,from);
+                    check(x!=null&&y!=null&&x.getLong("revision")==y.getLong("revision")&&x.getFloat("time")==y.getFloat("time"),
+                            "same genuine registered native RuneSpinner curse WORLD from independent TCP clients");
+                    check(player(x,1-seat).getInt("cell")==peerCell&&player(y,1-seat).getInt("cell")==peerCell
+                            &&player(x,seat).getInt("cell")==player(y,seat).getInt("cell")&&x.getBoolean("friendlyFire")==ff&&y.getBoolean("friendlyFire")==ff,
+                            "actual two native client positions/consent");
+                    if(index==0||index==1){
+                        String buff=index==0?"Frost":"Ooze";
+                        check(TowerCrocodileNetworkSmoke.buff(player(x,1-seat),buff)==ff&&TowerCrocodileNetworkSmoke.buff(player(y,1-seat),buff)==ff,
+                                "actual original nearby glyph only affects mutually consenting teammate");
+                    }
+                    if(index==5){
+                        JsonValue fx=seat==0?x:y,fy=seat==0?y:x;
+                        check(CoopSlimeHazardsNetworkSmoke.hazard(fx,from,4)
+                                &&CoopSlimeHazardsNetworkSmoke.hazard(fy,from,4)==(fy.getString("renderFov").charAt(from)=='1'),
+                                "actual original Stench toxic gas reflected only by viewer's FOV");
+                    }
+                    check(armor(owner).getBoolean("cursed")&&!armor(peer).getBoolean("cursed"),"original owner physical glyph remains private");
+                    System.out.println("PASS dual authenticated actual RuneSpinner curse seat="+seat+" index="+index+" FF="+ff);
+                }
+            }finally{
+                server.close();auth.join(10000);check(!auth.isAlive(),"actual RuneSpinner curse authority stopped");
+                if(failure.get()!=null)throw new AssertionError("native RuneSpinner curse authority failure",failure.get());
+            }
+        }
+    }
+
 }

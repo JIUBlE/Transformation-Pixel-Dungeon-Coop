@@ -1381,6 +1381,9 @@ public final class CoopConsumableSmoke {
                 if(mode.equals("spinner-protection")){
                     TowerRuneSpinnerSmoke.warProtect(party,battle);return;
                 }
+                if(mode.equals("spinner-curse-protection")){
+                    TowerRuneCurseSmoke.warProtect(party,battle);return;
+                }
                 if(burnProtection){
                     verifyProtectedBurning(party,battle,priorBurn,burnable);return;
                 }
@@ -6537,6 +6540,278 @@ public final class CoopConsumableSmoke {
                     else if(web){primeWeb();castWeb();if(mode.equals("web-write"))save(path,true);else if(rune&&!mode.equals("web-finite"))trigger();else{due(spinner);check(driver.advanceOne()==CoopFloorDriver.Result.ADVANCED&&spinner.cooldown()>0,"actual finite native ordinary web continuation");}}
                     else {boolean mixed=mode.equals("mixed");hitPoison(mixed);if(mode.equals("poison-write"))save(path,false);else tick(mixed);}
                 }
+            }finally{if(party!=null)party.close();Actor.clear();Dungeon.hero=null;Dungeon.level=null;}
+        }
+    }
+
+    /** Actual RuneSpinner attack (not direct glyph.proc). A test-only RNG
+     * selects a specific real 1% roll and original unfiltered nine-kind pool. */
+    public static final class TowerRuneCurseSmoke {
+        private static final Class<?>[] CURSES=com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor.Glyph.curses;
+        private static final class Roll extends java.util.Random {
+            final float roll; final int pick; int rolls,picks;
+            Roll(float roll,int pick){super(287153L);this.roll=roll;this.pick=pick;}
+            private boolean at(String method){
+                for(StackTraceElement e:Thread.currentThread().getStackTrace())
+                    if(e.getClassName().equals("com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.RuneSpinner")
+                            &&e.getMethodName().equals(method))return true;
+                return false;
+            }
+            @Override public float nextFloat(){if(at("rollArmorCurse")){rolls++;return roll;}return super.nextFloat();}
+            @Override public int nextInt(int bound){if(at("randomArmorCurse")){picks++;check(bound==CURSES.length,"full original pool, never narrowed");return pick;}return super.nextInt(bound);}
+        }
+        private static CoopParty party;private static CoopFloorDriver driver;
+        private static com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.RuneSpinner spinner;
+        private static int seat,index;
+        private static com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor armor,otherArmor;
+        private static Hero owner(){return party.heroes()[seat];}
+        private static Hero peer(){return party.heroes()[1-seat];}
+        public static CoopParty networkParty(){return party;}
+        public static int networkActor(){return spinner.id();}
+        private static boolean free(int cell){return TowerRuneSpinnerSmoke.free(cell);}
+        private static boolean near(int a,int b){return Dungeon.level.distance(a,b)==1;}
+        private static com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor.Glyph glyph(Class<?> type)throws Exception{
+            return (com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor.Glyph)type.getDeclaredConstructor().newInstance();
+        }
+        public static void prepare(int first,int kind,boolean existing,boolean ff,boolean suppress)throws Exception{
+            seat=first;index=kind;TowerRuneSpinnerSmoke.prepare(first,"natural",false);
+            party=TowerRuneSpinnerSmoke.party;driver=TowerRuneSpinnerSmoke.driver;
+            spinner=(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.RuneSpinner)TowerRuneSpinnerSmoke.spinner;
+            Hero h=owner(),p=peer();int oldH=h.pos,oldP=p.pos,oldM=spinner.pos;
+            // Real legal three-character geometry, dry owner and a peer in
+            // original curse range but farther from the genuine attacker.
+            int c=-1,a=-1,b=-1;
+            outer:for(int i=0;i<Dungeon.level.length();i++){
+                if(!free(i)||Dungeon.level.water[i]||Dungeon.level.heaps.get(i)!=null)continue;
+                for(int off:com.watabou.utils.PathFinder.NEIGHBOURS4){
+                    if(free(i+off)&&free(i-off)&&Dungeon.level.distance(i+off,i-off)==2){
+                        boolean safe=true;
+                        if(kind==0)for(int step:com.watabou.utils.PathFinder.NEIGHBOURS8){
+                            int cell=i+step;
+                            if(Dungeon.level.insideMap(cell)&&Dungeon.level.heaps.get(cell)!=null){safe=false;break;}
+                        }
+                        if(!safe)continue;
+                        a=i;c=i+off;b=i-off;break outer;
+                    }
+                }
+            }
+            check(c>=0,"real native curse attack geometry kind="+kind+" old="+oldH+","+oldP+","+oldM);
+            h.pos=a;p.pos=b;spinner.pos=c;h.HP=470;h.HT=500;p.HP=p.HT=500;
+            // A controlled native door tile lets the actual passive Bulk
+            // effect run even on a Tower layout without ordinary doors.
+            if(kind==7)com.shatteredpixel.shatteredpixeldungeon.levels.Level.set(a,
+                    com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.OPEN_DOOR);
+            // Isolate the real new Stench dose from any original floor gas.
+            ToxicGas prior=(ToxicGas)Dungeon.level.blobs.get(ToxicGas.class);
+            if(prior!=null)prior.fullyClear();
+            armor=new com.shatteredpixel.shatteredpixeldungeon.items.armor.ClothArmor();
+            otherArmor=new com.shatteredpixel.shatteredpixeldungeon.items.armor.ClothArmor();
+            h.belongings.armor=armor;p.belongings.armor=otherArmor;
+            armor.identify(false);otherArmor.identify(false);
+            if(existing){armor.inscribe(glyph(CURSES[kind]));armor.cursed=true;}
+            if(suppress)Buff.affect(h,MagicImmune.class,50f);
+            if(ff){
+                for(int slot=0;slot<2;slot++)check(party.inputs().submit(slot,party.inputs().lastSequence(slot)+1,
+                        party.inputs().epoch(),Kind.FRIENDLY_FIRE_ON,-1),"actual mutual room consent");
+                check(party.friendlyFire(),"both actual votes enable FF");
+            }
+            spinner.aggro(h);party.refreshVision();
+            check(party.ownerOf(armor)==h&&party.ownerOf(otherArmor)==p,"two separate physical equipped armors");
+        }
+        private static void due(Actor a){TowerRuneSpinnerSmoke.due(a);}
+        private static void effect(boolean ff,int priorHP,int priorHunger,long beforeTaken,int from,int peerCell,float baselineSpeed,int baselineStr,int initialGasVolume){
+            Hero h=owner(),p=peer();
+            check(p.pos==peerCell&&p.belongings.armor()==otherArmor&&otherArmor.glyph==null&&!otherArmor.cursed,
+                    "actual curse never inscribes or moves other seat's physical armor/actor");
+            switch(index){
+                case 0:
+                    Burning burn=h.buff(Burning.class);
+                    check(burn!=null&&burn.responsibleChar(h)==h&&spinner.buff(Frost.class)!=null
+                            &&(p.buff(Frost.class)!=null)==ff,"native AntiEntropy burns actual wearer, freezes enemy and only consenting teammate");break;
+                case 1:
+                    Ooze ooze=h.buff(Ooze.class);
+                    check(ooze!=null&&ooze.provenOwner()==h&&ooze.iconTextDisplay().equals("10")
+                            &&spinner.buff(Ooze.class)!=null&&spinner.buff(Ooze.class).provenOwner()==h
+                            &&(p.buff(Ooze.class)!=null)==ff&&(!ff||p.buff(Ooze.class).provenOwner()==h),
+                            "native Corrosion applies original half-duration and actual armor owner to enemy/self/consenting teammate");break;
+                case 2:
+                    check(h.pos!=from&&h.HP==priorHP&&party.combatStats().run(seat).taken==beforeTaken,
+                            "native Displacement real owner teleport and zero defense damage");break;
+                case 3:
+                    long damage=party.combatStats().run(seat).taken-beforeTaken;
+                    check(h.buff(Hunger.class).hunger()-priorHunger==40&&h.HP==priorHP+4-damage,
+                            "native Metabolism exactly four HP versus 40 hunger on actual wearer: hp="+h.HP+" hungerDelta="+(h.buff(Hunger.class).hunger()-priorHunger));break;
+                case 5:
+                    ToxicGas gas=(ToxicGas)Dungeon.level.blobs.get(ToxicGas.class);
+                    check(gas!=null&&gas.volume==initialGasVolume+250&&gas.cur[h.pos]==250&&gas.provenOwnerAt(h.pos)==h,
+                            "native Stench exact 250 owned toxic cloud at actual wearer: gas="+gas+" volume="+(gas==null?-1:gas.volume)
+                                    +" cell="+(gas==null?-1:gas.cur[h.pos])+" source="+(gas==null?null:gas.provenOwnerAt(h.pos)));break;
+                case 7:
+                    check(Math.abs(h.speed()/baselineSpeed-1f/3f)<.0001f,
+                            "native Bulk door speed exactly one third for actual wearer: "+h.speed()+" / "+baselineSpeed);break;
+                case 8:
+                    check(armor.STRReq()-baselineStr==2,"native Leaden exact actual wearer armor STR +2");break;
+                default:throw new AssertionError("unreviewed original glyph effect");
+            }
+        }
+        private static void attack(String mode,boolean ff)throws Exception{
+            Hero h=owner(),p=peer();boolean existing=mode.equals("existing");
+            boolean suppress=mode.equals("suppressed")||mode.equals("random-mode");
+            boolean miss=mode.equals("threshold");
+            if(mode.equals("random-mode")){h.randomMode=true;p.randomMode=false;}
+            // Compute passive baseline using same original physical armor/door
+            // before the native effect (restore fixture glyph immediately).
+            com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor.Glyph saved=armor.glyph;
+            armor.glyph=null;float speed=h.speed();int str=armor.STRReq();armor.glyph=saved;
+            due(spinner);int hp=h.HP,hunger=h.buff(Hunger.class).hunger(),from=h.pos,peerCell=p.pos;
+            int peerHunger=p.buff(Hunger.class).hunger();long taken=party.combatStats().run(seat).taken;
+            ToxicGas priorGas=(ToxicGas)Dungeon.level.blobs.get(ToxicGas.class);
+            int initialGasVolume=priorGas==null?0:priorGas.volume;
+            if(index==5)check(Blob.volumeAt(h.pos,ToxicGas.class)==0,"isolated actual fresh Stench seed cell");
+            Roll rng=new Roll(miss?.01f:.009f,index);
+            com.watabou.utils.Random.pushGenerator(rng);
+            try{check(driver.advanceOne()==CoopFloorDriver.Result.ADVANCED&&spinner.cooldown()==1f,"actual native RuneSpinner registered attack and original turn");}
+            finally{com.watabou.utils.Random.popGenerator();}
+            check(!com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor.Glyph.forcedCurseProcPending(h)
+                    &&!com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor.Glyph.forcedCurseProcPending(p)
+                    &&p.buff(Hunger.class).hunger()==peerHunger&&p.belongings.armor()==otherArmor&&!otherArmor.cursed,
+                    "one-hit forced glyph mark never leaks to either seat or other physical armor");
+            if(miss){
+                check(rng.rolls==1&&rng.picks==0&&armor.glyph==null&&!armor.cursed,"exact native 1% threshold excludes .01");
+            }else{
+                Class<?> expected=mode.equals("random-mode")?
+                        com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor.Glyph.qualityPool(true,Dungeon.seed,3)[index]:CURSES[index];
+                check(armor.glyph!=null&&armor.glyph.getClass()==expected&&armor.cursed
+                        &&rng.rolls==(existing?0:1)&&rng.picks==(existing?0:1)
+                        &&(!existing||armor.glyph==saved),
+                        "actual original full unfiltered random curse or exact existing glyph object on actual armor");
+                if(!suppress)effect(ff,hp,hunger,taken,from,peerCell,speed,str,initialGasVolume);
+                else check(h.buff(Ooze.class)==null&&h.buff(Burning.class)==null
+                        &&h.pos==from&&Blob.volumeAt(h.pos,ToxicGas.class)==0,
+                        "native MagicImmune suppresses glyph procs including pending original choices; no gate admission");
+            }
+            System.out.println("PASS actual original RuneSpinner armor curse seat="+seat+" mode="+mode+" index="+index+" FF="+ff);
+        }
+        private static void tickRestored(){
+            Hero h=owner();spinner.postpone(50f);
+            if(index==1){
+                Ooze ooze=h.buff(Ooze.class);due(ooze);
+                int hp=h.HP,turns=Integer.parseInt(ooze.iconTextDisplay());
+                check(driver.advanceOne()==CoopFloorDriver.Result.ADVANCED&&ooze.provenOwner()==h
+                        &&Integer.parseInt(ooze.iconTextDisplay())==turns-1&&hp-h.HP==1+Dungeon.scalingDepth()/5,
+                        "actual restored Ooze native decay and self damage following original depth formula");
+            }else if(index==5){
+                ToxicGas gas=(ToxicGas)Dungeon.level.blobs.get(ToxicGas.class);due(gas);
+                int hp=h.HP;check(gas.provenOwnerAt(h.pos)==h,"actual restored Stench current source");
+                check(driver.advanceOne()==CoopFloorDriver.Result.ADVANCED&&hp-h.HP==1+Dungeon.scalingDepth()/5
+                        &&gas.provenOwnerAt(h.pos)==h,"actual restored native gas actor evolves and harms its true wearer");
+            }
+        }
+        private static void revoke(){
+            Hero h=owner(),p=peer();spinner.postpone(50f);
+            int s=1-seat;
+            check(party.inputs().submit(s,party.inputs().lastSequence(s)+1,party.inputs().epoch(),
+                    Kind.FRIENDLY_FIRE_OFF,-1)&&!party.friendlyFire(),"actual room revocation");
+            if(index==1){
+                Ooze ooze=p.buff(Ooze.class);check(ooze!=null&&ooze.provenOwner()==h,"actual prior consenting armor ooze");
+                due(ooze);int hp=p.HP,turns=Integer.parseInt(ooze.iconTextDisplay());
+                check(driver.advanceOne()==CoopFloorDriver.Result.ADVANCED&&p.HP==hp
+                        &&Integer.parseInt(ooze.iconTextDisplay())==turns-1,"actual previously consented Ooze ages without revoked friendly damage");
+            }else if(index==5){
+                ToxicGas gas=(ToxicGas)Dungeon.level.blobs.get(ToxicGas.class);
+                for(int n=0;n<5&&gas.provenOwnerAt(p.pos)!=h;n++){due(gas);check(driver.advanceOne()==CoopFloorDriver.Result.ADVANCED,"actual owned native gas diffusion");}
+                check(gas.provenOwnerAt(p.pos)==h,"actual original gas cloud expands to real teammate's cell");
+                due(gas);int hp=p.HP;
+                check(driver.advanceOne()==CoopFloorDriver.Result.ADVANCED&&p.HP==hp,"actual revoked friendly gas damage blocked while native cloud still present");
+            }
+            System.out.println("PASS actual owner curse persistent friendly effect revocation index="+index+" seat="+seat);
+        }
+        static void warProtect(CoopParty room,WarBattleController battle)throws Exception{
+            party=TowerRuneSpinnerSmoke.party=TowerChaosSmoke.party=room;
+            driver=TowerRuneSpinnerSmoke.driver=TowerChaosSmoke.driver=new CoopFloorDriver(room);
+            TowerChaosSmoke.tower=(com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerLevel)Dungeon.level;
+            for(int s=0;s<2;s++){
+                Hero h=room.heroes()[s];com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor equipped=
+                        new com.shatteredpixel.shatteredpixeldungeon.items.armor.ClothArmor();
+                h.belongings.armor=equipped;equipped.identify(false);
+                int c=-1;for(int off:com.watabou.utils.PathFinder.NEIGHBOURS8)if(free(h.pos+off)){c=h.pos+off;break;}
+                check(c>=0,"actual native protected commander fixture attack geometry");
+                spinner=new com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.RuneSpinner();spinner.pos=c;
+                Dungeon.level.mobs.add(spinner);Actor.add(spinner);spinner.aggro(h);party.refreshVision();due(spinner);
+                Roll rng=new Roll(.009f,1);int hp=h.HP;
+                com.watabou.utils.Random.pushGenerator(rng);
+                try{check(driver.advanceOne()==CoopFloorDriver.Result.ADVANCED,"actual protected commander native actor boundary");}
+                finally{com.watabou.utils.Random.popGenerator();}
+                check(h.HP==hp&&equipped.glyph==null&&!equipped.cursed&&rng.rolls==0&&rng.picks==0
+                        &&h.buff(Ooze.class)==null&&!com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor.Glyph.forcedCurseProcPending(h)
+                        &&com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.source(h)==battle,
+                        "actual War-protected armor cannot be inscribed or given curse proc");
+                spinner.destroyWithoutRewards();
+            }
+            System.out.println("PASS actual both War commander leases protect physical armor from RuneSpinner native curse");
+        }
+        private static void save(java.nio.file.Path path)throws Exception{
+            java.util.Map<Integer,com.shatteredpixel.shatteredpixeldungeon.levels.Level> levels=new java.util.HashMap<>();levels.put(Dungeon.depth,Dungeon.level);
+            com.watabou.utils.Bundle b=new com.watabou.utils.Bundle();b.put("game",Dungeon.coopGameBundle());b.put("peer",party.heroes()[1]);b.put("floor",Dungeon.level);
+            b.put("party",party.checkpoint(levels));b.put("schedule",Actor.coopSchedule());b.put("driver",driver.checkpoint());b.put("rng",com.watabou.utils.Random.coopBaseState());
+            b.put("spinner",spinner.id());b.put("time",Actor.absoluteTime());b.put("clock",spinner.cooldown());
+            if(index==1){Ooze ooze=owner().buff(Ooze.class);b.put("ooze",ooze.id());b.put("effectClock",ooze.cooldown());}
+            if(index==5){ToxicGas gas=(ToxicGas)Dungeon.level.blobs.get(ToxicGas.class);b.put("gas",gas.id());b.put("volume",gas.volume);b.put("effectClock",gas.cooldown());}
+            try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore store=new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(path)){store.write(b);}
+        }
+        private static void restore(java.nio.file.Path path)throws Exception{
+            try(com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore store=new com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore(path)){
+                com.watabou.utils.Bundle b=store.read();Dungeon.restoreCoopGameBundle(b.getBundle("game"));Hero companion=(Hero)b.get("peer");companion.enableIndependentQuickSlots();
+                com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerLevel floor=(com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerLevel)b.get("floor");
+                java.util.Map<Integer,com.shatteredpixel.shatteredpixeldungeon.levels.Level> levels=new java.util.HashMap<>();levels.put(Dungeon.depth,floor);
+                Dungeon.installCoopRestoredLevel(floor,companion);party=TowerRuneSpinnerSmoke.party=TowerChaosSmoke.party=CoopParty.restoreCheckpoint(floor,Dungeon.hero,companion,b.getBundle("party"),b.getBundle("schedule"),levels);
+                driver=TowerRuneSpinnerSmoke.driver=TowerChaosSmoke.driver=new CoopFloorDriver(party,null,b.getBundle("driver"));TowerChaosSmoke.tower=floor;
+                party.inputs().setConnected(0,true);party.inputs().setConnected(1,true);com.watabou.utils.Random.restoreCoopBase(b.getLong("rng"));
+                spinner=(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.RuneSpinner)Actor.findById(b.getInt("spinner"));
+                armor=owner().belongings.armor();otherArmor=peer().belongings.armor();
+                check(spinner!=null&&Actor.absoluteTime()==b.getFloat("time")&&spinner.cooldown()==b.getFloat("clock")
+                        &&armor.cursed&&armor.glyph.getClass()==CURSES[index]&&otherArmor.glyph==null
+                        &&!otherArmor.cursed&&party.ownerOf(armor)==owner()
+                        &&!com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor.Glyph.forcedCurseProcPending(owner()),
+                        "fresh JVM exact curse, equipment ownership and native actor clock without leaked forced marker");
+                if(index==1){Ooze ooze=owner().buff(Ooze.class);check(ooze!=null&&ooze.id()==b.getInt("ooze")&&ooze.provenOwner()==owner()&&ooze.cooldown()==b.getFloat("effectClock"),"durable original Ooze armor owner and native clock");}
+                if(index==5){ToxicGas gas=(ToxicGas)Dungeon.level.blobs.get(ToxicGas.class);
+                    check(gas!=null&&gas.id()==b.getInt("gas")&&gas.volume==b.getInt("volume")&&gas.provenOwnerAt(owner().pos)==owner()&&gas.cooldown()==b.getFloat("effectClock"),"durable native toxic gas source, volume and native clock");}
+                for(Hero h:party.heroes())h.HP=h.HT=500; // after exact native checkpoint verification
+                tickRestored();
+                System.out.println("PASS fresh JVM original RuneSpinner cursed physical armor and subsequent actual tick seat="+seat+" index="+index);
+            }
+        }
+        private static void solo()throws Exception{
+            com.shatteredpixel.shatteredpixeldungeon.GamesInProgress.selectedClass=HeroClass.WARRIOR;
+            Dungeon.seed=5006L;Dungeon.daily=Dungeon.dailyReplay=false;Dungeon.customSeedText="";
+            Dungeon.init();Dungeon.branch=0;Dungeon.depth=1;Dungeon.installCoopInitialLevel(Dungeon.newLevel());
+            Hero h=Dungeon.hero;h.HP=h.HT=500;
+            com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor a=new com.shatteredpixel.shatteredpixeldungeon.items.armor.ClothArmor();
+            h.belongings.armor=a;a.identify(false);int base=a.STRReq();
+            java.lang.reflect.Field defense=Hero.class.getDeclaredField("defenseSkill");defense.setAccessible(true);defense.setInt(h,0);
+            int c=-1;
+            for(int off:com.watabou.utils.PathFinder.NEIGHBOURS8){int cell=h.pos+off;
+                if(Dungeon.level.insideMap(cell)&&Dungeon.level.passable[cell]&&Actor.findChar(cell)==null){c=cell;break;}}
+            check(c>=0&&CoopParty.active()==null,"actual legacy single-player ownership and legal attack geometry");
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.RuneSpinner mob=new com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tmobs.RuneSpinner();
+            mob.pos=c;Dungeon.level.mobs.add(mob);Actor.add(mob);
+            Roll rng=new Roll(.009f,8);com.watabou.utils.Random.pushGenerator(rng);
+            try{check(mob.attack(h),"actual original solo attack resolution (headless direct attack)");}
+            finally{com.watabou.utils.Random.popGenerator();}
+            check(a.glyph!=null&&a.glyph.getClass()==CURSES[8]&&a.cursed&&a.STRReq()==base+2
+                    &&rng.rolls==1&&rng.picks==1&&!com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor.Glyph.forcedCurseProcPending(h),
+                    "legacy host target original full random curse selection and Leaden native effect unchanged");
+            System.out.println("PASS actual native solo direct RuneSpinner attack and original curse outcome");
+        }
+        public static void main(String[] args)throws Exception{
+            String mode=args[0];seat=Integer.parseInt(args[1]);index=Integer.parseInt(args[2]);boolean ff=Boolean.parseBoolean(args[3]);java.nio.file.Path path=Paths.get(args[4]);
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-rune-curse-"),"0.3.2fix1",1006);
+            try{
+                if(mode.equals("read"))restore(path);
+                else if(mode.equals("solo"))solo();
+                else{prepare(seat,index,mode.equals("existing"),ff,mode.equals("suppressed")||mode.equals("random-mode"));
+                    attack(mode,ff);if(mode.equals("write"))save(path);else if(mode.equals("revoke"))revoke();}
             }finally{if(party!=null)party.close();Actor.clear();Dungeon.hero=null;Dungeon.level=null;}
         }
     }
