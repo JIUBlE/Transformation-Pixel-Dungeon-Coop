@@ -6721,6 +6721,22 @@ public final class CoopConsumableSmoke {
             }else if(index==5){
                 ToxicGas gas=(ToxicGas)Dungeon.level.blobs.get(ToxicGas.class);
                 System.out.println("STENCH restored geometry "+gasGeometry(gas,h));
+                // Actual native environmental seeding after checkpoint restore,
+                // before the already registered gas actor takes its first tick.
+                // Force a disjoint source rather than relying on unordered
+                // monster scheduling to reproduce the lost-bounds failure.
+                int remote=-1;
+                for(int c=0;c<Dungeon.level.length();c++)if(Dungeon.level.insideMap(c)
+                        &&!Dungeon.level.solid[c]&&Dungeon.level.distance(c,h.pos)>8
+                        &&gas.cur[c]==0){remote=c;break;}
+                check(remote>=0,"actual distant legal environmental cloud source");
+                int oldVolume=gas.volume,oldDose=gas.cur[h.pos];
+                check(Blob.seed(remote,80,ToxicGas.class)==gas&&gas.volume==oldVolume+80
+                        &&gas.cur[h.pos]==oldDose&&gas.cur[remote]==80&&gas.provenOwnerAt(h.pos)==h
+                        &&gas.provenOwnerAt(remote)==null,"new actual native source preserves stored cells and provenance");
+                check(gas.area.inside(Dungeon.level.cellToPoint(h.pos))
+                        &&gas.area.inside(Dungeon.level.cellToPoint(remote)),
+                        "restore then native seed retains complete positive native cloud bounds");
                 due(gas);
                 System.out.println("STENCH due geometry "+gasGeometry(gas,h));
                 int hp=h.HP;check(gas.provenOwnerAt(h.pos)==h,"actual restored Stench current source");

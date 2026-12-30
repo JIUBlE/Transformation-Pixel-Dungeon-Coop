@@ -139,9 +139,13 @@ public class Blob extends Actor {
 	}
 
 	public void setupArea(){
+        setupArea(Dungeon.level);
+    }
+
+    private void setupArea(Level level){
 		for (int cell=0; cell < cur.length; cell++) {
 			if (cur[cell] != 0){
-				area.union(cell%Dungeon.level.width(), cell/Dungeon.level.width());
+				area.union(cell%level.width(), cell/level.width());
 			}
 		}
 	}
@@ -216,6 +220,12 @@ public class Blob extends Actor {
 	public void seed( Level level, int cell, int amount ) {
 		if (cur == null) cur = new int[level.length()];
 		if (off == null) off = new int[cur.length];
+
+        // A fresh restore reconstructs cur and volume, but not the derived
+        // bounds. A different source may seed before this blob's first act.
+        // Preserve every positive restored cell before extending those bounds.
+        // Use the destination level, not whichever retained level is active.
+        if (volume > 0 && area.isEmpty()) setupArea(level);
 
 		cur[cell] += amount;
 		volume += amount;
