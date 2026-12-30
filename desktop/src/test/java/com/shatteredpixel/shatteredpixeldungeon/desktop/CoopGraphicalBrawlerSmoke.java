@@ -1927,4 +1927,190 @@ public final class CoopGraphicalBrawlerSmoke {
             },config);
         }
     }
+    /** Real native map-pointer tests for dormant armor, delayed warning and
+     * original branch stair consent/withdraw. No direct client submit calls. */
+    public static final class MiningBranchGraphicalSmoke {
+        static void authority(Path room,int owner,String mode)throws Exception{
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),room,"0.3.2fix1",1006);
+            com.shatteredpixel.shatteredpixeldungeon.actors.CoopTransitionSmoke.MiningUiSmoke.Fixture f=
+                    com.shatteredpixel.shatteredpixeldungeon.actors.CoopTransitionSmoke.MiningBossUiSmoke.fixture(owner,mode);
+            try(CoopGeneratedRun r=f.run;
+                CoopNativeServer server=new CoopNativeServer(0,System.getenv("TPD_NATIVE_SLOT0_TOKEN"),System.getenv("TPD_NATIVE_SLOT1_TOKEN"))){
+                marker(room,"mine-target",String.valueOf(f.target));
+                System.out.println("native authority listening on 127.0.0.1:"+server.port()+" (loopback plaintext)");
+                server.serve(r);
+            }
+        }
+        static boolean exists(Path root,String name){return java.nio.file.Files.exists(root.resolve(name));}
+        static int vote(JsonValue f,int slot){return f.getInt(slot==0?"firstTransitionVote":"secondTransitionVote");}
+        static JsonValue boss(JsonValue frame,int cell){
+            for(JsonValue e:frame.get("entities"))if(e.getInt("cell")==cell&&"GnollGeomancer".equals(e.getString("type")))return e;
+            return null;
+        }
+        static void actualWarning(CoopNativeScene scene,JsonValue f,int slot)throws Exception{
+            int cell=hero(f,slot).getInt("cell"),w=f.getInt("width");
+            JsonValue hazards=f.get("hazards");int mask=0;
+            for(int i=0;i<hazards.size;i+=2)if(hazards.getInt(i)==cell)mask=hazards.getInt(i+1);
+            check((mask&CoopNativeProtocol.TERRAIN_COLLAPSE_WARNING)!=0,"actual scheduled red native warning at self cell");
+            int x=field("originX").getInt(scene)+(cell%w-field("left").getInt(scene))*16,
+                    y=field("originY").getInt(scene)+(cell/w-field("top").getInt(scene))*16;
+            com.watabou.noosa.Group map=(com.watabou.noosa.Group)field("map").get(scene);
+            boolean drew=false;
+            for(com.watabou.noosa.Gizmo g:map.members)if(g instanceof com.watabou.noosa.ColorBlock){
+                com.watabou.noosa.ColorBlock b=(com.watabou.noosa.ColorBlock)g;
+                if(b.visible&&Math.abs(b.y-y-2)<.01f&&b.x>=x+2&&b.x<x+14
+                        &&Math.abs(b.height()-12f)<.01f&&b.width()>0&&Math.abs(b.alpha()-.40f)<.01f)drew=true;
+            }
+            check(drew,"actual native on-screen hazard stripe for disclosed pending warning");
+        }
+        public static void main(String[] args)throws Exception{
+            if("authority".equals(args[0])){authority(Paths.get(args[1]),Integer.parseInt(args[2]),args[3]);return;}
+            int port=Integer.parseInt(args[0]),slot=Integer.parseInt(args[1]),owner=Integer.parseInt(args[3]);
+            String mode=args[4];boolean geomancer=mode.equals("geomancer"),warning=mode.equals("warning"),enter=mode.equals("enter");
+            Path root=Paths.get(args[2]),profile=root.resolve("profile-"+slot);java.nio.file.Files.createDirectories(profile);
+            String token=System.getenv("TPD_GRAPHICAL_TEST_TOKEN");check(token!=null&&token.matches("[0-9a-f]{64}"),"ephemeral native graphical token");
+            String base=profile.toAbsolutePath()+File.separator;Game.version="0.3.2fix1";Game.versionCode=1006;
+            SPDSettings.set(new Lwjgl3Preferences(new Lwjgl3FileHandle(base+SPDSettings.DEFAULT_PREFS_FILE,Files.FileType.Absolute)));
+            FileUtils.setDefaultFileProperties(Files.FileType.Absolute,base);
+            Lwjgl3ApplicationConfiguration config=new Lwjgl3ApplicationConfiguration();config.setTitle("Native branch diagnostic seat "+slot);
+            if("1".equals(System.getenv("TPD_GRAPHICAL_PORTRAIT")))config.setWindowedMode(360,720);else config.setWindowedMode(900,600);
+            config.setPreferencesConfig(base,Files.FileType.Absolute);config.disableAudio(true);config.setForegroundFPS(30);
+            Field pending=field("pending");
+            new Lwjgl3Application(new ShatteredPixelDungeon(new DesktopPlatformSupport(){@Override public void updateSystemUI(){}}){
+                final long deadline=System.nanoTime()+110_000_000_000L;
+                final String name="game-mine-"+mode+"-owner-"+owner;
+                int phase=0,settled=0,target=-1,a=-1,b=-1,depth=-1,id0,id1,shield;
+                long revision,sequence,generation;float decision;
+                @Override public void create(){super.create();CoopNativeScene.connect("127.0.0.1",port,"",slot,token);}
+                void next(int p){phase=p;settled=0;}
+                boolean waitFrames(){return ++settled>=5;}
+                void picture(String step)throws Exception{check(rendered(),"actual rendered native framebuffer");capture(root,name+"-"+step+"-seat-"+slot);}
+                void done(CoopNativeClient client,JsonValue f)throws Exception{
+                    if(client.rttMillis()<0)return;
+                    picture("after");
+                    marker(root,"seat-"+slot+".done",f.getString("stream")+" "+hero(f,0).getInt("cell")+" "+hero(f,1).getInt("cell")+" "+slot+" "+f.getLong("revision")+" "+client.rttMillis());
+                    next(99);System.out.println("PASS real dual GL mining "+mode+" owner="+owner+" viewer="+slot);
+                }
+                @Override public void render(){
+                    super.render();
+                    try{
+                        check(System.nanoTime()<deadline,"actual native branch GL timeout "+mode+" seat="+slot+" phase="+phase);
+                        if(phase==99){if(exists(root,"stop"))com.badlogic.gdx.Gdx.app.exit();return;}
+                        if(!(Game.scene() instanceof CoopNativeScene)||!exists(root.resolve("room"),"mine-target"))return;
+                        CoopNativeScene scene=(CoopNativeScene)Game.scene();JsonValue f=scene.frame();
+                        if(f==null||f.getBoolean("paused"))return;
+                        if(target<0)target=Integer.parseInt(new String(java.nio.file.Files.readAllBytes(root.resolve("room").resolve("mine-target")),java.nio.charset.StandardCharsets.UTF_8).trim());
+                        CoopNativeClient client=(CoopNativeClient)field("client").get(scene);
+                        JsonValue latest=client.latest();
+                        boolean current=client.ready()&&pending.getLong(scene)<0&&latest!=null&&latest.getLong("revision")==f.getLong("revision")
+                                &&latest.getLong("inputEpoch")==f.getLong("inputEpoch");
+                        JsonValue p0=hero(f,0),p1=hero(f,1);
+                        if(phase==0&&current&&waitFrames()){
+                            a=p0.getInt("cell");b=p1.getInt("cell");id0=p0.getInt("id");id1=p1.getInt("id");depth=f.getInt("depth");
+                            revision=f.getLong("revision");sequence=f.getLong("lastSequence");generation=f.getLong("floorGeneration");decision=f.getFloat("decisionTime");
+                            check(f.getInt("branch")==((enter)?0:1)&&MiningGraphicalSmoke.owns(f,"Pickaxe",slot==owner?1:0),"actual physical mine owner and floor");
+                            if(warning){
+                                actualWarning(scene,f,slot);picture("native-warning");
+                                check(f.getLong("revision")==revision,"no fabricated warning render input");
+                                done(client,f);return;
+                            }
+                            if(geomancer){
+                                JsonValue m=boss(f,target);check(m!=null&&m.getInt("shield")>0&&m.getInt("hp")==150
+                                        &&"GnollGeomancerSprite".equals(m.getString("spriteType"))
+                                        &&f.getInt("miningGeomancerId")== (slot==owner?m.getInt("id"):-1),
+                                        "actual original native armored boss sprite/private physical capability");
+                                java.util.Map<?,?> drawn=(java.util.Map<?,?>)field("drawn").get(scene);
+                                check(drawn.get(m.getInt("id")) instanceof com.watabou.noosa.Image
+                                        &&((com.watabou.noosa.Image)drawn.get(m.getInt("id"))).visible,"actual drawn original boss image");
+                                shield=m.getInt("shield");picture("armor-before");
+                                if(slot!=owner){ShadowCloneCommandGraphicalSmoke.pointer(scene,target,f);next(1);}
+                                else {marker(root,"mine-owner-ready","ok");next(2);}
+                                return;
+                            }
+                            check(f.getInt("miningTransitionCell")==target&&f.getInt("miningStairCell")==target
+                                    &&f.getInt("miningStairGraphic")>0&&vote(f,0)==-1&&vote(f,1)==-1,
+                                    "actual original native ladder graphic and consent, no vote");
+                            if(!enter)check(f.getInt("miningTeamOre")==1&&!f.getBoolean("miningBossBeaten"),"native early exit actual ore and incomplete boss warning");
+                            picture("stair-before");
+                            marker(root,slot==owner?"mine-owner-ready":"mine-peer-ready","ok");next(slot==owner?10:20);return;
+                        }
+                        if(geomancer&&phase==1&&current&&waitFrames()){
+                            check(f.getLong("revision")==revision&&f.getLong("lastSequence")==sequence&&Math.abs(f.getFloat("decisionTime")-decision)<.001f
+                                    &&boss(f,target)!=null&&boss(f,target).getInt("shield")==shield,"real peer tap cannot consume original pick/turn");
+                            marker(root,"mine-peer-denied","ok");next(6);return;
+                        }
+                        if(geomancer&&phase==2&&current&&exists(root,"mine-peer-denied")){
+                            check(f.getInt("dueSlot")==owner&&f.getLong("revision")==revision&&f.getFloat("decisionTime")==decision,"actual owner decision remains");
+                            ShadowCloneCommandGraphicalSmoke.pointer(scene,target,f);next(6);return;
+                        }
+                        if(geomancer&&phase==6&&current){
+                            JsonValue m=boss(f,target);if(m==null||m.getInt("shield")>=shield||f.getLong("revision")<=revision||!waitFrames())return;
+                            check(m.getInt("hp")==150&&p0.getInt("cell")==a&&p1.getInt("cell")==b,"actual native armor only, same hero positions");
+                            JsonValue h=hero(f,owner);
+                            check("INTERACT_BOSS".equals(h.getString("recoveryKind",""))
+                                    &&Math.abs(h.getFloat("recoveryEnd")-h.getFloat("recoveryStarted")-1f)<.001f,
+                                    "actual original owner one-turn recovery");
+                            done(client,f);return;
+                        }
+                        if(warning||geomancer)return;
+                        if(phase==10&&current&&exists(root,"mine-peer-ready")){
+                            ShadowCloneCommandGraphicalSmoke.pointer(scene,target,f);next(11);return;
+                        }
+                        if(phase==11){
+                            com.shatteredpixel.shatteredpixeldungeon.ui.Button btn=MiningGraphicalSmoke.control(scene,"coop.mine.transition.confirm");
+                            if(btn==null||!waitFrames())return;
+                            picture("native-consent");MiningGraphicalSmoke.click(btn);next(12);return;
+                        }
+                        if(phase==12&&current&&vote(f,owner)==target&&exists(root,"mine-peer-first-vote")){
+                            check(vote(f,1-owner)==-1&&f.getLong("floorGeneration")==generation&&f.getInt("branch")== (enter?0:1),"one real vote never transitions");
+                            ShadowCloneCommandGraphicalSmoke.pointer(scene,target,f);next(13);return;
+                        }
+                        if(phase==13){
+                            com.shatteredpixel.shatteredpixeldungeon.ui.Button btn=MiningGraphicalSmoke.control(scene,"coop.mine.transition.cancel");
+                            if(btn==null||!waitFrames())return;
+                            picture("native-withdraw");MiningGraphicalSmoke.click(btn);next(14);return;
+                        }
+                        if(phase==14&&current&&vote(f,owner)==-1&&exists(root,"mine-peer-withdrawn")){
+                            check(vote(f,1-owner)==-1&&f.getLong("floorGeneration")==generation,"actual vote withdrawn on both clients without crossing");
+                            ShadowCloneCommandGraphicalSmoke.pointer(scene,target,f);next(15);return;
+                        }
+                        if(phase==15){
+                            com.shatteredpixel.shatteredpixeldungeon.ui.Button btn=MiningGraphicalSmoke.control(scene,"coop.mine.transition.confirm");
+                            if(btn==null||!waitFrames())return;
+                            MiningGraphicalSmoke.click(btn);next(16);return;
+                        }
+                        if(phase==16&&current&&vote(f,owner)==target){
+                            check(vote(f,1-owner)==-1&&f.getLong("floorGeneration")==generation,"actual renewed first vote waits for peer");
+                            marker(root,"mine-owner-renewed","ok");next(30);return;
+                        }
+                        if(phase==20&&current&&vote(f,owner)==target){
+                            check(vote(f,slot)==-1&&f.getLong("floorGeneration")==generation,"observed actual first vote only");
+                            marker(root,"mine-peer-first-vote","ok");next(21);return;
+                        }
+                        if(phase==21&&current&&vote(f,owner)==-1){
+                            check(vote(f,slot)==-1&&f.getLong("floorGeneration")==generation,"real peer observed withdrawal");
+                            marker(root,"mine-peer-withdrawn","ok");next(22);return;
+                        }
+                        if(phase==22&&current&&exists(root,"mine-owner-renewed")&&vote(f,owner)==target){
+                            ShadowCloneCommandGraphicalSmoke.pointer(scene,target,f);next(23);return;
+                        }
+                        if(phase==23){
+                            com.shatteredpixel.shatteredpixeldungeon.ui.Button btn=MiningGraphicalSmoke.control(scene,"coop.mine.transition.confirm");
+                            if(btn==null||!waitFrames())return;
+                            picture("native-peer-consent");MiningGraphicalSmoke.click(btn);next(30);return;
+                        }
+                        if(phase==30&&current&&f.getLong("floorGeneration")>generation&&waitFrames()){
+                            check(f.getInt("depth")==depth&&f.getInt("branch")== (enter?1:0)&&p0.getInt("id")==id0&&p1.getInt("id")==id1
+                                    &&p0.getInt("cell")!=p1.getInt("cell")&&vote(f,0)==-1&&vote(f,1)==-1,
+                                    "both real GL votes migrate same heroes same depth distinct cells");
+                            check(MiningGraphicalSmoke.owns(f,"Pickaxe",enter&&slot==owner?1:0)
+                                    &&f.getInt("miningTeamOre")== (enter?0:-1)&&MiningGraphicalSmoke.owns(f,"DarkGold",0),
+                                    "actual physical pick/ore retained at entry or settled on exit");
+                            done(client,f);
+                        }
+                    }catch(Throwable error){error.printStackTrace();System.exit(2);}
+                }
+            },config);
+        }
+    }
 }

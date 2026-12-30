@@ -2101,4 +2101,94 @@ public final class CoopTransitionSmoke {
             System.out.println("PASS native Geomancer "+mode+" seat="+seat);
         }
     }
+    /** Native generated map fixture for actual desktop tap tests, not a
+     * production entry flag. Every initial acceptance/mine action is native. */
+    public static final class MiningBossUiSmoke {
+        public static MiningUiSmoke.Fixture fixture(int owner,String mode)throws Exception{
+            CoopGeneratedRun r=null;
+            try{
+                if(mode.equals("geomancer")){
+                    r=MiningGnollHazardSmoke.live(owner);
+                    com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollGeomancer m=MiningGeomancerSmoke.boss(r);
+                    MiningGnollHazardSmoke.isolate(r,m);
+                    MiningGeomancerSmoke.openDormant(r,owner);
+                    MiningGeomancerSmoke.ready(r,owner,m);
+                    r.party.inputs().invalidateWorldInput();
+                    check(r.party.miningGeomancerId(r.party.heroes()[owner])==m.id()
+                            &&r.party.miningGeomancerId(r.party.heroes()[1-owner])==-1,"actual generated owner pick capability");
+                    return new MiningUiSmoke.Fixture(r,m.pos);
+                }
+                if(mode.equals("warning")){
+                    r=MiningGnollHazardSmoke.live(owner);
+                    MiningGeomancerSmoke.activate(r,owner);
+                    MiningGeomancerSmoke.prepareHazard(r,owner,false);
+                    com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollGeomancer m=MiningGeomancerSmoke.boss(r);
+                    com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollGeomancer.GnollRockFall pending=
+                            m.buff(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollGeomancer.GnollRockFall.class);
+                    check(pending!=null,"actual scheduled native boss delayed warning");
+                    int a=-1,b=-1;
+                    for(int c:pending.warningCells())if(r.floor.passable[c]&&!r.floor.pit[c]&&r.floor.traps.get(c)==null&&Actor.findChar(c)==null){
+                        if(a<0)a=c;else if(c!=a){b=c;break;}
+                    }
+                    check(a>=0&&b>=0,"actual native warned cells");
+                    r.party.heroes()[owner].pos=a;r.party.heroes()[1-owner].pos=b;r.party.refreshVision();
+                    for(int i=0;i<500;i++){
+                        Actor due=r.driver.due();
+                        if(due instanceof Hero&&r.driver.recovery(r.party.slotOf((Hero)due))==null&&((Hero)due).paralysed==0)break;
+                        check(m.buffs().contains(pending),"native pending warning has actual input boundary before resolution");
+                        MiningGnollHazardSmoke.tick(r);
+                    }
+                    check(m.buffs().contains(pending)&&r.driver.due() instanceof Hero,"pending original warning retained");
+                    r.party.inputs().invalidateWorldInput();
+                    return new MiningUiSmoke.Fixture(r,a);
+                }
+                int quest=owner==0?1:2;
+                if(mode.equals("enter")){
+                    r=MiningBranchSmoke.prepareMain(owner,quest).run;
+                    LevelTransition t=stair(r.floor,LevelTransition.Type.BRANCH_EXIT);
+                    MiningBranchSmoke.placeMineStair(r,t);
+                    r.party.inputs().invalidateWorldInput();
+                    check(r.party.votedTransition()==null&&r.party.miningTransitionCell(r.party.heroes()[owner],t.cell())==t.cell(),"actual native ladder entry, no vote");
+                    return new MiningUiSmoke.Fixture(r,t.cell());
+                }
+                check(mode.equals("return"),"known native mining graphical mode");
+                r=quest==1?MiningCrystalSmoke.live(owner):MiningGnollHazardSmoke.live(owner);
+                clearThreats(r);
+                MiningTerrainSmoke.MiningCell ore=MiningTerrainSmoke.target(r,owner,Terrain.WALL_DECO,false);
+                MiningTerrainSmoke.nativeMine(r,owner,ore,1f);
+                check(MiningTerrainSmoke.held(r.party.heroes()[owner])==1&&!com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith.Quest.bossBeaten(),
+                        "actual native early return warning: one mined ore, no boss reward");
+                LevelTransition t=stair(r.floor,LevelTransition.Type.BRANCH_ENTRANCE);
+                MiningBranchSmoke.placeMineStair(r,t);MiningTerrainSmoke.untilSeat(r,owner);r.party.refreshVision();
+                r.party.inputs().invalidateWorldInput();
+                return new MiningUiSmoke.Fixture(r,t.cell());
+            }catch(Throwable fail){if(r!=null)r.close();throw fail;}
+        }
+        public static void main(String[] args)throws Exception{
+            int owner=Integer.parseInt(args[0]);String mode=args[1];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-mining-gl-fixture-"),"0.3.2fix1",1006);
+            MiningUiSmoke.Fixture f=fixture(owner,mode);
+            try(CoopGeneratedRun r=f.run){
+                com.badlogic.gdx.utils.JsonValue a=MiningUiSmoke.wire(r,0),b=MiningUiSmoke.wire(r,1);
+                if(mode.equals("geomancer")){
+                    check(a.getString("renderFov").charAt(f.target)=='1'&&b.getString("renderFov").charAt(f.target)=='1',"real shared boss visible both");
+                }else if(mode.equals("warning")){
+                    for(com.badlogic.gdx.utils.JsonValue frame:new com.badlogic.gdx.utils.JsonValue[]{a,b}){
+                        int seat=frame.getInt("slot",frame==a?0:1),cell=r.party.heroes()[seat].pos;boolean found=false;
+                        com.badlogic.gdx.utils.JsonValue hazards=frame.get("hazards");
+                        for(int i=0;i<hazards.size;i+=2)if(hazards.getInt(i)==cell&&(hazards.getInt(i+1)&CoopNativeProtocol.TERRAIN_COLLAPSE_WARNING)!=0)found=true;
+                        check(found,"actual warning viewer at original cell");
+                    }
+                }else{
+                    check(a.getInt("miningTransitionCell")==f.target&&b.getInt("miningTransitionCell")==f.target,"both native ladder capability");
+                    vote(r,stair(r.floor,mode.equals("enter")?LevelTransition.Type.BRANCH_EXIT:LevelTransition.Type.BRANCH_ENTRANCE));
+                    check(r.party.votedTransition()!=null&&r.driver.advanceOne()==CoopFloorDriver.Result.TRANSITIONED
+                            &&Dungeon.branch==(mode.equals("enter")?1:0),"actual native fixture authentic two votes");
+                    if(mode.equals("return"))check(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith.Quest.completed()
+                            &&com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith.Quest.favor==50,"real early return one ore/native 50 favor, no boss");
+                }
+            }
+            System.out.println("PASS native graphical fixture "+mode+" seat="+owner);
+        }
+    }
 }
