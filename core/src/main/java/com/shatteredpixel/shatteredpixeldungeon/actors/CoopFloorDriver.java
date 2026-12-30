@@ -477,7 +477,8 @@ public final class CoopFloorDriver {
             return (floor.passable[cell]||floor.avoid[cell])&&com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb.coopBlastAllowed(cell);
         if(trap.getClass()==com.shatteredpixel.shatteredpixeldungeon.levels.traps.DisintegrationTrap.class)
             return (floor.passable[cell]||floor.avoid[cell])&&com.shatteredpixel.shatteredpixeldungeon.levels.traps.DisintegrationTrap.coopHeapAllowed(cell);
-        // DISARM_GL_DIAGNOSTIC_GATE: actual GL acceptance pending; no natural admission.
+        if(trap.getClass()==com.shatteredpixel.shatteredpixeldungeon.levels.traps.DisarmingTrap.class)
+            return (floor.passable[cell]||floor.avoid[cell])&&com.shatteredpixel.shatteredpixeldungeon.levels.traps.DisarmingTrap.coopLandingAllowed(hero,cell);
         if(trap.getClass()==com.shatteredpixel.shatteredpixeldungeon.levels.traps.GuardianTrap.class)
             return (floor.passable[cell]||floor.avoid[cell])&&com.shatteredpixel.shatteredpixeldungeon.levels.traps.GuardianTrap.coopPlacementSupported();
         // Explicit native steps may enter supported live traps, including

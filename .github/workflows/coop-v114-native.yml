@@ -1,0 +1,60 @@
+name: v114 native Tengu dart and production physical disarm GL (not release)
+on:
+  push:
+    branches:
+      - coop/v114-integrated-staging
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        tasks:
+          - ':core:runCoopReclaimSpellSmoke :core:runCoopNativeColdLandingSmoke :core:runCoopNativeDisarmLandingSmoke :core:runCoopTenguSmoke'
+          - ':core:runCoopFractionalClockSmoke :core:runCoopNativeNetworkSmoke :core:runCoopNativeRestartSmoke :core:test'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: python3 scripts/privacy_guard.py --revision HEAD
+      - name: Actual original native mechanics
+        run: bash ./gradlew :core:verifyMessageEncoding ${{ matrix.tasks }} --configure-on-demand --no-problems-report --console=plain --no-daemon
+  disarm:
+    name: Production disarm owner ${{ matrix.owner }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        owner: [0, 1]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: python3 scripts/privacy_guard.py --revision HEAD
+      - name: Produce independent actual test JVMs and authority
+        run: bash ./gradlew :core:coopNativeServerDist :desktop:writeCoopGraphicsClasspath --no-problems-report --console=plain --no-daemon
+      - name: Actual two graphical clients and private map clue
+        run: |
+          xvfb-run -a --server-args="-screen 0 1920x1080x24" python3 scripts/coop_graphical_smoke.py \
+            --server core/build/distributions/tpd-coop-native-*.zip \
+            --classpath desktop/build/coop-graphics/classpath.txt \
+            --disarm-clue-fixture seat${{ matrix.owner }} --screenshots build/disarm-graphics
+      - uses: actions/upload-artifact@v4
+        with:
+          name: disarm-production-owner-${{ matrix.owner }}
+          path: build/disarm-graphics
+          if-no-files-found: error
+          retention-days: 14

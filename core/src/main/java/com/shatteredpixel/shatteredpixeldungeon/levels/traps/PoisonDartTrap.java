@@ -99,7 +99,7 @@ public class PoisonDartTrap extends Trap {
 	public void activate() {
 		CoopParty party=CoopParty.active();
 		if(party!=null){
-            if(getClass()==PoisonDartTrap.class&&coopReclaimOwner()!=null){
+            if((getClass()==PoisonDartTrap.class||getClass()==TenguDartTrap.class)&&coopReclaimOwner()!=null){
                 WornDartTrap.PendingDart.schedule(this,coopReclaimOwner());return;
             }
 			Char target=selectTarget();

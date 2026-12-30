@@ -7100,3 +7100,66 @@ tasks.register('runCoopReclaimGuardianSmoke') {
     }
 }
 tasks.named('runCoopReclaimSpellSmoke') { dependsOn tasks.named('runCoopReclaimGuardianSmoke') }
+
+// Exact native Tengu dart, including the narrow real D10 FIGHT_START
+// capture/release, original strong-boss duration, carry and later release.
+tasks.register('runCoopReclaimTenguDartSmoke') {
+    group='verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        def root=java.nio.file.Files.createTempDirectory('tpd-reclaim-tengu-dart-smoke-').toFile()
+        def run={ name, argv ->
+            javaexec {
+                classpath=sourceSets.test.runtimeClasspath
+                mainClass='com.shatteredpixel.shatteredpixeldungeon.'+name
+                workingDir=rootProject.projectDir
+                args argv
+                systemProperty 'file.encoding','UTF-8'
+            }
+        }
+        try {
+            ['0','1'].each { seat ->
+                ['false','true'].each { stronger ->
+                    def actor='actors.CoopEquipmentSmoke$ReclaimTenguDartSmoke'
+                    ['direct','safe','ff','revoked','downed','owner-down'].each { mode -> run(actor,[seat,stronger,mode]) }
+                    ['pending','poison'].each { sample ->
+                        def room=new File(root,"seat-${seat}-${stronger}-${sample}")
+                        ['write','read'].each { mode -> run(actor,[seat,stronger,"${mode}-${sample}",room.absolutePath]) }
+                    }
+                    def bossRoom=new File(root,"seat-${seat}-${stronger}-boss")
+                    ['boss-write','read-boss'].each { mode -> run(actor,[seat,stronger,mode,bossRoom.absolutePath]) }
+                    ['regular','boss'].each { phase -> run('services.coop.CoopNativeNetworkSmoke$ReclaimTenguDartNetworkSmoke',[seat,stronger,phase]) }
+                }
+            }
+        } finally { delete root }
+    }
+}
+tasks.named('runCoopReclaimSpellSmoke') { dependsOn tasks.named('runCoopReclaimTenguDartSmoke') }
+
+// Production Disarming gate: tested actual scoped native movement/crown,
+// persistent owner-only clue and physical transfer (no admission overlay).
+tasks.register('runCoopNativeDisarmLandingSmoke') {
+    group='verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        def root=java.nio.file.Files.createTempDirectory('tpd-native-disarm-').toFile()
+        def run={ argv ->
+            javaexec {
+                classpath=sourceSets.test.runtimeClasspath
+                mainClass='com.shatteredpixel.shatteredpixeldungeon.actors.CoopEquipmentSmoke$NaturalDisarmLandingSmoke'
+                workingDir=rootProject.projectDir
+                args argv
+                systemProperty 'file.encoding','UTF-8'
+            }
+        }
+        try {
+            ['0','1'].each { seat ->
+                ['direct','cursed','blocked','heap','ability','other','mage','away','ambient','tcp'].each { mode -> run([seat,mode]) }
+                def room=new File(root,"seat-${seat}")
+                ['write','read'].each { mode -> run([seat,mode,room.absolutePath]) }
+                def away=new File(root,"away-${seat}")
+                ['write-away','read-away'].each { mode -> run([seat,mode,away.absolutePath]) }
+            }
+        } finally { delete root }
+    }
+}

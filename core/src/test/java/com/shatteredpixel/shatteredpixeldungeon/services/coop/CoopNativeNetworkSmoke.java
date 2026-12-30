@@ -5813,4 +5813,58 @@ public final class CoopNativeNetworkSmoke {
         }
     }
 
+    public static final class ReclaimTenguDartNetworkSmoke {
+        private static JsonValue entity(JsonValue f,int id){
+            for(JsonValue e:f.get("entities"))if(e.getInt("id")==id)return e;return null;
+        }
+        private static JsonValue poisonFrame(Remote r,int id,long rev,int before){
+            for(JsonValue f:r.packets)if("frame".equals(f.getString("type",""))&&f.getLong("revision")>rev){
+                JsonValue e=entity(f,id);
+                if(e!=null&&e.getInt("hp")<before&&TowerCrocodileNetworkSmoke.buff(e,"Poison"))return f;
+            }return null;
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);boolean stronger=Boolean.parseBoolean(args[1]),boss=args.length>2&&args[2].equals("boss");int[] proof=new int[4];
+            java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();Thread auth=new Thread(()->{try{
+                CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-native-tengu-dart-wire-"),"0.3.2fix1",1006);
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(boss?com.shatteredpixel.shatteredpixeldungeon.actors.CoopEquipmentSmoke.ReclaimTenguDartSmoke.bossSeed():123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                    if(boss){proof[0]=com.shatteredpixel.shatteredpixeldungeon.actors.CoopEquipmentSmoke.ReclaimTenguDartSmoke.bossPrepare(r,seat,stronger);
+                        proof[1]=r.party.heroes()[1-seat].id();com.shatteredpixel.shatteredpixeldungeon.actors.Char tengu=com.shatteredpixel.shatteredpixeldungeon.actors.Actor.findChar(proof[0]);proof[2]=tengu.id();proof[3]=tengu.HP;
+                    }else{
+                        proof[0]=com.shatteredpixel.shatteredpixeldungeon.actors.CoopEquipmentSmoke.ReclaimTenguDartSmoke.fixture(r,seat,stronger);
+                        proof[1]=com.shatteredpixel.shatteredpixeldungeon.actors.CoopEquipmentSmoke.ReclaimTenguDartSmoke.rat(r,proof[0]);
+                    }
+                    ready.countDown();server.serve(r);
+                }
+            }catch(Throwable e){failure.set(e);server.close();ready.countDown();}},"native-tengu-dart-wire-authority");auth.start();
+            try{
+                check(ready.await(120,java.util.concurrent.TimeUnit.SECONDS)&&failure.get()==null,"actual network fixture ready "+failure.get());
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                Remote h=seat==0?a:b,p=seat==0?b:a;FreemanStarterNetworkSmoke.due(a,b,seat);
+                int c=proof[0],id=proof[1];
+                if(boss){
+                    ReclaimSpellNetworkSmoke.privacy(h,"capture",2);
+                    long q=a.client.submit(Kind.FRIENDLY_FIRE_ON,-1,0);await(()->a.ack(q,true),a,b);
+                    long t=b.client.submit(Kind.FRIENDLY_FIRE_ON,-1,0);await(()->b.ack(t,true)&&a.f().getBoolean("friendlyFire")&&b.f().getBoolean("friendlyFire"),a,b);
+                }else{
+                    ReclaimSpellNetworkSmoke.privacy(h,null,2);
+                    ReclaimSpellNetworkSmoke.commit(a,b,seat,c-1,2);ReclaimSpellNetworkSmoke.privacy(h,"capture",2);
+                }
+                int before=entity(h.f(),id).getInt("hp");JsonValue launch=ReclaimSpellNetworkSmoke.commit(a,b,seat,c,1);long rev=launch.getLong("revision");
+                JsonValue e=entity(launch,id);check(e!=null&&e.getInt("hp")==before&&!TowerCrocodileNetworkSmoke.buff(e,"Poison"),"wire launch before exact original VFX impact");
+                await(()->poisonFrame(a,id,rev,before)!=null&&poisonFrame(b,id,rev,before)!=null,a,b);
+                JsonValue fa=poisonFrame(a,id,rev,before),fb=poisonFrame(b,id,rev,before);FractionalClockNetworkSmoke.checkViews(fa,fb);
+                check(entity(fa,id).getInt("hp")==entity(fb,id).getInt("hp"),"actual same native delayed damage/poison in both views");
+                if(boss){for(JsonValue f:new JsonValue[]{fa,fb}){JsonValue t=entity(f,proof[2]);check(t!=null&&t.getInt("hp")==proof[3]&&!TowerCrocodileNetworkSmoke.buff(t,"Poison"),"actual native Tengu exemption through typed network release");}}
+                else check(player(fa,1-seat).getInt("hp")==100,"untouched peer in actual ordinary floor");
+                ReclaimSpellNetworkSmoke.privacy(h,null,1);
+                for(JsonValue row:p.f().get("inventory"))check(!"ReclaimTrap".equals(row.getString("knownType","")),"no private stored spell on peer");
+                System.out.println("PASS actual authenticated original Tengu dart seat="+seat+" stronger="+stronger+" boss="+boss);
+                }
+            }finally{server.close();auth.join(10000);check(!auth.isAlive(),"actual native Tengu dart authority stopped");if(failure.get()!=null)throw new AssertionError("actual Tengu dart authority",failure.get());}
+        }
+    }
+
 }

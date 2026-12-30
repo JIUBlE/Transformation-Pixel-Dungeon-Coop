@@ -95,6 +95,21 @@ public class ReclaimTrap extends TargetedSpell {
         return name.length()>96?name.substring(0,96):name;
     }
 
+    /** Only the audited original first Tengu encounter admits its own
+     * exact dart. Stage is public; individual hidden cells never affect
+     * this capability. All other boss/locked-floor Reclaim rules stay shut. */
+    private static boolean coopTenguStage(){
+        return Dungeon.branch==0&&Dungeon.depth==10&&Dungeon.bossLevel()
+                &&Dungeon.level instanceof com.shatteredpixel.shatteredpixeldungeon.levels.PrisonBossLevel
+                &&Dungeon.level.locked
+                &&((com.shatteredpixel.shatteredpixeldungeon.levels.PrisonBossLevel)Dungeon.level).state()
+                  ==com.shatteredpixel.shatteredpixeldungeon.levels.PrisonBossLevel.State.FIGHT_START;
+    }
+    private static boolean coopFloorAdmits(Class<? extends Trap> stored){
+        return Dungeon.branch==0&&!Dungeon.bossLevel()&&!Dungeon.level.locked
+                ||coopTenguStage()&&(stored==null||stored==com.shatteredpixel.shatteredpixeldungeon.levels.traps.TenguDartTrap.class);
+    }
+
     /** Private readiness is independent of unknown map contents. A target
      * is revalidated on the authoritative actor boundary. */
     public boolean coopCanBegin(Hero owner){
@@ -105,7 +120,7 @@ public class ReclaimTrap extends TargetedSpell {
                 &&quantity>0&&whaleOwner()==0&&!isExtractionRaidLoot()
                 &&owner.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MagicImmune.class)==null
                 &&!com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(owner)
-                &&Dungeon.branch==0&&!Dungeon.bossLevel()&&!Dungeon.level.locked
+                &&coopFloorAdmits(storedFor(owner))
                 &&(storedFor(owner)==null||Trap.coopReclaimTypeSupported(storedFor(owner)));
     }
 
@@ -115,7 +130,8 @@ public class ReclaimTrap extends TargetedSpell {
         Class<? extends Trap> stored=storedFor(owner);
         if(stored==null){
             Trap t=Dungeon.level.traps.get(target);
-            return t!=null&&t.active&&t.visible&&Trap.coopReclaimTypeSupported(t.getClass());
+            return t!=null&&t.active&&t.visible&&Trap.coopReclaimTypeSupported(t.getClass())
+                    &&(!coopTenguStage()||t.getClass()==com.shatteredpixel.shatteredpixeldungeon.levels.traps.TenguDartTrap.class);
         }
         return Trap.coopReclaimTypeSupported(stored)&&!Dungeon.level.solid[target]&&!Dungeon.level.pit[target]
                 &&Dungeon.level.getTransition(target)==null&&Trap.coopReclaimLandingAllowed(stored,owner,target);

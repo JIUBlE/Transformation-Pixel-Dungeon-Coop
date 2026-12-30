@@ -8296,13 +8296,6 @@ public final class CoopEquipmentSmoke {
                 r.party.inputs().setConnected(0,true);r.party.inputs().setConnected(1,true);CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));com.watabou.utils.Bundle root=room.read();int cell=root.getInt("disarmed_test_cell");check(weapon(r.party.heroes()[seat])==null&&weapon(r.party.heroes()[1-seat])!=null,"actual private weapon slots restored");if(mode.equals("read-away"))retained(r,seat,cell,root.getInt("disarmed_test_origin"));else{clue(r,seat,cell);pickup(r,seat,cell,true);}
             }else try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,mode.equals("mage")&&seat==0?HeroClass.MAGE:HeroClass.WARRIOR,mode.equals("mage")&&seat==1?HeroClass.MAGE:HeroClass.WARRIOR)){
                 int actor=seat;int c=prepare(r,actor,mode);
-                if(mode.equals("gate")){
-                    Hero h=r.party.heroes()[seat];int before=h.pos;Item original=weapon(h);long actions=h.actionSpendCount();
-                    check(!CoopFloorDriver.safeAbilityLanding(h,c),"pending production Disarming admission closed");
-                    CoopTransitionSmoke.submit(r,seat,Kind.CELL,c);
-                    check(r.driver.advanceOne()==CoopFloorDriver.Result.INVALID_ACTION&&h.pos==before&&weapon(h)==original&&h.actionSpendCount()==actions&&r.floor.traps.get(c).active,"production rejection preserves native physical weapon and time");
-                    System.out.println("PASS closed Disarming production gate seat="+seat);return;
-                }
                 int cell=step(r,actor,c,mode);
                 if(mode.equals("away")||mode.equals("write-away")){travel(r,true);if(mode.equals("away"))retained(r,seat,cell,c);else try(CoopRoomStore room=new CoopRoomStore(Paths.get(args[2]))){com.watabou.utils.Bundle root=r.checkpoint();root.put("disarmed_test_cell",cell);root.put("disarmed_test_origin",c);room.write(root);}}
                 else if(mode.equals("write"))try(CoopRoomStore room=new CoopRoomStore(Paths.get(args[2]))){com.watabou.utils.Bundle root=r.checkpoint();root.put("disarmed_test_cell",cell);room.write(root);}
@@ -8551,6 +8544,156 @@ public final class CoopEquipmentSmoke {
                 else finish(r,seat,c);
             }
             System.out.println("PASS native D16 GuardianTrap seat="+seat+" mode="+mode);
+        }
+    }
+
+    /** Reclaimed original Tengu dart retains exact challenge duration and
+     * actual Tengu exemption, while natural D10 boss darts are unchanged. */
+    public static final class ReclaimTenguDartSmoke {
+        public static long bossSeed(){return CoopTenguSmoke.seed();}
+        static final Class<? extends Trap> TYPE=com.shatteredpixel.shatteredpixeldungeon.levels.traps.TenguDartTrap.class;
+        public static int fixture(CoopGeneratedRun r,int seat,boolean stronger){
+            CoopTransitionSmoke.clearThreats(r);if(stronger)Dungeon.challenges|=com.shatteredpixel.shatteredpixeldungeon.Challenges.STRONGER_BOSSES;
+            int c=CoopWandAreaSmoke.blastCenter(r),w=r.floor.width();Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            CoopFirstShopSmoke.moveFixture(r,h,c-2);CoopFirstShopSmoke.moveFixture(r,p,c+w*2+2);h.HP=h.HT=p.HP=p.HT=100;
+            ReclaimTrap spell=new ReclaimTrap();spell.quantity(2);check(spell.collect(h.belongings.backpack),"native physical spell");
+            Trap t=com.watabou.utils.Reflection.newInstance(TYPE);Level.set(c-1,Terrain.TRAP);r.floor.setTrap(t,c-1).reveal();r.party.refreshVision();return c;
+        }
+        static void capture(CoopGeneratedRun r,Hero h,int at){
+            ReclaimTrap spell=ReclaimSpellActorSmoke.spell(h);int qty=spell.quantity();ReclaimSpellActorSmoke.cast(r,h,handle(r,h,spell),at,true,2);
+            check(spell.coopStoredFor(h)==TYPE&&spell.quantity()==qty&&!r.floor.traps.get(at).active,"actual original physical Tengu dart captured");
+        }
+        public static int rat(CoopGeneratedRun r,int c){Rat rat=CoopWandAreaSmoke.rat(r,c,100,100);Actor.rebaseCoopActor(rat,1000);return rat.id();}
+        static void launch(CoopGeneratedRun r,Hero h,int c){
+            ReclaimTrap spell=ReclaimSpellActorSmoke.spell(h);
+            ReclaimSpellActorSmoke.cast(r,h,handle(r,h,spell),c,true,1);
+            check(spell.quantity()==1&&spell.coopStoredFor(h)==null,"one exact physical reclaimed Tengu dart spent");
+            check(pending(r,h).cooldown()==0,"actual instantly due original VFX launch");
+        }
+        static com.shatteredpixel.shatteredpixeldungeon.levels.traps.WornDartTrap.PendingDart pending(CoopGeneratedRun r,Hero h){
+            com.shatteredpixel.shatteredpixeldungeon.levels.traps.WornDartTrap.PendingDart d=ReclaimDartSmoke.pending(r,h,true);
+            check(d.tengu()&&!d.grim(),"exact original Tengu-specific persisted event type");return d;
+        }
+        static void effect(CoopGeneratedRun r,int seat,Char target,Char other,boolean hit,boolean stronger){
+            Hero h=r.party.heroes()[seat];int before=ReclaimDartSmoke.hp(target),oldPeer=ReclaimDartSmoke.hp(other);
+            com.shatteredpixel.shatteredpixeldungeon.levels.traps.WornDartTrap.PendingDart d=pending(r,h);
+            check(r.driver.due()==d,"native VFX priority");
+            ReclaimDartSmoke.impact(r,seat,true,target,other,hit,false);
+            if(hit){Poison poison=target.buff(Poison.class);
+                check(poison!=null&&poison.responsibleChar(target)==h&&poison.iconTextDisplay().equals(stronger?"15":"8"),
+                        "actual original exact Tengu poison duration and source");
+            }else check(ReclaimDartSmoke.hp(target)==before&&ReclaimDartSmoke.hp(other)==oldPeer&&target.buff(Poison.class)==null,
+                    "protected target blocks both delivery and silent retarget");
+        }
+        static int captureNative(CoopGeneratedRun r,Hero h,boolean negatives){
+            int at=-1,approach=-1;
+            for(Trap trap:r.floor.traps.valueList())if(trap.getClass()==TYPE&&trap.active&&Actor.findChar(trap.pos)==null){
+                for(int off:com.watabou.utils.PathFinder.NEIGHBOURS8){int c=trap.pos+off;
+                    if(r.floor.insideMap(c)&&r.floor.adjacent(c,trap.pos)&&r.floor.passable[c]&&!r.floor.pit[c]&&Actor.findChar(c)==null&&r.floor.traps.get(c)==null){at=trap.pos;approach=c;break;}}
+                if(at>=0)break;
+            }
+            check(at>=0,"actual generated native Tengu dart fixture");CoopFirstShopSmoke.moveFixture(r,h,approach);
+            Trap original=r.floor.traps.get(at);ReclaimTrap spell=ReclaimSpellActorSmoke.spell(h);
+            if(negatives){
+                original.hide();r.party.refreshVision();check(!original.visible&&spell.coopCanBegin(h),"public stage capability independent of hidden target");
+                ReclaimSpellActorSmoke.cast(r,h,handle(r,h,spell),at,false,0);check(original.active&&!original.visible,"hidden exact Tengu trap cannot be probed or captured");
+                int terrain=r.floor.map[at];Trap foreign=new GrippingTrap();r.floor.setTrap(foreign,at).reveal();Level.set(at,Terrain.TRAP);r.party.refreshVision();
+                ReclaimSpellActorSmoke.cast(r,h,handle(r,h,spell),at,false,0);check(foreign.active&&spell.coopStoredFor(h)==null,"visible otherwise-admitted foreign trap stays closed on boss stage");
+                r.floor.setTrap(original,at);Level.set(at,terrain);
+            }
+            original.reveal();r.party.refreshVision();capture(r,h,at);return at;
+        }
+        public static int bossPrepare(CoopGeneratedRun r,int seat,boolean stronger){
+            if(stronger)Dungeon.challenges|=com.shatteredpixel.shatteredpixeldungeon.Challenges.STRONGER_BOSSES;
+            CoopTenguSmoke.travelToPrison(r);Hero a=r.party.heroes()[0],b=r.party.heroes()[1],h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            h.HP=h.HT=p.HP=p.HT=1000;ReclaimTrap spell=new ReclaimTrap();spell.quantity(2);check(spell.collect(h.belongings.backpack),"physical reclaim spell");
+            check(CoopTenguSmoke.prison(r).state()==com.shatteredpixel.shatteredpixeldungeon.levels.PrisonBossLevel.State.START&&!spell.coopCanBegin(h),"actual pre-boss START still denies empty spell");
+            CoopFirstShopSmoke.moveFixture(r,a,CoopFirstShopSmoke.findDrop(r,com.shatteredpixel.shatteredpixeldungeon.items.keys.IronKey.class));
+            CoopFirstShopSmoke.act(r,a,Kind.PICKUP_KEY,-1);CoopTenguSmoke.position(r,a,10,22);CoopTenguSmoke.position(r,b,10,21);
+            CoopFirstShopSmoke.act(r,a,Kind.UNLOCK,CoopTenguSmoke.cell(r,10,23));CoopTenguSmoke.step(r,a,10,23);CoopTenguSmoke.step(r,a,10,24);
+            check(!r.floor.locked&&!spell.coopCanBegin(h),"one entrant does not unlock Reclaim");CoopTenguSmoke.step(r,a,9,24);
+            CoopTenguSmoke.position(r,b,10,23);CoopTenguSmoke.step(r,b,10,24);
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Tengu t=CoopTenguSmoke.boss(r);
+            int initial=t.HP;CoopFirstShopSmoke.damageBoss(r,t,p,10000);CoopTenguSmoke.finishPending(r,t);
+            check(t.HP<initial&&t.isAlive()&&!r.floor.traps.valueList().isEmpty(),"actual native boss damage/jump regenerated darts");
+            check(Dungeon.depth==10&&r.floor instanceof com.shatteredpixel.shatteredpixeldungeon.levels.PrisonBossLevel&&r.floor.locked,"real D10 native first stage and trap-generation jump");
+            Actor.rebaseCoopActor(t,1000);captureNative(r,h,true);
+            int c=-1;
+            for(int x=0;x<r.floor.length();x++)if(r.floor.insideMap(x)&&r.floor.insideMap(x-2)&&r.floor.insideMap(x+1)&&r.floor.adjacent(x,x-1)&&r.floor.adjacent(x,x+1)
+                    &&r.floor.passable[x]&&r.floor.passable[x-1]&&r.floor.passable[x-2]&&r.floor.passable[x+1]
+                    &&r.floor.traps.get(x)==null&&r.floor.traps.get(x-1)==null&&r.floor.traps.get(x-2)==null&&r.floor.traps.get(x+1)==null
+                    &&Actor.findChar(x)==null&&Actor.findChar(x-1)==null&&Actor.findChar(x-2)==null&&Actor.findChar(x+1)==null){c=x;break;}
+            check(c>=0,"controlled clear real boss-room geometry");t.pos=c;CoopFirstShopSmoke.moveFixture(r,h,c-2);CoopFirstShopSmoke.moveFixture(r,p,c+1);r.party.refreshVision();return c;
+        }
+        public static void bossImpact(CoopGeneratedRun r,int seat,boolean stronger,int c){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Tengu t=CoopTenguSmoke.boss(r);
+            check(t.pos==c&&ReclaimSpellActorSmoke.spell(h).coopStoredFor(h)==TYPE&&Dungeon.depth==10
+                    &&CoopTenguSmoke.prison(r).state()==com.shatteredpixel.shatteredpixeldungeon.levels.PrisonBossLevel.State.FIGHT_START,"exact native stage/captured type and real Tengu target cell");
+            h.HP=h.HT=p.HP=p.HT=1000;Actor.rebaseCoopActor(t,1000);
+            ReclaimDartSmoke.ff(r,true,seat);int before=t.HP;double score=com.shatteredpixel.shatteredpixeldungeon.Statistics.bossScores[1];
+            launch(r,h,c);effect(r,seat,p,t,true,stronger);
+            check(t.HP==before&&t.buff(Poison.class)==null&&com.shatteredpixel.shatteredpixeldungeon.Statistics.bossScores[1]==score-100
+                    &&!com.shatteredpixel.shatteredpixeldungeon.Statistics.qualifiedForBossChallengeBadge,
+                    "real Tengu excluded by its original trap predicate, actual eligible hero receives original D10 penalty");
+        }
+        static void bossCarry(CoopGeneratedRun r,int seat,boolean stronger){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Tengu t=CoopTenguSmoke.boss(r);
+            ReclaimTrap spell=ReclaimSpellActorSmoke.spell(h);Buff.detach(p,Poison.class);ReclaimDartSmoke.ff(r,false,seat);
+            captureNative(r,h,false);check(spell.quantity()==1&&spell.coopStoredFor(h)==TYPE,"new actual second native capture for carry");
+            int bossId=t.id();for(int n=0;CoopTenguSmoke.prison(r).state()==com.shatteredpixel.shatteredpixeldungeon.levels.PrisonBossLevel.State.FIGHT_START;n++){
+                check(n<10,"actual native first boss stage progresses");CoopFirstShopSmoke.damageBoss(r,t,h,10000);CoopTenguSmoke.finishPending(r,t);
+            }
+            check(CoopTenguSmoke.prison(r).state()==com.shatteredpixel.shatteredpixeldungeon.levels.PrisonBossLevel.State.FIGHT_PAUSE&&!spell.coopCanBegin(h)
+                    &&spell.coopStoredFor(h)==TYPE,"actual intermission closes stored Tengu dart without consuming");
+            ReclaimSpellActorSmoke.cast(r,h,handle(r,h,spell),h.pos,false,0);
+            CoopTenguSmoke.enterArena(r,bossId);check(!spell.coopCanBegin(h),"actual second boss arena remains closed");
+            ReclaimSpellActorSmoke.cast(r,h,handle(r,h,spell),h.pos,false,0);
+            t=CoopTenguSmoke.boss(r);for(int n=0;CoopTenguSmoke.prison(r).state()==com.shatteredpixel.shatteredpixeldungeon.levels.PrisonBossLevel.State.FIGHT_ARENA;n++){
+                check(n<10,"actual native second boss stage progresses");CoopFirstShopSmoke.damageBoss(r,t,p,10000);CoopTenguSmoke.finishPending(r,t);
+            }
+            check(CoopTenguSmoke.prison(r).state()==com.shatteredpixel.shatteredpixeldungeon.levels.PrisonBossLevel.State.WON&&!r.floor.locked&&!t.isAlive()
+                    &&CoopTenguSmoke.countAsh(r)==1&&!spell.coopCanBegin(h),"actual boss death, physical ash, WON boss floor still closed");
+            CoopFirstShopSmoke.moveFixture(r,p,CoopFirstShopSmoke.findDrop(r,com.shatteredpixel.shatteredpixeldungeon.items.quest.SoulEmberSeal.class));
+            CoopFirstShopSmoke.act(r,p,Kind.PICKUP_ASH,-1);CoopTransitionSmoke.clearThreats(r);CoopFirstShopSmoke.descend(r);
+            check(Dungeon.depth==11&&r.party.ledger().seals()==1&&spell.coopCanBegin(h)&&spell.coopStoredFor(h)==TYPE&&spell.quantity()==1,
+                    "actual native D11 transition preserves exact captured subtype and owner");
+            int c=CoopWandAreaSmoke.blastCenter(r),w=r.floor.width();CoopTransitionSmoke.clearThreats(r);CoopFirstShopSmoke.moveFixture(r,h,c-2);CoopFirstShopSmoke.moveFixture(r,p,c+w+2);
+            Rat enemy=(Rat)Actor.findById(rat(r,c));ReclaimSpellActorSmoke.cast(r,h,handle(r,h,spell),c,true,1);
+            check(ReclaimSpellActorSmoke.spell(h)==null,"last exact physically stored spell spent after transition");effect(r,seat,enemy,p,true,stronger);
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);boolean stronger=Boolean.parseBoolean(args[1]);String mode=args[2];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-tengu-dart-native-"),"0.3.2fix1",1006);
+            if(mode.startsWith("read-"))try(CoopRoomStore room=new CoopRoomStore(Paths.get(args[3]));CoopGeneratedRun r=CoopGeneratedRun.restore(room.read())){
+                r.party.inputs().setConnected(0,true);r.party.inputs().setConnected(1,true);CoopTransitionSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+                if(mode.equals("read-boss")){bossImpact(r,seat,stronger,h.pos+2);bossCarry(r,seat,stronger);}
+                else {Char enemy=Actor.findChar(h.pos+2);check(enemy instanceof Rat,"real restored native rat");
+                check(Dungeon.isChallenged(com.shatteredpixel.shatteredpixeldungeon.Challenges.STRONGER_BOSSES)==stronger,"persisted original challenge");
+                if(mode.equals("read-pending"))effect(r,seat,enemy,p,true,stronger);
+                else {check(enemy.buff(Poison.class).iconTextDisplay().equals(stronger?"15":"8"),"persisted original duration");ReclaimDartSmoke.poisonTick(r,seat,enemy,false);}}
+            }else try(CoopGeneratedRun r=CoopGeneratedRun.start(mode.startsWith("boss")?CoopTenguSmoke.seed():123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                if(mode.startsWith("boss")){
+                    int c=bossPrepare(r,seat,stronger);
+                    if(mode.equals("boss-write"))ReclaimDartSmoke.save(r,args[3]);
+                    else {bossImpact(r,seat,stronger,c);bossCarry(r,seat,stronger);}
+                }else{
+                    int c=fixture(r,seat,stronger),w=r.floor.width();Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];capture(r,h,c-1);
+                    boolean ally=mode.equals("safe")||mode.equals("ff")||mode.equals("revoked"),revoked=mode.equals("revoked"),downed=mode.equals("downed");
+                    if(ally||downed)CoopFirstShopSmoke.moveFixture(r,p,c);
+                    if(downed){p.HP=1;CoopTransitionSmoke.kill(r,1-seat);}
+                    Rat enemy=(Rat)Actor.findById(rat(r,ally||downed?c+w:c));Char target=ally?p:enemy,other=ally?enemy:p;
+                    if(ally&&!mode.equals("safe"))ReclaimDartSmoke.ff(r,true,seat);
+                    launch(r,h,c);check(ReclaimDartSmoke.hp(target)==100&&target.buff(Poison.class)==null,"actual delayed Tengu dart no inline effect");
+                    if(revoked)ReclaimDartSmoke.ff(r,false,seat);
+                    if(mode.equals("owner-down")){h.HP=1;h.damage(h.HT*4,new RockfallTrap(),DamageTag.UNAVOIDABLE);check(r.party.life(seat)==CoopParty.Life.DOWNED,"controlled actual caster downed after committed VFX");}
+                    if(mode.equals("write-pending"))ReclaimDartSmoke.save(r,args[3]);
+                    else {boolean hit=!mode.equals("safe")&&!revoked;effect(r,seat,target,other,hit,stronger);
+                        if(mode.equals("write-poison"))ReclaimDartSmoke.save(r,args[3]);
+                        else if(hit)ReclaimDartSmoke.poisonTick(r,seat,target,ally);}
+                }
+            }
+            System.out.println("PASS native Tengu reclaimed dart seat="+seat+" stronger="+stronger+" mode="+mode);
         }
     }
 

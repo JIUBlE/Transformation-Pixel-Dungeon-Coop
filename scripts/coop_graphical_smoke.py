@@ -44,7 +44,7 @@ def main():
     mode.add_argument("--friendly-fire-fixture",choices=["seat0","seat1"],help="Test actual mutual consent and PvP map taps in two native GL clients")
     mode.add_argument("--hawk-fixture",choices=["seat0","seat1"],help="Original Spirit Hawk Crown, unseen map pointer scout and own recall on two actual GL clients")
     mode.add_argument("--champion-fixture",choices=["seat0","seat1"],help="Original Champion Tag, default key and actual pointer in real D11 client windows")
-    mode.add_argument("--disarm-clue-fixture",choices=["seat0","seat1"],help="Isolated original physical disarm clue after fresh restore; diagnostic authority overlay required")
+    mode.add_argument("--disarm-clue-fixture",choices=["seat0","seat1"],help="Original physical disarm clue after fresh restore")
     mode.add_argument("--war-escrow-fixture",choices=["seat0","seat1"],help="Test real post-Tower private escrow menus on the ordinary next native floor")
     mode.add_argument("--war-fixture",action="store_true",help="Test actual original War command/owner-private weapon dialogues; branch admission remains closed")
     mode.add_argument("--greatshoper-fixture",choices=["seat0","seat1"],help="Generate an actual D24 room, return through D20, and verify both real merchant consent dialogs")
@@ -212,7 +212,7 @@ def main():
             elif args.replica_appearance_fixture:
                 print("PASS two actual GL clients: native observed hero class/tier atlas, original replica tint and authored Myriad overlay or native Twisted Mirror (controlled Tower fixture)")
             elif args.disarm_clue_fixture:
-                print("PASS actual two-client GL private disarm clue after native pressure and fresh restore (diagnostic only)")
+                print("PASS actual two-client GL private disarm clue after native pressure and fresh restore")
             elif args.war_escrow_fixture:
                 print("PASS two actual GL viewers: only original lender sees private return; full pack refusal, real bag drop, exact native owner claim (controlled Tower exit)")
             elif args.war_fixture:

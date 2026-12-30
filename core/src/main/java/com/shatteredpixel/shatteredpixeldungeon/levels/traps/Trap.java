@@ -62,7 +62,7 @@ public abstract class Trap implements Bundlable {
                 ||type==CursedFlameTrap.class||type==SoulScorchTrap.class||type==GrimTrap.class||type==DisintegrationTrap.class
                 ||type==InfernalTrap.class||type==GeyserTrap.class||type==CursingTrap.class||type==MaliceTrap.class
                 ||type==AlarmTrap.class||type==FlockTrap.class||type==ExplosiveTrap.class
-                ||type==TeleportationTrap.class||type==GatewayTrap.class||type==GnollRockfallTrap.class||type==GuardianTrap.class;
+                ||type==TeleportationTrap.class||type==GatewayTrap.class||type==GnollRockfallTrap.class||type==GuardianTrap.class||type==TenguDartTrap.class;
     }
 
     /** Refuse an unaudited native heap explosion before the spell spends
@@ -82,12 +82,15 @@ public abstract class Trap implements Bundlable {
      * an allied target still physically obstructs the ray even with FF off.
      * A stable ID resolves otherwise unordered same-category ties. */
     static Char coopProjectileTarget(CoopParty party,int cell){
+        return coopProjectileTarget(party,cell,ch->true);
+    }
+    static Char coopProjectileTarget(CoopParty party,int cell,java.util.function.Predicate<Char> nativeCanTarget){
         Char target=Actor.findChar(cell);
-        if(projectileEligible(party,target))return target;
+        if(projectileEligible(party,target)&&nativeCanTarget.test(target))return target;
         target=null;
         float range=Math.max(6,Dungeon.level.viewDistance)+0.5f,closest=Float.MAX_VALUE;
         for(Char ch:Actor.chars()){
-            if(!projectileEligible(party,ch))continue;
+            if(!projectileEligible(party,ch)||!nativeCanTarget.test(ch))continue;
             float dist=Dungeon.level.trueDistance(cell,ch.pos);
             if(ch.invisible>0)dist=Math.max(dist,range);
             if(dist>range||new Ballistica(cell,ch.pos,Ballistica.PROJECTILE).collisionPos!=ch.pos)continue;

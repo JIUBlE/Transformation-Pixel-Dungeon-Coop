@@ -140,18 +140,20 @@ public class WornDartTrap extends Trap {
      * Its exact clock and source survive a checkpoint before impact. */
     public static final class PendingDart extends Actor {
         private int cell=-1, ownerId, depth, branch;
-        private boolean poison,grim;
+        private boolean poison,grim,tengu;
         { actPriority=VFX_PRIO; }
         public PendingDart(){}
         static void schedule(Trap source,Hero owner){
             CoopParty party=CoopParty.active();
             if(party==null||Dungeon.level==null||!Dungeon.level.insideMap(source.pos)
-                    ||source.getClass()!=WornDartTrap.class&&source.getClass()!=PoisonDartTrap.class&&source.getClass()!=GrimTrap.class
+                    ||source.getClass()!=WornDartTrap.class&&source.getClass()!=PoisonDartTrap.class&&source.getClass()!=GrimTrap.class&&source.getClass()!=TenguDartTrap.class
+                    ||source.getClass()==TenguDartTrap.class&&owner==null
                     ||source.reclaimed!=(owner!=null)||owner!=null&&!party.contains(owner))
                 throw new IllegalStateException("invalid cooperative native dart launch");
             PendingDart event=new PendingDart();
             event.cell=source.pos;event.ownerId=owner==null?0:owner.id();
-            event.poison=source.getClass()==PoisonDartTrap.class;
+            event.tengu=source.getClass()==TenguDartTrap.class;
+            event.poison=source.getClass()==PoisonDartTrap.class||event.tengu;
             event.grim=source.getClass()==GrimTrap.class;
             event.depth=Dungeon.depth;event.branch=Dungeon.branch;
             Dungeon.level.coopPendingDarts.add(event);
@@ -161,17 +163,18 @@ public class WornDartTrap extends Trap {
         public int ownerId(){return ownerId;}
         public boolean poison(){return poison;}
         public boolean grim(){return grim;}
+        public boolean tengu(){return tengu;}
         public boolean validForLevel(com.shatteredpixel.shatteredpixeldungeon.levels.Level level){
-            return level!=null&&level.insideMap(cell)&&ownerId>=0&&(!poison||ownerId>0)&&!(poison&&grim);
+            return level!=null&&level.insideMap(cell)&&ownerId>=0&&(!poison||ownerId>0)&&!(poison&&grim)&&(!tengu||poison&&ownerId>0);
         }
         @Override public void storeInBundle(Bundle b){
             super.storeInBundle(b);b.put("cell",cell);b.put("owner",ownerId);b.put("poison",poison);
-            b.put("depth",depth);b.put("branch",branch);if(grim)b.put("grim",true);
+            b.put("depth",depth);b.put("branch",branch);if(grim)b.put("grim",true);if(tengu)b.put("tengu",true);
         }
         @Override public void restoreFromBundle(Bundle b){
             super.restoreFromBundle(b);cell=b.getInt("cell");ownerId=b.getInt("owner");
-            poison=b.getBoolean("poison");grim=b.getBoolean("grim");depth=b.getInt("depth");branch=b.getInt("branch");
-            if(cell<0||ownerId<0||poison&&ownerId==0||poison&&grim||depth<1)throw new IllegalStateException("invalid saved native dart");
+            poison=b.getBoolean("poison");grim=b.getBoolean("grim");tengu=b.getBoolean("tengu");depth=b.getInt("depth");branch=b.getInt("branch");
+            if(cell<0||ownerId<0||poison&&ownerId==0||poison&&grim||tengu&&(!poison||ownerId==0)||depth<1)throw new IllegalStateException("invalid saved native dart");
         }
         @Override protected boolean act(){
             CoopParty party=CoopParty.active();
@@ -184,11 +187,14 @@ public class WornDartTrap extends Trap {
                 for(Hero h:party.heroes())if(h.id()==ownerId){owner=h;break;}
                 if(owner==null)throw new IllegalStateException("missing actual reclaimed dart owner");
             }
-            Char target=coopProjectileTarget(party,cell);
-            // A protected hero still physically intercepts this dart: do not
-            // quietly retarget a different actor when friendly fire is off.
+            Trap source=grim?new GrimTrap():tengu?new TenguDartTrap():poison?new PoisonDartTrap():new WornDartTrap();
+            // Preserve the actual subclass's native immunity (Tengu itself),
+            // but not consent as a target-selection filter. A protected hero
+            // still physically intercepts a dart, with no silent retarget.
+            java.util.function.Predicate<Char> nativeCanTarget=source instanceof PoisonDartTrap
+                    ?((PoisonDartTrap)source)::canTarget:ch->true;
+            Char target=coopProjectileTarget(party,cell,nativeCanTarget);
             if(target==null||coopNaturalTargetBlocked(target)||coopReclaimBlocks(owner,target))return true;
-            Trap source=grim?new GrimTrap():poison?new PoisonDartTrap():new WornDartTrap();
             source.pos=cell;source.reclaimed=owner!=null;
             if(target instanceof Mob)Buff.prolong(target,Trap.HazardAssistTracker.class,HazardAssistTracker.DURATION);
             final int damage=grim?GrimTrap.grimDamage(target):Random.NormalIntRange(4,8)-target.drRoll();
@@ -200,6 +206,10 @@ public class WornDartTrap extends Trap {
                 else victim.damage(damage,source,DamageTag.PHYSICAL);
                 if(poison&&projectileEligible(party,victim))
                     Buff.affect(victim,Poison.class).setFromCast(((PoisonDartTrap)source).poisonAmount(),caster);
+                if(tengu&&party.contains(victim)&&Dungeon.depth==10){
+                    com.shatteredpixel.shatteredpixeldungeon.Statistics.qualifiedForBossChallengeBadge=false;
+                    com.shatteredpixel.shatteredpixeldungeon.Statistics.bossScores[1]-=100;
+                }
             };
             if(owner==null)impact.run();
             else party.combatStats().withActorEffect(owner,target,source,impact);
