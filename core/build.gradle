@@ -3635,3 +3635,42 @@ tasks.register('runCoopElementalWondrousAreaSmoke') {
     }
 }
 
+
+tasks.register('runCoopElementalWondrousEffects2Smoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        def run = { String smoke, List arguments ->
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = "com.shatteredpixel.shatteredpixeldungeon.${smoke}"
+                workingDir = rootProject.projectDir
+                args arguments
+                systemProperty 'file.encoding','UTF-8'
+            }
+        }
+        ['0','1'].each { seat ->
+            ['Explosion','PositiveExplosion','LightningBolt','PositiveLightningBolt','SummonSheep','PositiveSummonSheep','SheepPolymorph','SummonMonsters1','SummonMonsters2','SummonMonsters3','PositiveSummonMonsters'].each { kind ->
+                def room=java.nio.file.Files.createTempDirectory('tpd-elemental-wondrous2-room-').toFile()
+                try {
+                    ['write','read','after'].each { mode ->
+                        run('actors.CoopDuelistSmoke$ElementalWondrousEffects2Smoke',[seat,kind,mode,room.absolutePath])
+                    }
+                } finally { room.deleteDir(); new File(room.absolutePath+"-after").deleteDir() }
+                run('services.coop.CoopDuelistNetworkSmoke$ElementalWondrousEffects2NetworkSmoke',[seat,kind])
+            }
+            // Shared original polymorph destructor/exact Mimic treasure:
+            // independently replay the existing physical-wand Actor and TCP regression.
+            ['Rat','Mimic','Summon1'].each { kind ->
+                def room=java.nio.file.Files.createTempDirectory('tpd-wondrous2-physical-room-').toFile()
+                try {
+                    ['write','read'].each { mode ->
+                        run('actors.CoopWandAreaSmoke$CursedSummonSmoke',[seat,kind,mode,room.absolutePath])
+                    }
+                } finally { room.deleteDir() }
+                run('services.coop.CoopWandNetworkSmoke$CursedSummonNetworkSmoke',[seat,kind])
+            }
+        }
+    }
+}
+

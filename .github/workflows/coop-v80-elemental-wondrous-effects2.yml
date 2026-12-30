@@ -1,0 +1,24 @@
+name: Native Wondrous summons and blasts ElementalStrike (closed gate)
+on:
+  push:
+    branches:
+      - coop/v80-elemental-wondrous-effects2-ci
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  elemental-wondrous-effects2-smokes:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Privacy scan
+        run: python3 scripts/privacy_guard.py --revision HEAD
+      - name: Native area null-origin Wondrous summons, blasts, prior selector and physical wand regression
+        run: bash ./gradlew :core:verifyMessageEncoding :core:test --tests '*MessageEncodingRegressionTest' :core:runCoopElementalWondrousEffects2Smoke :core:runCoopElementalWondrousAreaSmoke :core:runCoopElementalUnstablePoolSmoke :core:runCoopElementalSweepingSmoke :core:runCoopElementalExplosiveSmoke :core:runCoopElementalPressureSmoke :core:runCoopElementalDisplacementSmoke :core:runCoopElementalWitnessSmoke :core:runCoopElementalLootSmoke :core:runCoopElementalFatalSmoke :core:runCoopElementalBasicCurseSmoke :core:runCoopElementalBloomSmoke :core:runCoopElementalPhysicalSmoke :core:runCoopElementalDotSmoke :core:runCoopElementalIceSmoke :core:runCoopElementalFlameSmoke :core:runCoopElementalStrikeSmoke :core:runCoopChallengeSmoke --configure-on-demand --no-problems-report --console=plain --no-daemon

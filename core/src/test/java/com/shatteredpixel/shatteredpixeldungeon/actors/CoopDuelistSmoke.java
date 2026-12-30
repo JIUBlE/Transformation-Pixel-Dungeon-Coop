@@ -3551,6 +3551,7 @@ public final class CoopDuelistSmoke {
         static boolean peerHex(String k){return k.equals("PositivePeerHex");}
         static String selected(String k){
             if(k.startsWith("Gas"))return "RandomGas";
+            if(k.startsWith("SummonMonsters"))return "SummonMonsters";
             if(k.startsWith("Health"))return "HealthTransfer";
             if(k.startsWith("Teleport"))return "RandomTeleport";
             if(k.equals("PositiveHex")||peerHex(k))return "CurseEquipment";
@@ -3573,6 +3574,11 @@ public final class CoopDuelistSmoke {
                 if(!hit){if(k.equals("Miss")){com.watabou.utils.Random.restoreCoopBase(seed);return seed;}continue;}
                 Object effect=nativeSelect.invoke(null,null,h,new Ballistica(h.pos,a.pos,Ballistica.STOP_TARGET),p,h.randomMode);
                 if(!effect.getClass().getSimpleName().equals(selected(k)))continue;
+                if(k.startsWith("SummonMonsters")&&k.length()>"SummonMonsters".length()){
+                    int count=1;
+                    if(com.watabou.utils.Random.Int(2)==0){count++;if(com.watabou.utils.Random.Int(2)==0)count++;}
+                    if(count!=Integer.parseInt(k.substring("SummonMonsters".length())))continue;
+                }
                 if(k.startsWith("Gas")&&com.watabou.utils.Random.Int(3)!=(k.equals("GasConfusion")?0:k.equals("GasToxic")?1:2))continue;
                 if(k.startsWith("Health")&&com.watabou.utils.Random.Int(2)!=(k.equals("HealthTarget")?0:1))continue;
                 if(k.startsWith("Teleport")&&com.watabou.utils.Random.Int(2)!=(k.equals("TeleportTarget")?0:1))continue;
@@ -3724,6 +3730,172 @@ public final class CoopDuelistSmoke {
                 }
             }
             System.out.println("PASS native ElementalStrike original Wondrous "+k+" actual selected effect "+mode+" seat "+seat);
+        }
+    }
+
+    public static final class ElementalWondrousEffects2Smoke {
+        static boolean denied(String k){return k.equals("PositiveSummonMonsters");}
+        static boolean sheep(String k){return k.equals("SummonSheep")||k.equals("PositiveSummonSheep")||k.equals("SheepPolymorph");}
+        static boolean polymorph(String k){return k.equals("SheepPolymorph");}
+        static boolean summon(String k){return k.startsWith("SummonMonsters");}
+        static boolean lightning(String k){return k.endsWith("LightningBolt");}
+        static boolean explosion(String k){return k.endsWith("Explosion");}
+        static boolean isSheep(Char ch){return ch instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Sheep;}
+        static String[] BUFFS={"Paralysis","Recharging"};
+        static boolean has(Char ch,String name){
+            if(ch==null)return false;
+            for(Buff b:ch.buffs())if(b.getClass().getSimpleName().equals(name))return true;
+            return false;
+        }
+        public static int fixture(CoopGeneratedRun r,int seat,String k)throws Exception{
+            return ElementalWondrousAreaSmoke.fixture(r,seat,k);
+        }
+        static void safeReject(CoopGeneratedRun r,int seat,String k,int c)throws Exception{
+            if(!sheep(k)&&!summon(k)&&!explosion(k))return;
+            Hero h=r.party.heroes()[seat];Char a=Actor.findChar(c);
+            int unsafe=polymorph(k)?c:c+1;
+            int prev=r.floor.map[unsafe];
+            com.shatteredpixel.shatteredpixeldungeon.levels.traps.PoisonDartTrap trap=
+                    new com.shatteredpixel.shatteredpixeldungeon.levels.traps.PoisonDartTrap();
+            if(explosion(k))r.floor.drop(new PotionOfFrost(),unsafe);
+            else {Level.set(unsafe,Terrain.TRAP);r.floor.traps.put(unsafe,trap.set(unsafe));}
+            long state=ElementalWondrousAreaSmoke.selectionState(h,a,k),spent=h.actionSpendCount();
+            float charge=ElementalStrikeSmoke.armor(h).charge;
+            try{
+                CoopEquipmentSmoke.act(r,h,Kind.TARGET_ARMOR_ABILITY,c-1,0,false);
+                check((explosion(k)?r.floor.heaps.get(unsafe)!=null:trap.active)
+                        &&com.watabou.utils.Random.coopBaseState()==state&&h.actionSpendCount()==spent
+                        &&ElementalStrikeSmoke.armor(h).charge==charge&&a.HP==480,"unsafe native pressure/volatile heap atomically refused");
+            }finally{
+                if(explosion(k))r.floor.heaps.get(unsafe).destroy();
+                else {r.floor.traps.remove(unsafe);Level.set(unsafe,prev);}
+                r.party.refreshVision();
+            }
+        }
+        static Bundle proof(CoopGeneratedRun r,int seat,Bundle initial){
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];Bundle b=new Bundle();
+            b.put("c",initial.getInt("c"));b.put("original",initial.getInt("original"));
+            b.put("w",initial.getInt("w"));b.put("charge",ElementalStrikeSmoke.armor(h).charge);
+            b.put("ownHp",h.HP);b.put("peerHp",p.HP);b.put("ownTime",ElementalStrikeSmoke.deadline(h));b.put("peerTime",ElementalStrikeSmoke.deadline(p));
+            b.put("dealt",r.party.combatStats().run(seat).dealt);b.put("otherDealt",r.party.combatStats().run(1-seat).dealt);
+            b.put("kills",com.shatteredpixel.shatteredpixeldungeon.Statistics.enemiesSlain);
+            Char a=Actor.findCharById(initial.getInt("original")),w=Actor.findCharById(initial.getInt("w"));
+            b.put("aHp",a==null?-1:a.HP);b.put("wHp",w==null?-1:w.HP);
+            Char[] status={h,p,a,w};
+            for(int i=0;i<status.length;i++)for(String name:BUFFS)b.put(name+i,has(status[i],name));
+            int[] ids=initial.getIntArray("ids"),cells=new int[ids.length];float[] times=new float[ids.length];String[] types=new String[ids.length];
+            for(int i=0;i<ids.length;i++){
+                Char mob=Actor.findCharById(ids[i]);
+                check(mob!=null&&r.floor.mobs.contains(mob),"actual native spawn identity");
+                cells[i]=mob.pos;times[i]=ElementalStrikeSmoke.deadline(mob);types[i]=mob.getClass().getName();
+            }
+            b.put("ids",ids);b.put("cells",cells);b.put("times",times);b.put("types",types);
+            return b;
+        }
+        static Bundle cast(CoopGeneratedRun r,int seat,String k,int c)throws Exception{
+            Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];ready(r,h);Char a=Actor.findChar(c),w=Actor.findChar(c-3);
+            java.util.Set<Integer> oldIds=new java.util.HashSet<>();
+            for(Char ch:Actor.chars())oldIds.add(ch.id());
+            int kills=com.shatteredpixel.shatteredpixeldungeon.Statistics.enemiesSlain,expected=0;
+            if(sheep(k)&&!polymorph(k)){
+                PathFinder.buildDistanceMap(c,com.watabou.utils.BArray.not(r.floor.solid,null),2);
+                for(int i=0;i<PathFinder.distance.length;i++)
+                    if(PathFinder.distance[i]<Integer.MAX_VALUE&&r.floor.insideMap(i)&&Actor.findChar(i)==null&&!r.floor.pit[i])expected++;
+            }
+            if(summon(k))expected=Integer.parseInt(k.substring("SummonMonsters".length()));
+            if(polymorph(k))expected=1;
+            int hHp=h.HP,pHp=p.HP,aHp=a.HP,wHp=w.HP;
+            long dealt=r.party.combatStats().run(seat).dealt,other=r.party.combatStats().run(1-seat).dealt,spent=h.actionSpendCount(),peerSpent=p.actionSpendCount();
+            float time=ElementalStrikeSmoke.deadline(h),peerTime=ElementalStrikeSmoke.deadline(p),charge=ElementalStrikeSmoke.armor(h).charge,delay=h.attackDelay();
+            long state=ElementalWondrousAreaSmoke.selectionState(h,a,k);
+            check(ElementalStrike.canAimForCoop(h,c-1)!=denied(k)&&com.watabou.utils.Random.coopBaseState()==state,"exact original selected domain and pure native RNG preflight");
+            CoopEquipmentSmoke.act(r,h,Kind.TARGET_ARMOR_ABILITY,c-1,0,!denied(k));
+            ElementalBasicCurseSmoke.close(ElementalStrikeSmoke.armor(h).charge,charge-(denied(k)?0f:25f),"one original crown charge");
+            ElementalBasicCurseSmoke.close(ElementalStrikeSmoke.deadline(h),time+(denied(k)?0f:delay),"one true owner native duration");
+            ElementalBasicCurseSmoke.close(ElementalStrikeSmoke.deadline(p),peerTime,"independent peer duration");
+            check(h.actionSpendCount()==spent+(denied(k)?0:1)&&p.actionSpendCount()==peerSpent&&p.HP==pHp,"one owner action/default peer safety");
+            java.util.ArrayList<Integer> spawns=new java.util.ArrayList<>();
+            for(Char ch:Actor.chars())if(!oldIds.contains(ch.id())){
+                spawns.add(ch.id());
+                if(sheep(k)){
+                    float life=ch.cooldown();float nominal=polymorph(k)?10f:6f;
+                    check(isSheep(ch)&&ch.alignment==Char.Alignment.NEUTRAL&&life>=nominal-2f&&life<nominal+2f,
+                            "native neutral sheep and original lifetime "+life);
+                    if(polymorph(k))check(ch.pos==c,"actual native replacement cell");
+                }else if(summon(k)){
+                    check(ch instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob&&ch.alignment==Char.Alignment.ENEMY
+                            &&ch.isAlive()&&r.floor.adjacent(c,ch.pos),"actual native enemy rotation/placement");
+                    ElementalBasicCurseSmoke.close(ch.cooldown(),2f,"native summoned 2-turn delay");
+                }else throw new AssertionError("unexpected spawn "+ch);
+            }
+            check(spawns.size()==expected,"exact original summon count expected "+expected+" actual "+spawns.size());
+            if(polymorph(k)){
+                check(Actor.findById(a.id())==null&&!r.floor.mobs.contains(a)&&a.HP==0
+                        &&com.shatteredpixel.shatteredpixeldungeon.Statistics.enemiesSlain==kills+1,
+                        "actual native replacement destruction and a single shared kill");
+            }else check(Actor.findById(a.id())==a&&com.shatteredpixel.shatteredpixeldungeon.Statistics.enemiesSlain==kills,"native original recipient survives and no fictitious kills");
+            if(lightning(k)){
+                boolean pos=ElementalWondrousAreaSmoke.positive(k);
+                check(a.HP<aHp&&w.HP<wHp&&(pos?h.HP==hHp:h.HP<hHp)&&has(h,"Recharging")&&has(p,"Recharging")
+                        &&has(a,"Paralysis")&&has(w,"Paralysis")&&has(h,"Paralysis")!=pos&&!has(p,"Paralysis"),
+                        "native both neighborhoods, original positive faction exclusion, personal recharge and default FF");
+                check(r.party.combatStats().run(seat).dealt-dealt==aHp-a.HP+wHp-w.HP,"exact actual native damage credit");
+            }else if(explosion(k)){
+                check(a.HP<aHp&&h.HP==hHp&&w.HP==wHp&&r.party.combatStats().run(seat).dealt-dealt==aHp-a.HP,
+                        "native bomb damage/DR, exact source, outside caster & witness untouched");
+            }else{
+                check(h.HP==hHp&&w.HP==wHp&&(polymorph(k)||a.HP==aHp)&&r.party.combatStats().run(seat).dealt==dealt,
+                        "native summon or rejection not fake damage");
+            }
+            if(denied(k))check(com.watabou.utils.Random.coopBaseState()==state,"unadapted positive mirror source rejected, no RNG/charge/time");
+            check(r.party.combatStats().run(1-seat).dealt==other,"no wrong-seat damage attribution");
+            java.util.Collections.sort(spawns);int[] ids=new int[spawns.size()];for(int i=0;i<ids.length;i++)ids[i]=spawns.get(i);
+            Bundle b=new Bundle();b.put("ids",ids);b.put("c",c);b.put("original",a.id());b.put("w",w.id());
+            return proof(r,seat,b);
+        }
+        static void verify(CoopGeneratedRun r,int seat,String k,Bundle b,boolean lifecycle){
+            Bundle current=proof(r,seat,b);
+            for(String key:new String[]{"c","original","w","ownHp","peerHp","aHp","wHp","kills"})check(current.getInt(key)==b.getInt(key),"restored native value "+key);
+            for(String key:new String[]{"charge","ownTime","peerTime"})ElementalBasicCurseSmoke.close(current.getFloat(key),b.getFloat(key),"restored native "+key);
+            for(String key:new String[]{"dealt","otherDealt"})check(current.getLong(key)==b.getLong(key),"restored owner totals");
+            for(int i=0;i<4;i++)for(String key:BUFFS)check(current.getBoolean(key+i)==b.getBoolean(key+i),"restored native status "+key+i);
+            check(java.util.Arrays.equals(current.getIntArray("cells"),b.getIntArray("cells"))&&java.util.Arrays.equals(current.getStringArray("types"),b.getStringArray("types")),"restored native actor types/cells");
+            float[] times=current.getFloatArray("times"),before=b.getFloatArray("times");
+            for(int i=0;i<times.length;i++)ElementalBasicCurseSmoke.close(times[i],before[i],"restored exact native spawn deadline");
+            if(!lifecycle)return;
+            int[] ids=b.getIntArray("ids");
+            if(sheep(k)){
+                for(int i=0;i<2500&&java.util.Arrays.stream(ids).anyMatch(id->Actor.findById(id)!=null);i++)CoopWandAreaSmoke.next(r);
+                check(java.util.Arrays.stream(ids).noneMatch(id->Actor.findById(id)!=null),"restored all native sheep expire on actual scheduled actors");
+            }else if(summon(k)){
+                java.util.Set<Integer> acted=new java.util.HashSet<>();
+                for(int i=0;i<1000&&acted.size()<ids.length;i++){
+                    Actor due=r.driver.due();
+                    for(int id:ids)if(due==Actor.findById(id)&&due!=null)acted.add(id);
+                    CoopWandAreaSmoke.next(r);
+                }
+                check(acted.size()==ids.length,"restored native summoned foes actually take scheduled turns");
+            }
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String k=args[1],mode=args[2],path=args[3];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-wondrous-2-"),"0.3.2fix1",1006);
+            if("read".equals(mode)||"after".equals(mode)){
+                try(CoopRoomStore store=new CoopRoomStore(Paths.get(path+("after".equals(mode)?"-after":"")));
+                    CoopGeneratedRun r=CoopGeneratedRun.restore(store.read())){
+                    ElementalFatalSmoke.connect(r);Bundle b=store.read().getBundle("wondrous2");verify(r,seat,k,b,"after".equals(mode));
+                    if("read".equals(mode)){Bundle root=r.checkpoint();root.put("wondrous2",b);
+                        try(CoopRoomStore out=new CoopRoomStore(Paths.get(path+"-after"))){out.write(root);}
+                    }
+                }
+            }else{
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,seat==0?HeroClass.DUELIST:HeroClass.WARRIOR,seat==1?HeroClass.DUELIST:HeroClass.WARRIOR)){
+                    int c=fixture(r,seat,k);ElementalWondrousAreaSmoke.preflight(r,seat,k,c);safeReject(r,seat,k,c);
+                    Bundle b=cast(r,seat,k,c);Bundle root=r.checkpoint();root.put("wondrous2",b);
+                    try(CoopRoomStore out=new CoopRoomStore(Paths.get(path))){out.write(root);}
+                }
+            }
+            System.out.println("PASS native ElementalStrike original Wondrous second "+k+" "+mode+" seat "+seat);
         }
     }
 

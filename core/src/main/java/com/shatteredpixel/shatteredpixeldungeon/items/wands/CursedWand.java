@@ -252,15 +252,23 @@ public class CursedWand {
             Ballistica bolt=new Ballistica(owner.pos,victim.pos,Ballistica.STOP_TARGET);
             if(Actor.findChar(bolt.collisionPos)!=victim)return false;
             CursedEffect effect=randomValidEffect(null,owner,bolt,positive,owner.randomMode);
-            return supportedElementalWondrous(effect,positive);
+            return supportedElementalWondrous(effect,owner,victim,bolt,positive);
         });
     }
 
-    private static boolean supportedElementalWondrous(CursedEffect effect,boolean positive){
+    private static boolean supportedElementalWondrous(CursedEffect effect,Hero owner,Char victim,Ballistica bolt,boolean positive){
         return effect instanceof Bubbles||effect instanceof SpawnRegrowth||effect instanceof RandomGas
                 ||effect instanceof RandomTeleport||effect instanceof SelfOoze||effect instanceof HealthTransfer
                 ||effect instanceof Levitate||effect instanceof MassInvuln||effect instanceof Alarm&&!positive
-                ||effect instanceof CurseEquipment&&positive;
+                ||effect instanceof CurseEquipment&&positive
+                ||effect instanceof Explosion&&Bomb.coopBlastAllowed(bolt.collisionPos)
+                ||effect instanceof LightningBolt
+                ||effect instanceof SummonSheep&&FlockTrap.coopCastAllowed(bolt.collisionPos)
+                ||effect instanceof SheepPolymorph&&SheepPolymorph.coopAllowed(victim)
+                // A native positive mirror would copy the caster's physical
+                // Wondrous weapon on its next attack, entering an unadapted
+                // original curse table outside the synchronous preflight.
+                ||effect instanceof SummonMonsters&&!positive&&SummoningTrap.coopCastAllowed(bolt.collisionPos);
     }
 
     /** Actual original native selection and effect. This is null-origin
@@ -273,7 +281,7 @@ public class CursedWand {
         if(Actor.findChar(bolt.collisionPos)!=victim)
             throw new IllegalStateException("Unsettled elemental curse aim");
         CursedEffect effect=randomValidEffect(null,owner,bolt,positive,owner.randomMode);
-        if(!supportedElementalWondrous(effect,positive))
+        if(!supportedElementalWondrous(effect,owner,victim,bolt,positive))
             throw new IllegalStateException("Unadapted elemental curse selection");
         if(effect instanceof Bubbles){
             // Original occupied-cell bubbles are cosmetic; null origin
@@ -330,6 +338,17 @@ public class CursedWand {
         }else if(effect instanceof CurseEquipment){
             // Original positive-only Hex, not negative equipment cursing.
             Buff.affect(victim,Hex.class,Hex.DURATION);
+        }else if(effect instanceof Explosion){
+            // Null-origin original conjuration; no fake physical wand proc.
+            if(!new Bomb.ConjuredBomb().explodeForCoop(owner,bolt.collisionPos))
+                throw new IllegalStateException("Unsettled native elemental explosion");
+        }else if(effect instanceof LightningBolt){
+            ((LightningBolt)effect).cooperativeEffect(null,owner,bolt,positive);
+        }else if(effect instanceof SummonSheep||effect instanceof SummonMonsters){
+            // Native trap activation, geometry, RNG and actor timings.
+            effect.effect(null,owner,bolt,positive);
+        }else if(effect instanceof SheepPolymorph){
+            SheepPolymorph.cooperativeTransform(victim);
         }
         party.noteFriendlyAction(owner,victim);
         return true;
@@ -1054,6 +1073,25 @@ public class CursedWand {
                     ||type==com.shatteredpixel.shatteredpixeldungeon.actors.mobs.EbonyMimic.class;
         }
 
+        /** Shared original destruction and carried-loot sequence. The
+         * cooperative result registers the actual native lifetime Actor. */
+        private static Sheep replaceWithSheep(Char ch){
+            Sheep sheep=new Sheep();
+            sheep.initialize(10);
+            sheep.pos=ch.pos;
+            if(ch instanceof Mimic)((Mimic)ch).resolveLootDrops();
+            ch.destroy();
+            return sheep;
+        }
+
+        private static boolean cooperativeTransform(Char ch){
+            Sheep sheep=replaceWithSheep(ch);
+            Dungeon.level.mobs.add(sheep);
+            Actor.add(sheep);
+            Dungeon.level.occupyCell(sheep);
+            return true;
+        }
+
 		@Override
 		public boolean valid(Item origin, Char user, Ballistica bolt, boolean positiveOnly) {
 			Char ch = Actor.findChar( bolt.collisionPos );
@@ -1072,19 +1110,8 @@ public class CursedWand {
 		public boolean effect(Item origin, Char user, Ballistica bolt, boolean positiveOnly) {
 			if (valid(origin, user, bolt, positiveOnly)){
 				Char ch = Actor.findChar( bolt.collisionPos );
-				Sheep sheep = new Sheep();
-				sheep.initialize(10);
-				sheep.pos = ch.pos;
-				if(ch instanceof Mimic){
-					((Mimic) ch).resolveLootDrops();
-				}
-				ch.destroy();
-                if(cooperativePhysical(origin,user)){
-                    Dungeon.level.mobs.add(sheep);
-                    Actor.add(sheep);
-                    Dungeon.level.occupyCell(sheep);
-                    return true;
-                }
+                if(cooperativePhysical(origin,user))return cooperativeTransform(ch);
+                Sheep sheep=replaceWithSheep(ch);
 				ch.sprite.killAndErase();
 				Dungeon.level.mobs.remove(ch);
 				TargetHealthIndicator.instance.target(null);
