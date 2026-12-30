@@ -7580,3 +7580,45 @@ tasks.register('runCoopChasmStormSmoke') {
     }
 }
 tasks.named('runCoopChasmExoticCloudSmoke') { dependsOn tasks.named('runCoopChasmStormSmoke') }
+
+// Native ownerless Cleansing, HoneyedHealing, CausticBrew and target-owned Vial.
+tasks.register('runCoopChasmImmediateSmoke') {
+    group='verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        def root=java.nio.file.Files.createTempDirectory('tpd-chasm-immediate-').toFile()
+        def run={ name, argv ->
+            javaexec {
+                classpath=sourceSets.test.runtimeClasspath
+                mainClass='com.shatteredpixel.shatteredpixeldungeon.'+name
+                workingDir=rootProject.projectDir
+                args argv
+                systemProperty 'file.encoding','UTF-8'
+            }
+        }
+        try {
+            def queue='actors.CoopEquipmentSmoke$ChasmDeliverySmoke'
+            def wire='services.coop.CoopNativeNetworkSmoke$ChasmDeliveryNetworkSmoke'
+            def actor='actors.CoopEquipmentSmoke$ChasmImmediateSmoke'
+            def honey='elixirs.ElixirOfHoneyedHealing'
+            def acid='brews.CausticBrew'
+            ['0','1'].each { seat ->
+                ['exotic.PotionOfCleansing',honey,acid].each { family ->
+                    def room=new File(root,"seat-${seat}-${family}")
+                    run(queue,[seat,family,'normal'])
+                    ['write','read'].each { mode -> run(queue,[seat,family,"${mode}-queue",room.absolutePath]) }
+                    run(wire,[seat,family])
+                    ['normal','downed'].each { mode -> run(actor,[seat,family,mode]) }
+                    if(seat=='0')run(actor,[seat,family,'war'])
+                    ['write','read'].each { mode -> run(actor,[seat,family,"${mode}-status",room.absolutePath+'-status']) }
+                }
+                run(actor,[seat,honey,'challenge'])
+                run(actor,[seat,acid,'both'])
+                ['bee','own-vial','peer-vial'].each { mode -> run(actor,[seat,honey,mode]) }
+                ['write','read'].each { mode -> run(actor,[seat,honey,"${mode}-bee",new File(root,"bee-${seat}").absolutePath]) }
+            }
+            run(actor,['0',honey,'solo'])
+        } finally { delete root }
+    }
+}
+tasks.named('runCoopChasmStormSmoke') { dependsOn tasks.named('runCoopChasmImmediateSmoke') }

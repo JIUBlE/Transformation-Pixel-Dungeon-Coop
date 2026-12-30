@@ -1,0 +1,68 @@
+name: v129 native chasm immediate effects diagnostic (not a release)
+on:
+  push:
+    branches: [coop/v129-chasm-immediate-ci]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  actual:
+    name: Native immediate release seat ${{ matrix.seat }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        seat: [0, 1]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: python3 scripts/privacy_guard.py --revision HEAD
+      - run: bash ./gradlew :core:verifyMessageEncoding :desktop:writeCoopGraphicsClasspath --no-problems-report --console=plain --no-daemon
+      - name: Actual immediate native release, target-owned Vial and Bee fresh JVM
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp=$(cat desktop/build/coop-graphics/classpath.txt)
+          queue='com.shatteredpixel.shatteredpixeldungeon.actors.CoopEquipmentSmoke$ChasmDeliverySmoke'
+          wire='com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke$ChasmDeliveryNetworkSmoke'
+          actor='com.shatteredpixel.shatteredpixeldungeon.actors.CoopEquipmentSmoke$ChasmImmediateSmoke'
+          previous='com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke'
+          seat='${{ matrix.seat }}'
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          honey=elixirs.ElixirOfHoneyedHealing
+          acid=brews.CausticBrew
+          for family in exotic.PotionOfCleansing "$honey" "$acid"; do
+            java -Xmx512m -cp "$cp" "$queue" "$seat" "$family" normal
+            for mode in write read; do
+              java -Xmx512m -cp "$cp" "$queue" "$seat" "$family" "$mode-queue" "$tmp/$family"
+            done
+            java -Xmx512m -cp "$cp" "$wire" "$seat" "$family"
+            for mode in normal downed; do
+              java -Xmx512m -cp "$cp" "$actor" "$seat" "$family" "$mode"
+            done
+            if [[ "$seat" = 0 ]]; then java -Xmx512m -cp "$cp" "$actor" "$seat" "$family" war; fi
+            for mode in write read; do
+              java -Xmx512m -cp "$cp" "$actor" "$seat" "$family" "$mode-status" "$tmp/$family-status"
+            done
+          done
+          java -Xmx512m -cp "$cp" "$actor" "$seat" "$honey" challenge
+          java -Xmx512m -cp "$cp" "$actor" "$seat" "$acid" both
+          for mode in bee own-vial peer-vial; do
+            java -Xmx512m -cp "$cp" "$actor" "$seat" "$honey" "$mode"
+          done
+          for mode in write read; do
+            java -Xmx512m -cp "$cp" "$actor" "$seat" "$honey" "$mode-bee" "$tmp/bee"
+          done
+          if [[ "$seat" = 0 ]]; then java -Xmx512m -cp "$cp" "$actor" 0 "$honey" solo; fi
+          java -Xmx512m -cp "$cp" "$previous" "$seat" 1
+          java -Xmx512m -cp "$cp" "$previous" "$seat" 1 challenge
+          for mode in splash-self splash-mate; do
+            java -Xmx512m -cp "$cp" "$previous" "$seat" "$mode"
+          done

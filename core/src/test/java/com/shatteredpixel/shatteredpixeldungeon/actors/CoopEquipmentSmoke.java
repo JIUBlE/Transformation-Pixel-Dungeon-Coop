@@ -9895,4 +9895,240 @@ public final class CoopEquipmentSmoke {
         }
     }
 
+
+    /** Native immediate natural splashes do not borrow voluntary caster
+     * state, and friendly-fire off cannot erase neutral environmental acid. */
+    public static final class ChasmImmediateSmoke {
+        static final String CLEAN="exotic.PotionOfCleansing",HONEY="elixirs.ElixirOfHoneyedHealing",ACID="brews.CausticBrew";
+        static Class<? extends Buff> buff(String family){
+            if(family.equals(CLEAN))return com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfCleansing.Cleanse.class;
+            if(family.equals(HONEY))return com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Healing.class;
+            if(family.equals(ACID))return Ooze.class;throw new AssertionError("unknown immediate family");
+        }
+        static void splash(CoopGeneratedRun r,String family,int cell)throws Exception{
+            Potion unit=ChasmDeliverySmoke.bottle(family);check(unit.coopChasmShatterAllowed(),"exact reviewed original immediate family");
+            CoopDM300Smoke.event(r,()->unit.shatterForCoopChasmArrival(cell));
+        }
+        static void distant(CoopGeneratedRun r,Hero h,Hero peer){
+            int c=CoopWandAreaSmoke.blastCenter(r);CoopFirstShopSmoke.moveFixture(r,h,c);
+            int far=-1;for(int i=0;i<r.floor.length();i++)if(r.floor.insideMap(i)&&r.floor.passable[i]&&!r.floor.pit[i]
+                    &&Actor.findChar(i)==null&&r.floor.traps.get(i)==null&&r.floor.distance(c,i)>5){far=i;break;}
+            check(far>=0,"actual distant unaffected peer");CoopFirstShopSmoke.moveFixture(r,peer,far);
+        }
+        static void live(CoopGeneratedRun r,int seat,String family,String mode)throws Exception{
+            boolean challenge=mode.equals("challenge");
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];CoopTransitionSmoke.clearThreats(r);
+            h.HT=peer.HT=100;h.HP=peer.HP=50;distant(r,h,peer);
+            int c=h.pos,other=peer.pos;Buff.affect(h,Poison.class).set(10);Buff.affect(peer,Poison.class).set(10);
+            if(challenge)Dungeon.challenges|=com.shatteredpixel.shatteredpixeldungeon.Challenges.NO_HEALING;
+            if(mode.equals("own-vial")||mode.equals("peer-vial")){
+                Hero carrier=mode.equals("own-vial")?h:peer;
+                com.shatteredpixel.shatteredpixeldungeon.items.trinkets.VialOfBlood vial=new com.shatteredpixel.shatteredpixeldungeon.items.trinkets.VialOfBlood();
+                vial.level(3);check(vial.collect(carrier.belongings.backpack),"actual controlled native target or foreign Vial");
+            }
+            int hp=h.HP,pp=peer.HP;splash(r,family,c);
+            check(h.pos==c&&peer.pos==other&&h.HP==hp&&peer.HP==pp&&peer.buff(Poison.class)!=null&&peer.buff(buff(family))==null,
+                    "actual direct original splash does not affect unrelated seat or instantaneously heal");
+            if(challenge){
+                check(family.equals(HONEY)&&h.buff(Poison.class)!=null&&h.buff(buff(family))==null,"actual native Pharm challenge effect only on real contact hero");
+                return;
+            }
+            check(h.buff(Poison.class)==null&&h.buff(buff(family))!=null,"actual native original cure and specific effect on contacted seat");
+            if(family.equals(CLEAN))check(h.buff(buff(family)).cooldown()>=com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfCleansing.Cleanse.DURATION-.001f,
+                    "actual original five-turn Cleanse duration");
+            else{
+                Buff.detach(peer,Poison.class); // isolate the proven untouched teammate from a later independent poison tick
+                ReclaimDartSmoke.next(r,h.buff(buff(family)));
+                int expected=mode.equals("own-vial")?com.shatteredpixel.shatteredpixeldungeon.items.trinkets.VialOfBlood.maxHealPerTurn(3,h.HT):Math.round((int)(.8f*h.HT+14)*.25f);
+                check(h.HP==hp+expected&&peer.HP==pp,"actual first native HoneyedHealing pulse and independent peer");
+            }
+        }
+        static void bee(CoopGeneratedRun r,int seat,String path)throws Exception{
+            CoopTransitionSmoke.clearThreats(r);Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
+            h.HP=h.HT=p.HP=p.HT=100;distant(r,h,p);int c=CoopItemTransferSmoke.freshCell(r,h);
+            com.shatteredpixel.shatteredpixeldungeon.items.Honeypot pot=new com.shatteredpixel.shatteredpixeldungeon.items.Honeypot();
+            CoopDM300Smoke.event(r,()->pot.shatterForCoopChasmArrival(c));Bee bee=ChasmHoneySmoke.bee(r);
+            check(bee!=null&&bee.alignment!=Char.Alignment.ALLY&&bee.potHolderID()<0,"actual original unowned hostile native Bee");
+            int anchor=bee.potPos();Char.Alignment alignment=bee.alignment;
+            // An unrelated player carries an actual highly-limiting Vial of
+            // Blood. A neutral environment-healed Bee has no such equipment.
+            com.shatteredpixel.shatteredpixeldungeon.items.trinkets.VialOfBlood vial=new com.shatteredpixel.shatteredpixeldungeon.items.trinkets.VialOfBlood();
+            r.party.heroes()[0].HT=r.party.heroes()[0].HP=20;vial.level(3);check(vial.collect(r.party.heroes()[0].belongings.backpack)
+                    &&com.shatteredpixel.shatteredpixeldungeon.items.trinkets.VialOfBlood.bloodVialLevel(r.party.heroes()[0])==3,
+                    "controlled unrelated primary native Vial");bee.HP=1;Buff.affect(bee,Poison.class).set(10);
+            splash(r,HONEY,bee.pos);
+            check(bee.alignment==alignment&&bee.potPos()==anchor&&bee.potHolderID()<0&&bee.buff(Poison.class)==null
+                    &&bee.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Healing.class)!=null,
+                    "actual environment heals/cures native Bee without stealing or converting its allegiance");
+            Buff healing=bee.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Healing.class);
+            if(path!=null){
+                try(CoopRoomStore room=new CoopRoomStore(Paths.get(path))){
+                    com.watabou.utils.Bundle b=r.checkpoint();b.put("chasm_native_bee",bee.id());b.put("chasm_native_healing",healing.id());
+                    b.put("chasm_native_healing_time",Actor.absoluteTime()+healing.cooldown());room.write(b);
+                }
+                return;
+            }
+            ReclaimDartSmoke.next(r,healing);
+            check(bee.HP==Math.min(bee.HT,1+Math.round((int)(.8f*bee.HT+14)*.25f))&&bee.alignment==alignment,
+                    "actual native unowned Bee tick cannot borrow unrelated primary Vial of Blood; HP="+bee.HP);
+        }
+        static void readBee(CoopGeneratedRun r,com.watabou.utils.Bundle saved){
+            Bee bee=ChasmHoneySmoke.bee(r);Buff h=bee.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Healing.class);
+            check(bee.id()==saved.getInt("chasm_native_bee")&&bee.HP==1&&bee.alignment!=Char.Alignment.ALLY&&bee.potHolderID()<0
+                    &&h!=null&&h.id()==saved.getInt("chasm_native_healing")&&Math.abs(Actor.absoluteTime()+h.cooldown()-saved.getFloat("chasm_native_healing_time"))<.001f
+                    &&com.shatteredpixel.shatteredpixeldungeon.items.trinkets.VialOfBlood.bloodVialLevel(r.party.heroes()[0])==3,
+                    "actual native Bee, private unrelated Vial and unrestricted healing actor survive restart");
+            ReclaimDartSmoke.next(r,h);
+            check(bee.HP==Math.min(bee.HT,1+Math.round((int)(.8f*bee.HT+14)*.25f))&&bee.alignment!=Char.Alignment.ALLY,
+                    "actual restored native environmental Bee tick cannot borrow primary Vial");
+        }
+        static void downed(CoopGeneratedRun r,int seat,String family)throws Exception{
+            CoopTransitionSmoke.clearThreats(r);Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];h.HP=h.HT=peer.HP=peer.HT=100;distant(r,h,peer);
+            int c=h.pos;h.HP=1;h.damage(1000,new RockfallTrap(),DamageTag.UNAVOIDABLE);check(r.party.life(seat)==CoopParty.Life.DOWNED,"actual downed body");
+            splash(r,family,c);
+            check(h.HP==0&&r.party.life(seat)==CoopParty.Life.DOWNED&&h.buff(buff(family))==null&&peer.buff(buff(family))==null,
+                    "actual native immediate effect cannot mutate protected body or remote teammate");
+        }
+        static void acid(CoopGeneratedRun r,int seat,boolean both)throws Exception{
+            CoopTransitionSmoke.clearThreats(r);Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];h.HP=h.HT=peer.HP=peer.HT=100;
+            distant(r,h,peer);int c=h.pos;Level.set(c,Terrain.EMPTY);
+            if(both)CoopFirstShopSmoke.moveFixture(r,peer,c+1);
+            int mobCell=c-r.floor.width();check(r.floor.passable[mobCell]&&Actor.findChar(mobCell)==null,"actual near native enemy cell");
+            Rat rat=new Rat();rat.pos=mobCell;rat.HP=rat.HT=100;rat.state=rat.HUNTING;r.floor.mobs.add(rat);Actor.addDelayed(rat,1000f);
+            Buff.affect(rat,Ooze.class).setFrom(3,peer);
+            check(rat.buff(Ooze.class).provenOwner()==peer,"controlled previous exact signed dose");
+            long a=r.party.combatStats().run(0).dealt,b=r.party.combatStats().run(1).dealt;
+            splash(r,ACID,c);
+            check(h.buff(Ooze.class)!=null&&h.buff(Ooze.class).provenOwner()==null
+                    &&rat.buff(Ooze.class)!=null&&rat.buff(Ooze.class).provenOwner()==null
+                    &&rat.buff(Ooze.class).iconTextDisplay().equals("20")&&h.buff(Ooze.class).iconTextDisplay().equals("20")
+                    &&(peer.buff(Ooze.class)!=null)==both&&(!both||peer.buff(Ooze.class).provenOwner()==null)&&!r.party.friendlyFire(),
+                    "actual native acid radius, exact refreshed unowned 20-turn status for real actors");
+            actualAcidTick(r,h);
+        }
+        static void actualAcidTick(CoopGeneratedRun r,Hero h){
+            int hp=h.HP;long a=r.party.combatStats().run(0).dealt,b=r.party.combatStats().run(1).dealt;
+            // D1 native ooze damage rolls at 50%; use the actual scheduler
+            // until a real roll deals damage, rather than manufacture damage.
+            int ticks=0;
+            for(int i=0;h.HP==hp&&ticks<15;i++){
+                check(i<1000&&h.buff(Ooze.class)!=null,"actual native Ooze becomes due");
+                Actor due=r.driver.due();long epoch=r.party.inputs().epoch();
+                if(due==h.buff(Ooze.class))ticks++;
+                if(due instanceof Hero&&r.driver.recovery(r.party.slotOf((Hero)due))==null)
+                    CoopTransitionSmoke.submit(r,r.party.slotOf((Hero)due),Kind.WAIT,-1);
+                CoopFloorDriver.Result result=r.driver.advanceOne();
+                if(result==CoopFloorDriver.Result.NEED_INPUT&&r.party.inputs().epoch()!=epoch)continue;
+                check(result==CoopFloorDriver.Result.ADVANCED,"actual environment native ooze tick scheduler");
+            }
+            check(h.HP<hp&&r.party.combatStats().run(0).dealt==a&&r.party.combatStats().run(1).dealt==b,
+                    "actual native environmental ooze tick damages hit hero without credit");
+        }
+        static void saveStatus(CoopGeneratedRun r,int seat,String family,String path)throws Exception{
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];CoopTransitionSmoke.clearThreats(r);distant(r,h,peer);
+            Level.set(h.pos,Terrain.EMPTY);
+            if(family.equals(HONEY))h.HP=1;
+            Buff.affect(h,Poison.class).set(10);splash(r,family,h.pos);
+            Buff status=h.buff(buff(family));
+            check(status!=null&&peer.buff(buff(family))==null,"actual own native status before checkpoint");
+            if(family.equals(ACID)){
+                Buff.detach(h,Poison.class);check(((Ooze)status).provenOwner()==null&&((Ooze)status).provenFuryActor()==null,"actual ordinary acid source unowned");
+            }else check(h.buff(Poison.class)==null,"actual pre-save original cure");
+            try(CoopRoomStore room=new CoopRoomStore(Paths.get(path))){
+                com.watabou.utils.Bundle b=r.checkpoint();b.put("chasm_immediate_status_id",status.id());
+                b.put("chasm_immediate_deadline",Actor.absoluteTime()+status.cooldown());b.put("chasm_immediate_owner",h.id());room.write(b);
+            }
+        }
+        static void readStatus(CoopGeneratedRun r,int seat,String family,com.watabou.utils.Bundle saved){
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];Buff status=h.buff(buff(family));
+            check(h.id()==saved.getInt("chasm_immediate_owner")&&status!=null&&status.id()==saved.getInt("chasm_immediate_status_id")
+                    &&Math.abs(Actor.absoluteTime()+status.cooldown()-saved.getFloat("chasm_immediate_deadline"))<.001f
+                    &&peer.buff(buff(family))==null,"actual native own buff actor and exact deadline restored");
+            if(family.equals(ACID)){
+                check(((Ooze)status).provenOwner()==null&&((Ooze)status).provenFuryActor()==null,"actual native restored Ooze source");
+                actualAcidTick(r,h);
+            }else if(family.equals(HONEY)){
+                int hp=h.HP,other=peer.HP;ReclaimDartSmoke.next(r,status);
+                check(h.HP==Math.min(h.HT,hp+Math.round((int)(.8f*h.HT+14)*.25f))&&peer.HP==other,"actual native restored target-only healing pulse");
+            }else{
+                int ticks=0;for(int i=0;h.buff(buff(family))!=null;i++){
+                    check(i<1000,"actual persisted native cleanse expires");
+                    Actor due=r.driver.due();if(due==status)ticks++;
+                    if(due instanceof Hero&&r.driver.recovery(r.party.slotOf((Hero)due))==null)
+                        CoopTransitionSmoke.submit(r,r.party.slotOf((Hero)due),Kind.WAIT,-1);
+                    CoopTransitionSmoke.advance(r);
+                }
+                check(ticks>0&&h.buff(Poison.class)==null,"actual native cleansed actor persisted and later expired");
+            }
+        }
+        static void soloHealing(){
+            com.shatteredpixel.shatteredpixeldungeon.GamesInProgress.selectedClass=HeroClass.WARRIOR;
+            Dungeon.seed=123456789L;Dungeon.daily=Dungeon.dailyReplay=false;Dungeon.customSeedText="";
+            Dungeon.init();Dungeon.depth=1;Level level=Dungeon.newLevel();Dungeon.installCoopInitialLevel(level);
+            Hero owner=Dungeon.hero;owner.HT=owner.HP=20;
+            check(CoopParty.active()==null,"actual original solo scope");
+            com.shatteredpixel.shatteredpixeldungeon.items.trinkets.VialOfBlood vial=new com.shatteredpixel.shatteredpixeldungeon.items.trinkets.VialOfBlood();
+            vial.level(3);check(vial.collect(owner.belongings.backpack),"actual solo native Vial");
+            Bee bee=new Bee();bee.spawn(1);bee.HP=1;
+            com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing.heal(bee);
+            com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Healing h=bee.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Healing.class);
+            check(h!=null,"actual solo native healing actor");h.act();
+            check(bee.HP==1+com.shatteredpixel.shatteredpixeldungeon.items.trinkets.VialOfBlood.maxHealPerTurn(3,owner.HT),
+                    "unchanged original solo singleton Vial limit for non-Hero");
+        }
+        static void war(String family)throws Exception{
+            com.shatteredpixel.shatteredpixeldungeon.GamesInProgress.selectedClass=HeroClass.WARRIOR;
+            Dungeon.seed=123456789L;Dungeon.daily=Dungeon.dailyReplay=false;Dungeon.customSeedText="";
+            Dungeon.init();com.watabou.utils.Random.initCoopBase();
+            Dungeon.challenges|=com.shatteredpixel.shatteredpixeldungeon.Challenges.TEST_MODE;
+            Dungeon.branch=com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerLevel.BRANCH;
+            Dungeon.depth=1;int target=Dungeon.scheduleTowerBossOverride(com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossGenerator.WAR_KNIGHT_ID);
+            check(target>0,"actual original diagnostic War selection");Dungeon.depth=target;
+            Hero mate=new Hero();mate.enableIndependentQuickSlots();mate.live();com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroRandomizer.setupNewRun(mate,HeroClass.WARRIOR);HeroClass.WARRIOR.initHero(mate);
+            com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossLevel tower=(com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossLevel)Dungeon.newLevel();
+            Dungeon.installCoopInitialLevel(tower);Hero h=Dungeon.hero;int spawn=-1;
+            for(int k:com.watabou.utils.PathFinder.NEIGHBOURS8){int c=h.pos+k;if(tower.insideMap(c)&&tower.passable[c]&&!tower.pit[c]&&tower.traps.get(c)==null&&Actor.findChar(c)==null){spawn=c;break;}}
+            check(spawn>=0,"actual original entrance companion cell");mate.viewDistance=tower.viewDistance;
+            try(CoopParty party=CoopParty.attach(tower,h,mate,spawn)){
+                int arena=-1;for(int c=0;c<tower.length();c++)if(tower.isBossArenaCell(c)&&tower.insideMap(c)&&tower.passable[c]&&tower.traps.get(c)==null&&Actor.findChar(c)==null){arena=c;break;}
+                check(arena>=0,"actual original open War arena");h.pos=arena;tower.occupyCell(h);
+                com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleController battle=com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.source(h);
+                check(battle!=null&&battle.phase()==com.shatteredpixel.shatteredpixeldungeon.levels.towers.WarBattleRules.Phase.PREPARATION,"actual original War preparation");Char boss=battle.liveOwner();
+                Potion unit=ChasmDeliverySmoke.bottle(family);
+                for(Char ch:new Char[]{h,mate,boss}){
+                    check(ch!=null&&com.shatteredpixel.shatteredpixeldungeon.actors.buffs.tboss.WarCommander.protects(ch),"actual native protected actor");
+                    int hp=ch.HP;final int c=ch.pos;boolean[] called={false};Actor event=new Actor(){{actPriority=VFX_PRIO;}@Override protected boolean act(){
+                        unit.shatterForCoopChasmArrival(c);called[0]=true;Actor.remove(this);return true;
+                    }};
+                    Actor.addDelayed(event,0f);check(Actor.earliestScheduledActor()==event&&Actor.runCoopEvent(event)&&called[0],"actual native protected immediate environmental release");
+                    check(ch.HP==hp&&ch.buff(buff(family))==null,"actual native War protection before cure, heal or acid");
+                }
+            }
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String family=args[1],mode=args[2];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-chasm-immediate-"),"0.3.2fix1",1006);
+            if(mode.equals("solo"))soloHealing();
+            else if(mode.equals("war"))war(family);
+            else if(mode.equals("read-status"))try(CoopRoomStore room=new CoopRoomStore(Paths.get(args[3]))){
+                com.watabou.utils.Bundle saved=room.read();try(CoopGeneratedRun r=CoopGeneratedRun.restore(saved)){
+                    CoopChainsSmoke.CoopHoneySmoke.connect(r);readStatus(r,seat,family,saved);
+                }
+            }
+            else if(mode.equals("read-bee"))try(CoopRoomStore room=new CoopRoomStore(Paths.get(args[3]))){
+                com.watabou.utils.Bundle saved=room.read();try(CoopGeneratedRun r=CoopGeneratedRun.restore(saved)){
+                    CoopChainsSmoke.CoopHoneySmoke.connect(r);readBee(r,saved);
+                }
+            }
+            else try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+                if(mode.equals("write-status"))saveStatus(r,seat,family,args[3]);
+                else if(mode.equals("downed"))downed(r,seat,family);
+                else if(mode.equals("bee")||mode.equals("write-bee"))bee(r,seat,mode.equals("write-bee")?args[3]:null);
+                else if(family.equals(ACID))acid(r,seat,mode.equals("both"));
+                else live(r,seat,family,mode);
+            }
+            System.out.println("PASS native actual Chasm immediate seat="+seat+" family="+family+" mode="+mode);
+        }
+    }
+
 }
