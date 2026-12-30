@@ -1,0 +1,30 @@
+// Run the same live native fixtures under both disclosure policies in fresh JVMs.
+// Kept as a separate init script to avoid changing existing full regression tasks.
+gradle.projectsEvaluated {
+    def core = gradle.rootProject.project(':core')
+    core.tasks.register('runCoopDeliveryHazardDisclosureSmoke') {
+        group = 'verification'
+        dependsOn core.tasks.named('testClasses')
+        doLast {
+            def run = { String name, List arguments ->
+                core.javaexec {
+                    classpath = core.sourceSets.test.runtimeClasspath
+                    mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.' + name
+                    workingDir = gradle.rootProject.projectDir
+                    args arguments
+                    systemProperty 'file.encoding', 'UTF-8'
+                }
+            }
+            ['normal','private'].each { policy ->
+                ['0','1'].each { seat ->
+                    ['trap','feather-trap'].each { mode ->
+                        run('CoopTransitionSmoke$CoopPitSmoke', [seat, mode, policy])
+                    }
+                }
+                ['chilling','shocking','toxic','confusion','burning'].each { mode ->
+                    run('CoopSewerHazardsSmoke', [mode, policy])
+                }
+            }
+        }
+    }
+}

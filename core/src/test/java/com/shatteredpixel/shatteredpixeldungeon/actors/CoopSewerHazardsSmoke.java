@@ -27,6 +27,7 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.traps.*;
 import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopActorInputs.Kind;
 import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopHeadlessRuntime;
 import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopGeneratedRun;
+import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopVisionFixture;
 import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeClient;
 import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeProtocol;
 import com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopRoomStore;
@@ -145,7 +146,11 @@ public final class CoopSewerHazardsSmoke {
             check(mask(r,1,cell,bit),"visible personal hazard projection");
             // Validate while the newly seeded hazard is still present, not merely after it expires.
             CoopNativeClient.validateFrame(new JsonReader().parse(CoopNativeProtocol.frame(r.driver.journal().snapshot(1),true,r.party.inputs().lastSequence(1))),1);
-            check(!a.fieldOfView[cell]&&!mask(r,0,cell,bit),"no hidden hazard leak");
+            check(!a.fieldOfView[cell]&&b.fieldOfView[cell],"hazard fixture outside partner's personal vision");
+            check(r.driver.journal().snapshot(0).renderFov()[cell]==!r.party.privateVision(),
+                    "partner disclosure follows room vision policy");
+            check(mask(r,0,cell,bit)==!r.party.privateVision(),
+                    "same live hazard is shared in normal co-op and hidden in private vision");
             for(int i=0;i<100;i++){
                 tick(r);
                 if(kind.equals("chilling")&&(b.buff(Chill.class)!=null||b.buff(Frost.class)!=null))break;
@@ -557,7 +562,8 @@ public final class CoopSewerHazardsSmoke {
                 System.out.println("PASS cross-JVM native "+args[1]+" warning, spawn, owner and death");
             }return;
         }
-        try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)){
+        boolean privateVision=args.length==2&&args[1].equals("private");
+        try(CoopGeneratedRun r=CoopVisionFixture.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE,privateVision)){
             if(args[0].equals("eternal-follow")){eternalFollow(r,Integer.parseInt(args[1]));return;}
             if(args[0].equals("eternal")){eternalFire(r,Integer.parseInt(args[1]),args.length==3?Paths.get(args[2]):null);return;}
             if(args[0].equals("fish")){fishOwnership(r,Integer.parseInt(args[1]));return;}
