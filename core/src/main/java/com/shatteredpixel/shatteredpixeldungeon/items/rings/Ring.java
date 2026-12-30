@@ -192,7 +192,9 @@ public class Ring extends KindofMisc {
 				handler.know(this);
 			}
 
-			if (hero != null && hero.isAlive()) {
+            com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty p=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+            Hero observer=p!=null&&p.privateVision()?p.knowledgeRecipient(this):hero;
+			if (observer!=null && observer.isAlive()) {
 				Catalog.setSeen(getClass());
 				Statistics.itemTypesDiscovered.add(getClass());
 			}

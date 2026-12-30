@@ -85,7 +85,7 @@ public class PotionOfPurity extends Potion {
 		if (Dungeon.level.heroFOV[cell]) {
 			Sample.INSTANCE.play(Assets.Sounds.SHATTER);
 
-			identify();
+			identifyVisibleShatter(cell);
 			GLog.i(Messages.get(this, "freshness"));
 		}
 		

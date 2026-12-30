@@ -466,7 +466,7 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
 
     /** Native, physical wand action for the cooperative authority. No selectors or graphics callbacks. */
     public boolean coopAimAllowed(Hero owner) {
-        return owner != null && cursedKnown && (!owner.randomMode || isKnown())
+        return owner != null && cursedKnown && (privateWandKnowledge()?isKnown():!owner.randomMode||isKnown())
                 && (staffOwner==null || cursed==(staffOwner.cursed||staffOwner.hasCurseEnchant())&&(!cursed||staffOwner.cursedKnown))
                 && (getClass() == WandOfMagicMissile.class || getClass() == WandOfFrost.class
                     || getClass() == WandOfPrismaticLight.class || getClass() == WandOfLightning.class
@@ -819,6 +819,10 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
         Statistics.itemTypesDiscovered.add(getClass());
         curChargeKnown=true;
         super.identify(false);
+        if(privateWandKnowledge()){
+            party.learnType(owner,getClass());
+            applyRandomModeIcon(true);updateQuickslot();return;
+        }
         if(knownTypes==null)knownTypes=new LinkedHashSet<>();
         knownTypes.add(getClass());
         applyRandomModeIcon(owner.randomMode);
@@ -862,6 +866,7 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
 	}
 
 	public String catalogInfo() {
+        if(privateWandKnowledge()&&!isKnown())return info();
 		// A discovered catalog entry knows the type independently of the current run.
 		return appendWandInfo(infoWithDesc(randomModeTypeDesc()), true);
 	}
@@ -883,7 +888,9 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
 			desc += "\n\n" + Messages.get(Wand.class, "not_cursed");
 		}
 
-		if (hero != null && hero.subClass.is(HeroSubClass.BATTLEMAGE)){
+		CoopParty p=CoopParty.active();
+        Hero observer=p!=null&&p.privateVision()?p.knowledgeRecipient(this):hero;
+        if ((!privateWandKnowledge()||isKnown())&&observer != null && observer.subClass.is(HeroSubClass.BATTLEMAGE)){
 			desc += "\n\n" + Messages.get(this, "bmage_desc");
 		}
 
@@ -904,8 +911,13 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
 		return staff != null && staff.wand() == this;
 	}
 
+    private boolean privateWandKnowledge(){
+        CoopParty p=CoopParty.active();
+        return p!=null&&p.privateVision()&&p.hasPrivateTypeKnowledge(getClass());
+    }
 	@Override
 	public String desc() {
+        if(privateWandKnowledge())return !isKnown()?Messages.get(Wand.class,"random_unknown_desc"):randomModeTypeDesc();
 		if (hero != null && hero.randomMode) {
 			if (!isIdentified() && !isKnown()) {
 				return Messages.get(Wand.class, "random_unknown_desc");
@@ -922,6 +934,7 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
 
 	@Override
 	public String name() {
+        if(privateWandKnowledge())return isKnown()?super.name():Messages.get(Wand.class,randomModeVisualNameKey(image()));
 		if (hero != null && hero.randomMode && !isIdentified() && !isKnown()) {
 			return Messages.get(Wand.class, randomModeVisualNameKey(image()));
 		}
@@ -930,6 +943,7 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
 
 	@Override
 	public int image() {
+        if(privateWandKnowledge())return randomModeImageForClass(getClass());
 		if (hero != null && hero.randomMode && randomModeWandIndex(getClass()) >= 0) {
 			applyRandomModeIcon();
 			return randomModeImageForClass(getClass());
@@ -941,19 +955,34 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
 	}
 
 	private boolean randomModeStatsHidden() {
+        if(privateWandKnowledge())return !isKnown();
 		return hero != null && hero.randomMode && !isIdentified() && !isKnown() && !randomModeNonCursedZapped;
 	}
 
 	public boolean isKnown() {
+        if(privateWandKnowledge()){
+            CoopParty p=CoopParty.active();return p.knowsType(p.knowledgeRecipient(this),getClass());
+        }
 		return knownTypes != null && knownTypes.contains(getClass());
 	}
 
 	public void setKnown() {
+        if(privateWandKnowledge()){
+            CoopParty p=CoopParty.active();Hero owner=p.knowledgeRecipient(this);
+            if(p.learnType(owner,getClass())){
+                Catalog.setSeen(getClass());Statistics.itemTypesDiscovered.add(getClass());updateQuickslot();
+            }
+            return;
+        }
 		setKnown(getClass());
 		applyRandomModeIcon();
 	}
 
 	public static void setKnown(Class<? extends Wand> wandClass) {
+        CoopParty p=CoopParty.active();
+        if(p!=null&&p.privateVision()&&p.hasPrivateTypeKnowledge(wandClass)){
+            p.learnType(p.knowledgeRecipient(null),wandClass);return;
+        }
 		if (knownTypes == null) {
 			knownTypes = new LinkedHashSet<>();
 		}
@@ -976,19 +1005,30 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
     public static void setKnownForCoop(Hero reader,Class<? extends Wand> wandClass) {
         com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party =
                 com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
-        if(party==null||!party.contains(reader)||!reader.randomMode
+        if(party==null||!party.contains(reader)||!reader.randomMode&&!party.privateVision()
                 ||!Actor.isCurrentActor(reader)||wandClass==null)
             throw new IllegalStateException("Invalid cooperative wand discovery");
+        if(party.privateVision()){
+            party.learnType(reader,wandClass);return;
+        }
         setKnown(wandClass);
         for(Hero owner:party.heroes())for(Item item:owner.belongings)
             if(item instanceof Wand&&item.getClass()==wandClass)((Wand)item).applyRandomModeIcon(owner.randomMode);
     }
 
 	public static boolean isKnown(Class<? extends Wand> wandClass) {
+        CoopParty p=CoopParty.active();
+        if(p!=null&&p.privateVision()&&p.hasPrivateTypeKnowledge(wandClass))return p.knowsType(p.knowledgeRecipient(null),wandClass);
 		return wandClass != null && knownTypes != null && knownTypes.contains(wandClass);
 	}
 
 	public static HashSet<Class<? extends Wand>> getKnown() {
+        CoopParty p=CoopParty.active();
+        if(p!=null&&p.privateVision()){
+            LinkedHashSet<Class<? extends Wand>> result=new LinkedHashSet<>();
+            for(Class<? extends Wand> c:RANDOM_MODE_WAND_CLASSES)if(isKnown(c))result.add(c);
+            return result;
+        }
 		return knownTypes == null ? new LinkedHashSet<>() : new LinkedHashSet<>(knownTypes);
 	}
 
@@ -1003,7 +1043,7 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
 	}
 
 	public static boolean allKnown() {
-		return knownTypes != null && knownTypes.size() >= RANDOM_MODE_WAND_CLASSES.length;
+		return getKnown().size() >= RANDOM_MODE_WAND_CLASSES.length;
 	}
 
 	public static void initKnownTypes() {
@@ -1061,6 +1101,7 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
 	
 	@Override
 	public boolean isIdentified() {
+        if(privateWandKnowledge())return super.isIdentified()&&curChargeKnown&&isKnown();
 		if (hero != null && hero.randomMode) {
 			return super.isIdentified() && curChargeKnown && isKnown();
 		}
@@ -1578,6 +1619,7 @@ public abstract class Wand extends Item implements Char.DeathAttribution {
 	}
 
 	private void applyRandomModeIcon(boolean randomMode) {
+        if(privateWandKnowledge()){icon=isKnown()?randomModeIconForClass(getClass()):-1;return;}
 		if (randomMode && (isIdentified() || isKnown() || randomModeNonCursedZapped)) {
 			icon = randomModeIconForClass(getClass());
 		} else {

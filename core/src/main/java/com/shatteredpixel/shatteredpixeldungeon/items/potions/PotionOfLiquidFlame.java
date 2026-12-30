@@ -41,7 +41,7 @@ public class PotionOfLiquidFlame extends Potion {
 
 		splash( cell );
 		if (Dungeon.level.heroFOV[cell]) {
-			identify();
+			identifyVisibleShatter(cell);
 
 			Sample.INSTANCE.play( Assets.Sounds.SHATTER );
 			Sample.INSTANCE.play( Assets.Sounds.BURNING );

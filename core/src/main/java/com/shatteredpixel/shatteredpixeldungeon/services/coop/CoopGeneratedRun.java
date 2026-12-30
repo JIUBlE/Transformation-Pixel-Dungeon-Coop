@@ -97,8 +97,16 @@ public final class CoopGeneratedRun implements AutoCloseable {
     private static boolean restoringCheckpoint;
     public static boolean restoringCheckpoint(){return restoringCheckpoint;}
     public static CoopGeneratedRun restore(Bundle root)throws IOException{
-        if(Gdx.app!=null||Gdx.files==null||Dungeon.hero!=null||Dungeon.level!=null||root.getInt("format")!=1||restoringCheckpoint)
+        return restore(root,false);
+    }
+    static CoopGeneratedRun restoreVisionDiagnostic(Bundle root)throws IOException{return restore(root,true);}
+    private static CoopGeneratedRun restore(Bundle root,boolean visionDiagnostic)throws IOException{
+        // No ordinary server restores an unreleased private policy.
+        if(root==null||Gdx.app!=null||Gdx.files==null||Dungeon.hero!=null||Dungeon.level!=null||root.getInt("format")!=1||restoringCheckpoint)
             throw new IOException("Invalid cooperative checkpoint format or JVM");
+        if(!root.contains("party"))throw new IOException("Missing cooperative party");
+        if(root.getBundle("party").getBoolean("private_vision")&&!visionDiagnostic)
+            throw new IOException("Private vision not admitted");
         restoringCheckpoint=true;
         try{
             Dungeon.restoreCoopGameBundle(root.getBundle("game"));
@@ -142,6 +150,12 @@ public final class CoopGeneratedRun implements AutoCloseable {
     }
 
     public static CoopGeneratedRun start(long seed, HeroClass first, HeroClass second) {
+        return start(seed,first,second,false);
+    }
+    static CoopGeneratedRun startVisionDiagnostic(long seed,HeroClass first,HeroClass second){
+        return start(seed,first,second,true);
+    }
+    private static CoopGeneratedRun start(long seed, HeroClass first, HeroClass second,boolean privateVision) {
         if (Gdx.app != null || Gdx.files == null || Dungeon.hero != null || Dungeon.level != null)
             throw new IllegalStateException("A fresh headless room is required");
         if (!supported(first) || !supported(second))
@@ -165,7 +179,7 @@ public final class CoopGeneratedRun implements AutoCloseable {
             companion.viewDistance = floor.viewDistance;
             int spawn = spawnBeside(floor, Dungeon.hero.pos);
             if (spawn < 0) throw new IllegalStateException("Generated entrance has no safe companion cell");
-            CoopParty party = CoopParty.attach(floor, Dungeon.hero, companion, spawn);
+            CoopParty party = CoopParty.attach(floor, Dungeon.hero, companion, spawn,privateVision);
             party.enableNewResourceBudget();
             return new CoopGeneratedRun(floor, party);
         } catch (RuntimeException | Error error) {

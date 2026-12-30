@@ -300,7 +300,11 @@ public class MagesStaff extends MeleeWeapon {
         if(selected.detach(owner.belongings.backpack)!=selected)return false;
         Wand previous=wand;
         int oldStaffCharges=previous==null?0:previous.curCharges;
-        if(owner.randomMode&&!selected.isKnown())Wand.setKnownForCoop(owner,selected.getClass());
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        // The native completed imbue reveals its exact wand name to the person
+        // who performed it. Unlike bare physical transfer this is a discovery.
+        if((owner.randomMode||party!=null&&party.privateVision())&&!selected.isKnown())
+            Wand.setKnownForCoop(owner,selected.getClass());
         boolean preserve=coopPreservesWand(owner);
         // Detach the old item's charger even when it is consumed forever;
         // a preserved physical wand re-registers at normal backpack/holster speed.
@@ -486,9 +490,31 @@ public class MagesStaff extends MeleeWeapon {
 		else return wand.status();
 	}
 
+    /** The physical staff's known tier/curse must not act as a private wand-type
+     * encyclopedia for a different owner after a genuine ground transfer. */
+    public boolean coopUnknownEmbeddedWand(Hero observer){
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        return party!=null&&party.privateVision()&&wand!=null&&party.hasPrivateTypeKnowledge(wand.getClass())
+                &&!party.knowsType(observer,wand.getClass());
+    }
+    private boolean coopUnknownEmbeddedWand(){
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        return party!=null&&party.privateVision()&&coopUnknownEmbeddedWand(party.knowledgeRecipient(this));
+    }
+    @Override
+    public Item identify(boolean byHero){
+        super.identify(byHero);
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        // A real identification of the held staff can reveal the embedded
+        // originally named wand to this owner. No physical transfer calls this.
+        if(party!=null&&party.privateVision()&&wand!=null&&party.ownerOf(this)!=null
+                &&coopUnknownEmbeddedWand(party.ownerOf(this)))wand.identify(false);
+        return this;
+    }
+
 	@Override
 	public String name() {
-		if (wand == null) {
+		if (wand == null || coopUnknownEmbeddedWand()) {
 			return super.name();
 		} else {
 			String name = Messages.get(wand, "staff_name");
@@ -500,12 +526,19 @@ public class MagesStaff extends MeleeWeapon {
 	public String info() {
 		String info = super.info();
 
+        if(coopUnknownEmbeddedWand()){
+            // Read-only native randomized wand label and unknown description;
+            // no embedded effect name, stats or subclass text.
+            return info+"\n\n"+Messages.get(this,"has_wand",wand.name())+" "+wand.desc();
+        }
 		if (wand != null){
 			info += "\n\n" + Messages.get(this, "has_wand", Messages.get(wand, "name"));
 			if ((!cursed && !hasCurseEnchant()) || !cursedKnown)    info += " " + wand.statsDesc();
 			else                                                    info += " " + Messages.get(this, "cursed_wand");
 
-			if (Dungeon.hero.subClass.is(HeroSubClass.BATTLEMAGE)){
+            com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+            Hero observer=party!=null&&party.privateVision()?party.knowledgeRecipient(this):Dungeon.hero;
+			if (observer!=null&&observer.subClass.is(HeroSubClass.BATTLEMAGE)){
 				info += "\n\n" + Messages.get(wand, "bmage_desc");
 			}
 		}

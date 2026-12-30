@@ -15,6 +15,9 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ChaosMagicFury;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.TimeStasis;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.rings.Ring;
+import com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff;
 import com.shatteredpixel.shatteredpixeldungeon.items.Ankh;
 import com.shatteredpixel.shatteredpixeldungeon.items.LostBackpack;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag;
@@ -111,6 +114,121 @@ public final class CoopParty implements AutoCloseable {
     private static final float COMBAT_LINGER = 2f;
 
     private final Hero primary, companion;
+    private final boolean privateVision;
+    public boolean privateVision(){return privateVision;}
+    int disclosureViewer(int slot){
+        return life[slot]==Life.LOST&&!failed()&&(!privateVision||life[1-slot]==Life.ACTIVE)?1-slot:slot;
+    }
+    boolean[] disclosureFov(int slot){return privateVision?heroes()[disclosureViewer(slot)].fieldOfView:floor.heroFOV;}
+    // Private type knowledge is independent of the physical item's curse and
+    // level examination flags. The run's label/color/gem permutation remains native.
+    private final java.util.List<java.util.LinkedHashSet<Class<? extends Item>>> personalTypes=
+            java.util.Arrays.asList(new java.util.LinkedHashSet<Class<? extends Item>>(),new java.util.LinkedHashSet<Class<? extends Item>>());
+    private Hero knowledgeViewer;
+    private boolean neutralMarketKnowledge;
+    private Hero nativeKnowledgeReader;
+    public Hero knowledgeActor(){
+        if(nativeKnowledgeReader!=null)return nativeKnowledgeReader;
+        for(Hero h:heroes())if(Actor.isCurrentActor(h))return h;
+        return null;
+    }
+    public Hero knowledgeRecipient(Item item){
+        if(neutralMarketKnowledge)return null;
+        if(knowledgeViewer!=null)return knowledgeViewer;
+        if(nativeKnowledgeReader!=null)return nativeKnowledgeReader;
+        Hero owner=ownerOf(item);
+        return owner!=null?owner:knowledgeActor();
+    }
+    /** Explicit read-only projection of an unowned physical shop item. */
+    public <T> T withKnowledgeView(Hero viewer,java.util.function.Supplier<T> action){
+        if(!privateVision)return action.get();
+        if(slotOf(viewer)<0||knowledgeViewer!=null&&knowledgeViewer!=viewer)throw new IllegalStateException("Invalid knowledge projection");
+        Hero old=knowledgeViewer;knowledgeViewer=viewer;
+        try{return action.get();}finally{knowledgeViewer=old;}
+    }
+    /** Shared hard-room market uses native unidentified-type value, not either
+     * hero's private discoveries. Physical level/curse examination remains
+     * native item state. Keep the scope local to merchant value/settlement. */
+    <T> T withNeutralMarketKnowledge(java.util.function.Supplier<T> action){
+        if(!privateVision)return action.get();
+        boolean old=neutralMarketKnowledge;neutralMarketKnowledge=true;
+        try{return action.get();}finally{neutralMarketKnowledge=old;}
+    }
+    /** Exact native owner attribution for an already validated detached/identified item. */
+    public void withKnowledgeReader(Hero reader,Runnable action){
+        if(!privateVision){action.run();return;}
+        if(slotOf(reader)<0||knowledgeViewer!=null||neutralMarketKnowledge)
+            throw new IllegalStateException("Invalid knowledge reader");
+        Hero old=nativeKnowledgeReader;nativeKnowledgeReader=reader;
+        try{action.run();}finally{nativeKnowledgeReader=old;}
+    }
+    @SuppressWarnings("unchecked")
+    private static Class<? extends Item> canonicalKnowledge(Class<?> type){
+        if(type==null)return null;
+        if(com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.ExoticPotion.class.isAssignableFrom(type))
+            type=com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.ExoticPotion.exoToReg.get(type);
+        else if(com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ExoticScroll.class.isAssignableFrom(type))
+            type=com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ExoticScroll.exoToReg.get(type);
+        if(type==null)return null;
+        for(com.shatteredpixel.shatteredpixeldungeon.items.Generator.Category cat:new com.shatteredpixel.shatteredpixeldungeon.items.Generator.Category[]{
+                com.shatteredpixel.shatteredpixeldungeon.items.Generator.Category.POTION,
+                com.shatteredpixel.shatteredpixeldungeon.items.Generator.Category.SCROLL,
+                com.shatteredpixel.shatteredpixeldungeon.items.Generator.Category.RING,
+                com.shatteredpixel.shatteredpixeldungeon.items.Generator.Category.WAND}){
+            for(Class<?> c:cat.classes)if(c==type)return (Class<? extends Item>)type;
+        }
+        return null;
+    }
+    public boolean hasPrivateTypeKnowledge(Class<?> type){return canonicalKnowledge(type)!=null;}
+    public boolean knowsType(Hero owner,Class<?> type){
+        int slot=slotOf(owner);Class<? extends Item> canonical=canonicalKnowledge(type);
+        return privateVision&&slot>=0&&canonical!=null&&personalTypes.get(slot).contains(canonical);
+    }
+    public boolean learnType(Hero owner,Class<?> type){
+        if(!privateVision)return false;
+        if(knowledgeViewer!=null||neutralMarketKnowledge)throw new IllegalStateException("Knowledge projection cannot identify an item");
+        int slot=slotOf(owner);Class<? extends Item> canonical=canonicalKnowledge(type);
+        return slot>=0&&canonical!=null&&personalTypes.get(slot).add(canonical);
+    }
+    private void seedPersonalTypes(){
+        if(!privateVision)return;
+        for(Hero h:heroes()){
+            h.heroClass.startingKnownItems(type->learnType(h,type));
+            // Only the real native examined starter object, not the global
+            // union of both class initialization calls, can seed gear knowledge.
+            for(Item item:h.belongings)if(item.levelKnown&&item.cursedKnown){
+                if(item instanceof Ring||item instanceof Wand)learnType(h,item.getClass());
+                if(item instanceof MagesStaff){
+                    Wand wand=((MagesStaff)item).wand();
+                    if(wand!=null)learnType(h,wand.getClass());
+                }
+            }
+        }
+    }
+    private Bundle personalTypeCheckpoint(){
+        Bundle b=new Bundle();
+        for(int i=0;i<2;i++)b.put("seat"+i,personalTypes.get(i).stream().map(Class::getName).toArray(String[]::new));
+        return b;
+    }
+    private void restorePersonalTypes(Bundle b){
+        if(b==null)throw new IllegalArgumentException("Missing private type knowledge");
+        java.util.HashMap<String,Class<? extends Item>> allowed=new java.util.HashMap<>();
+        for(com.shatteredpixel.shatteredpixeldungeon.items.Generator.Category cat:new com.shatteredpixel.shatteredpixeldungeon.items.Generator.Category[]{
+                com.shatteredpixel.shatteredpixeldungeon.items.Generator.Category.POTION,
+                com.shatteredpixel.shatteredpixeldungeon.items.Generator.Category.SCROLL,
+                com.shatteredpixel.shatteredpixeldungeon.items.Generator.Category.RING,
+                com.shatteredpixel.shatteredpixeldungeon.items.Generator.Category.WAND})
+            for(Class<?> c:cat.classes){Class<? extends Item> k=canonicalKnowledge(c);if(k!=null)allowed.put(k.getName(),k);}
+        for(int i=0;i<2;i++){
+            if(!b.contains("seat"+i))throw new IllegalArgumentException("Missing private knowledge seat");
+            String[] types=b.getStringArray("seat"+i);
+            if(types==null||types.length>allowed.size())throw new IllegalArgumentException("Invalid private knowledge list");
+            for(String name:types){
+                Class<? extends Item> c=allowed.get(name);
+                if(c==null||!personalTypes.get(i).add(c))throw new IllegalArgumentException("Invalid or duplicate private known type");
+            }
+        }
+    }
     private Level floor;
     private transient boolean mappingRevealed;
     private final java.util.BitSet mappingCells=new java.util.BitSet();
@@ -410,8 +528,8 @@ public final class CoopParty implements AutoCloseable {
         pendingStones[slot]=null;
         pendingReads[slot]=null;pendingReadTokens[slot]=0;inputs.setPendingRead(slot,false);
     }
-    /** Last personal, read-only discovery receipt. Type knowledge itself is
-     * already shared by native item handlers. No inventory objects or handles
+    /** Last personal, read-only discovery receipt. Type knowledge follows the
+     * room's shared or personal native handler policy. No objects or handles
      * are retained in this report. Persist it so reconnect cannot lose it. */
     static final class DivinationReport {
         final int serial;
@@ -1342,7 +1460,8 @@ public final class CoopParty implements AutoCloseable {
     private java.util.HashSet<Integer> visibleThreats = new java.util.HashSet<>();
     private java.util.HashSet<Integer> closeThreats = new java.util.HashSet<>();
 
-    private CoopParty(Level floor, Hero primary, Hero companion) {
+    private CoopParty(Level floor, Hero primary, Hero companion,boolean privateVision) {
+        this.privateVision=privateVision;
         this.floor = floor;
         this.primary = primary;
         this.companion = companion;
@@ -1350,6 +1469,11 @@ public final class CoopParty implements AutoCloseable {
     }
 
     public static CoopParty attach(Level floor, Hero primary, Hero companion, int companionCell) {
+        return attach(floor,primary,companion,companionCell,false);
+    }
+    /** Internal room creation contract. Existing public server entry never
+     * selects private vision until its full policy is audited. */
+    public static CoopParty attach(Level floor, Hero primary, Hero companion, int companionCell,boolean privateVision) {
         if (installed != null || floor == null || floor != Dungeon.level || primary == null
                 || primary != Dungeon.hero || companion == null || companion == primary
                 || !primary.isAlive() || !companion.isAlive()
@@ -1360,11 +1484,12 @@ public final class CoopParty implements AutoCloseable {
                 || Actor.findChar(companionCell) != null) {
             throw new IllegalArgumentException("Invalid cooperative floor or companion spawn");
         }
-        CoopParty party = new CoopParty(floor, primary, companion);
+        CoopParty party = new CoopParty(floor, primary, companion,privateVision);
         companion.pos = companionCell;
         Actor.add(companion);
         installed = party;
         try {
+            party.seedPersonalTypes();
             TowerPotionRules.onCoopArrival(party);
             com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ChaosMagicEnergy.syncForCurrentFloor();
             party.refreshFloorForesight();
@@ -1394,6 +1519,8 @@ public final class CoopParty implements AutoCloseable {
         validateEndgame();
         Bundle b=new Bundle();b.put("generation",floorGeneration);b.put("inputs",inputs.checkpoint());
         b.put("personal_maps",personalMapsCheckpoint(visited));
+        b.put("private_vision",privateVision);
+        if(privateVision)b.put("personal_type_knowledge",personalTypeCheckpoint());
         b.put("mastery_unlocked",masteryUnlocked);
         b.put("crown_unlocked",crownUnlocked);
         b.put("resource_budget",resourceBudgetVersion);b.put("strength_sources",sharedStrengthSources);
@@ -1474,7 +1601,13 @@ public final class CoopParty implements AutoCloseable {
             DeathMark.validateRestored(other,primary,companion);
         }
         SpiritHawk.validateRestored(visited.values(),primary,companion);
-        CoopParty p=new CoopParty(floor,primary,companion);
+        boolean privateVision=b.contains("private_vision")&&b.getBoolean("private_vision");
+        if(privateVision&&!b.contains("personal_maps"))throw new IllegalArgumentException("Private vision lacks authoritative memory");
+        CoopParty p=new CoopParty(floor,primary,companion,privateVision);
+        if(privateVision){
+            if(!b.contains("personal_type_knowledge"))throw new IllegalArgumentException("Missing private type knowledge");
+            p.restorePersonalTypes(b.getBundle("personal_type_knowledge"));
+        }
         String[] states=b.getStringArray("life");float[] guard=b.getFloatArray("guard");int[] view=b.getIntArray("view");
         long generation=b.getLong("generation");
         if(states==null||states.length!=2||guard==null||guard.length!=2||view==null||view.length!=2
@@ -2075,7 +2208,9 @@ public final class CoopParty implements AutoCloseable {
         if(source<0||dest<0||source==dest||active()!=this||life[source]!=Life.ACTIVE||!h.isAlive())return RescueEligibility.NOT_ACTIVE;
         if(life[dest]!=Life.DOWNED)return RescueEligibility.NOT_DOWNED;
         if(rescue!=null||hasPendingRead(h))return RescueEligibility.BUSY;
-        if(!floor.adjacent(h.pos,target.pos))return RescueEligibility.TOO_FAR;
+        if(!floor.adjacent(h.pos,target.pos)||privateVision&&
+                (h.fieldOfView==null||target.pos<0||target.pos>=h.fieldOfView.length||!h.fieldOfView[target.pos]))
+            return RescueEligibility.TOO_FAR;
         if(frozen(h))return RescueEligibility.TIME_FROZEN;
         if(Dungeon.isChallenged(Challenges.NO_HEALING))return RescueEligibility.NO_HEALING_CHALLENGE;
         if(potion(h)==null)return RescueEligibility.NO_KNOWN_HEALING;

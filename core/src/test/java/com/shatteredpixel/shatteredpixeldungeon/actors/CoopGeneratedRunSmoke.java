@@ -1600,6 +1600,292 @@ public final class CoopGeneratedRunSmoke {
     /** This checks the private authority memory foundation, NOT a live
      * hardcore policy. Public normal frames remain team-wide. */
     public static final class PersonalMapMemorySmoke {
+        public static int[] disjointFixture(CoopGeneratedRun r,int seat,boolean enemy){
+            CoopTransitionSmoke.clearThreats(r);
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            int origin=h.pos,entry=r.floor.entrance(),exit=r.floor.exit(),remote=-1;
+            int[] a=r.party.personalTerrain(seat),b=r.party.personalTerrain(1-seat);
+            for(int i=0;i<r.floor.length();i++)if(r.floor.insideMap(i)&&r.floor.discoverable[i]&&r.floor.passable[i]
+                    &&r.floor.map[i]==Terrain.EMPTY&&r.floor.traps.get(i)==null&&r.floor.heaps.get(i)==null
+                    &&Actor.findChar(i)==null&&a[i]<0&&b[i]<0&&r.floor.distance(entry,i)>r.floor.viewDistance+2
+                    &&r.floor.distance(exit,i)>r.floor.viewDistance+2){remote=i;break;}
+            require(remote>=0,"actual generated remote corridor");
+            CoopFirstShopSmoke.moveFixture(r,h,remote);r.party.refreshVision();
+            require(!peer.fieldOfView[remote]&&!h.fieldOfView[peer.pos],"actual disjoint seats");
+            int target=-1;
+            for(int n:PathFinder.NEIGHBOURS8){
+                int i=remote+n;
+                if(r.floor.insideMap(i)&&r.floor.passable[i]&&!r.floor.pit[i]&&r.floor.traps.get(i)==null
+                        &&r.floor.heaps.get(i)==null&&Actor.findChar(i)==null&&h.fieldOfView[i]&&!peer.fieldOfView[i]
+                        &&r.party.personalTerrain(1-seat)[i]<0){target=i;break;}
+            }
+            require(target>=0,"private adjacent target on actual generated map");
+            int ratId=-1;
+            if(enemy){
+                Rat rat=CoopWandAreaSmoke.rat(r,target,400,400);
+                Actor.rebaseCoopActor(rat,180f);ratId=rat.id();
+            }
+            r.floor.drop(new com.shatteredpixel.shatteredpixeldungeon.items.Gold(7),target);
+            r.party.refreshVision();
+            require(h.fieldOfView[target]&&!peer.fieldOfView[target]&&r.floor.heroFOV[target]
+                    &&r.party.personalTerrain(1-seat)[target]<0,"native union retained, private view disjoint");
+            return new int[]{remote,peer.pos,target,ratId};
+        }
+
+        public static int[] knowledgeFixture(CoopGeneratedRun r,int seat,boolean separated){
+            int target=-1;
+            if(separated)target=disjointFixture(r,seat,false)[2];
+            else{
+                CoopTransitionSmoke.clearThreats(r);
+                Hero a=r.party.heroes()[0],b=r.party.heroes()[1];
+                for(int i=0;i<r.floor.length();i++)if(r.floor.insideMap(i)&&r.floor.passable[i]&&!r.floor.pit[i]
+                        &&r.floor.traps.get(i)==null&&r.floor.plants.get(i)==null&&r.floor.heaps.get(i)==null
+                        &&r.floor.getTransition(i)==null&&Actor.findChar(i)==null&&a.fieldOfView[i]&&b.fieldOfView[i]
+                        &&r.floor.distance(a.pos,i)<=3&&r.floor.distance(b.pos,i)<=3){target=i;break;}
+            }
+            require(target>=0,"actual native visible effect target");
+            int[] images=new int[9];images[8]=target;
+            for(Hero h:r.party.heroes()){
+                Item[] items={new com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing(),
+                        new com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfLiquidFlame(),
+                        new com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHaste().quantity(2),
+                        new com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfTerror().quantity(2),
+                        new com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfHaste(),
+                        new com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfFrost(),
+                        new com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfIdentify().quantity(3),
+                        new com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfPurity().quantity(2)};
+                items[4].level(2);items[5].level(1);
+                for(int i=0;i<items.length;i++){
+                    require(items[i].collect(h.belongings.backpack),"exact original physical type fixture "+i);
+                    images[i]=items[i].image();
+                }
+            }
+            r.party.refreshVision();
+            if(!separated){
+                Hero owner=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+                com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion potion=owner.belongings.getItem(
+                        com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfPurity.class);
+                int valid=-1;
+                for(int i=0;i<r.floor.length();i++)if(r.floor.insideMap(i)&&Actor.findChar(i)==null
+                        &&owner.fieldOfView[i]&&peer.fieldOfView[i]&&r.floor.distance(owner.pos,i)<=3
+                        &&r.floor.heaps.get(i)==null&&r.floor.getTransition(i)==null&&potion.canThrowForCoop(owner,i)){valid=i;break;}
+                require(valid>=0,"actual clear native ballistic route to shared visible cell");
+                images[8]=valid;
+            }
+            return images;
+        }
+        static java.util.Set<Class<?>> knownPersonalTypes(CoopGeneratedRun r,Hero owner){
+            java.util.Set<Class<?>> known=new java.util.LinkedHashSet<>();
+            for(com.shatteredpixel.shatteredpixeldungeon.items.Generator.Category cat:new com.shatteredpixel.shatteredpixeldungeon.items.Generator.Category[]{
+                    com.shatteredpixel.shatteredpixeldungeon.items.Generator.Category.POTION,
+                    com.shatteredpixel.shatteredpixeldungeon.items.Generator.Category.SCROLL,
+                    com.shatteredpixel.shatteredpixeldungeon.items.Generator.Category.RING,
+                    com.shatteredpixel.shatteredpixeldungeon.items.Generator.Category.WAND})
+                for(Class<?> type:cat.classes)if(r.party.knowsType(owner,type))known.add(type);
+            return known;
+        }
+        public static int[] knowledgeDivinationFixture(CoopGeneratedRun r,int learner){
+            int[] proof=new int[3];
+            CoopTransitionSmoke.clearThreats(r);
+            Hero owner=r.party.heroes()[learner],peer=r.party.heroes()[1-learner];
+            for(Hero h:r.party.heroes()){
+                Item item=new com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfDivination().quantity(2);
+                require(item.collect(h.belongings.backpack)&&item.isIdentified(),"actual exotic canonical native ScrollOfIdentify identity");
+                proof[0]=item.image();
+            }
+            proof[1]=knownPersonalTypes(r,owner).size();proof[2]=knownPersonalTypes(r,peer).size();
+            return proof;
+        }
+        public static void verifyKnowledgeDivination(CoopGeneratedRun r,int learner,int[] proof){
+            Hero owner=r.party.heroes()[learner],peer=r.party.heroes()[1-learner];
+            require(knownPersonalTypes(r,owner).size()==proof[1]+4&&knownPersonalTypes(r,peer).size()==proof[2],
+                    "native divination learns four actual new canonical types only for its reader");
+            CoopParty.DivinationReport report=r.party.divinationReport(learner);
+            require(report.serial==1&&report.names.size()==4&&r.party.divinationReport(1-learner).serial==0,
+                    "native private receipt and actual discovery memory agree");
+            require(new java.util.HashSet<>(report.names).size()==4,"native divination resolves four different names");
+        }
+        /** Authentic owner drink, then native disjoint sight fixture shared by TCP and GL.
+         * Position/item fixture setup is test only; production knowledge/FOV stay untouched. */
+        public static int[] knowledgeGraphicalFixture(CoopGeneratedRun r,int learner){
+            int[] i=knowledgeFixture(r,learner,false);
+            Hero owner=r.party.heroes()[learner],peer=r.party.heroes()[1-learner];
+            for(int n=0;n<2;n++)r.party.inputs().setConnected(n,true);
+            Item pot=owner.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHaste.class);
+            CoopEquipmentSmoke.act(r,owner,Kind.DRINK_POTION,CoopItemTransferSmoke.handle(r,owner,pot),0,true);
+            require(pot.quantity()==1&&pot.isIdentified(),"actual native private discovery and consumption");
+            for(Hero h:r.party.heroes())h.quickSlots().setSlot(2,h.belongings.getItem(
+                    com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHaste.class));
+            int[] sight=disjointFixture(r,learner,true);
+            // Place the second viewer on a genuine nearby room behind occlusion so
+            // the hidden target lies INSIDE both GL viewport bounds, not merely offscreen.
+            int original=peer.pos,near=-1,best=1000;
+            for(int c=0;c<r.floor.length();c++)if(r.floor.insideMap(c)&&r.floor.passable[c]&&!r.floor.pit[c]
+                    &&r.floor.traps.get(c)==null&&r.floor.plants.get(c)==null&&r.floor.heaps.get(c)==null
+                    &&Actor.findChar(c)==null&&!owner.fieldOfView[c]&&r.floor.distance(c,sight[2])<=8){
+                boolean[] probe=new boolean[r.floor.length()];peer.pos=c;
+                try{r.floor.updateFieldOfView(peer,probe);}finally{peer.pos=original;}
+                int d=r.floor.distance(c,sight[2]);
+                if(!probe[sight[2]]&&!probe[owner.pos]&&d<best){near=c;best=d;}
+            }
+            require(near>=0,"actual occluded target lies inside both graphical viewports");
+            CoopFirstShopSmoke.moveFixture(r,peer,near);r.party.refreshVision();
+            require(!peer.fieldOfView[sight[2]]&&!owner.fieldOfView[peer.pos]&&!peer.fieldOfView[owner.pos]
+                    &&r.party.personalTerrain(1-learner)[sight[2]]<0,"actual native near but mutually undisclosed positions");
+            r.party.inputs().setConnected(0,false);r.party.inputs().setConnected(1,false);
+            return new int[]{sight[0],peer.pos,sight[2],sight[3],i[2]};
+        }
+
+        public static int[] knowledgeLostFixture(CoopGeneratedRun r,int learner){
+            int[] im=knowledgeFixture(r,learner,false);
+            Hero h=r.party.heroes()[learner],peer=r.party.heroes()[1-learner];
+            for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+            Item pot=h.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHaste.class);
+            Item scroll=h.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfTerror.class);
+            CoopEquipmentSmoke.act(r,h,Kind.DRINK_POTION,CoopItemTransferSmoke.handle(r,h,pot),0,true);
+            CoopEquipmentSmoke.act(r,h,Kind.READ_SCROLL,CoopItemTransferSmoke.handle(r,h,scroll),0,true);
+            int c=CoopWandAreaSmoke.blastCenter(r);
+            CoopFirstShopSmoke.moveFixture(r,h,c-1);CoopFirstShopSmoke.moveFixture(r,peer,c);
+            require(h.belongings.selectKeptForCoop(h.belongings.weapon(),h.belongings.armor()),"real native retained gear selection");
+            Buff.affect(h,com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LostInventory.class);
+            require(h.belongings.lostInventory()&&!h.belongings.contains(pot)&&!h.belongings.contains(scroll)
+                    &&r.party.ownerOf(pot)==h&&r.party.ownerOf(scroll)==h&&r.party.knowsType(h,pot.getClass())
+                    &&r.party.knowsType(h,scroll.getClass()),"native locked owned items, personal type memory retained");
+            r.floor.drop(com.shatteredpixel.shatteredpixeldungeon.items.LostBackpack.forCoop(h),c);r.party.refreshVision();
+            require(r.floor.heaps.get(c)!=null&&r.floor.heaps.get(c).peek() instanceof com.shatteredpixel.shatteredpixeldungeon.items.LostBackpack,
+                    "actual owner-bound physical recovery marker");
+            im[8]=c;
+            r.party.inputs().setConnected(0,false);r.party.inputs().setConnected(1,false);
+            return im;
+        }
+        public static int[] knowledgeShopFixture(CoopGeneratedRun r,int learner){
+            int[] im=knowledgeFixture(r,learner,false);Hero[] heroes=r.party.heroes();Hero owner=heroes[learner];
+            for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+            Item haste=owner.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHaste.class);
+            CoopEquipmentSmoke.act(r,owner,Kind.DRINK_POTION,CoopItemTransferSmoke.handle(r,owner,haste),0,true);
+            for(int depth=1;depth<5;depth++)transition(r,LevelTransition.Type.REGULAR_EXIT,depth+1);
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob boss=null;
+            for(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob m:r.floor.mobs)
+                if(m instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Goo
+                        ||"WarriorBoss".equals(m.getClass().getSimpleName())){boss=m;break;}
+            require(boss!=null&&boss.isAlive(),"actual D5 boss");
+            CoopFirstShopSmoke.moveFixture(r,owner,CoopTransitionSmoke.adjacent(r.floor,boss.pos));
+            CoopFirstShopSmoke.damageBoss(r,boss,owner,1);CoopFirstShopSmoke.damageBoss(r,boss,owner,10000);
+            require(!boss.isAlive()&&!r.floor.locked,"actual native boss terminal death for shop fixture");
+            int key=CoopFirstShopSmoke.findDrop(r,com.shatteredpixel.shatteredpixeldungeon.items.keys.WornKey.class);
+            CoopFirstShopSmoke.moveFixture(r,owner,key);CoopFirstShopSmoke.act(r,owner,Kind.PICKUP_KEY,-1);
+            int lock=-1;
+            for(int c=0;c<r.floor.length();c++)if(r.floor.map[c]==Terrain.LOCKED_EXIT){lock=c;break;}
+            require(lock>=0,"actual locked exit");CoopFirstShopSmoke.moveFixture(r,owner,CoopTransitionSmoke.adjacent(r.floor,lock));
+            CoopFirstShopSmoke.act(r,owner,Kind.UNLOCK,lock);require(r.floor.map[lock]==Terrain.UNLOCKED_EXIT,"native exit unlock");
+            transition(r,LevelTransition.Type.REGULAR_EXIT,6);
+            require(Dungeon.depth==6,"actual native first shop floor");
+            CoopTransitionSmoke.clearThreats(r);
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Shopkeeper shop=null;
+            for(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob m:r.floor.mobs)if(m instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Shopkeeper){shop=(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Shopkeeper)m;break;}
+            require(shop!=null,"native generated merchant");int shopCell=shop.pos;
+            for(Hero h:heroes)CoopFirstShopSmoke.moveFixture(r,h,CoopTransitionSmoke.adjacent(r.floor,shopCell));
+            r.party.refreshVision();
+            require(heroes[0].fieldOfView[shopCell]&&heroes[1].fieldOfView[shopCell]&&r.floor.adjacent(heroes[0].pos,shopCell)
+                    &&r.floor.adjacent(heroes[1].pos,shopCell),"both actual recipients see native shop");
+            require(r.party.knowsType(owner,haste.getClass())&&!r.party.knowsType(heroes[1-learner],haste.getClass()),"private knowledge survives native multi-floor travel");
+            // Select a real generated original stock type whose native value
+            // rises when known. No replacement stock or added merchant.
+            com.shatteredpixel.shatteredpixeldungeon.items.Heap physical=null;
+            for(com.shatteredpixel.shatteredpixeldungeon.items.Heap heap:r.floor.heaps.valueList()){
+                if(heap.type!=com.shatteredpixel.shatteredpixeldungeon.items.Heap.Type.FOR_SALE||heap.peek()==null)continue;
+                Item candidate=heap.peek();Class<?> type=candidate.getClass();
+                if(!r.party.hasPrivateTypeKnowledge(type)||r.party.knowsType(heroes[1-learner],type))continue;
+                int unknown=0,known=0;
+                if(candidate instanceof com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion){
+                    unknown=com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion.value(type,1,false);
+                    known=com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion.value(type,1,true);
+                }else if(candidate instanceof com.shatteredpixel.shatteredpixeldungeon.items.scrolls.Scroll){
+                    unknown=com.shatteredpixel.shatteredpixeldungeon.items.scrolls.Scroll.value(type,1,false);
+                    known=com.shatteredpixel.shatteredpixeldungeon.items.scrolls.Scroll.value(type,1,true);
+                }
+                if(known>unknown&&unknown>0){physical=heap;break;}
+            }
+            require(physical!=null,"real generated original stock with knowledge-dependent native value");
+            Item original=physical.peek();
+            if(!r.party.knowsType(owner,original.getClass())){
+                Item duplicate=com.watabou.utils.Reflection.newInstance(original.getClass());
+                require(duplicate.collect(owner.belongings.backpack),"actual physical duplicate for native identify");
+                // A native inventory stack may merge; resolve the actual owned object.
+                Item target=null;
+                for(Item item:owner.belongings)if(item.getClass()==duplicate.getClass()){target=item;break;}
+                Item identify=owner.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfIdentify.class);
+                require(target!=null&&identify!=null,"native identify target and scroll");
+                CoopEquipmentSmoke.act(r,owner,Kind.READ_TARGET_SCROLL,CoopItemTransferSmoke.handle(r,owner,identify),
+                        CoopItemTransferSmoke.handle(r,owner,target),true);
+            }
+            final com.shatteredpixel.shatteredpixeldungeon.items.Heap stock=physical;
+            int neutral=r.party.withNeutralMarketKnowledge(stock::salePrice);
+            require(r.party.withKnowledgeView(owner,stock::salePrice)>neutral
+                    &&r.party.withKnowledgeView(heroes[1-learner],stock::salePrice)==neutral,
+                    "actual original native stock value differs only when privately known");
+            for(Hero h:heroes){
+                com.shatteredpixel.shatteredpixeldungeon.items.artifacts.MasterThievesArmband arm=CoopArmbandSmoke.band(10);
+                require(arm.collect(h.belongings.backpack),"native physical thief artifact");
+                CoopEquipmentSmoke.equip(r,h,arm,CoopEquipment.ARTIFACT);arm.fillBattleCharge();
+            }
+            int[] proof=java.util.Arrays.copyOf(im,12);
+            proof[9]=r.party.withKnowledgeView(heroes[1-learner],original::image);
+            proof[10]=neutral;
+            proof[11]=r.party.withNeutralMarketKnowledge(()->((com.shatteredpixel.shatteredpixeldungeon.items.artifacts.MasterThievesArmband)
+                    heroes[1-learner].belongings.artifact).coopShopChargeCost(heroes[1-learner],original));
+            require(proof[11]>0,"actual native neutral theft cost");
+            r.party.refreshVision();
+            r.party.inputs().setConnected(0,false);r.party.inputs().setConnected(1,false);
+            return proof;
+        }
+        public static void verifyKnowledgeDescriptions(CoopGeneratedRun r,int learner,boolean privateMode){
+            Hero owner=r.party.heroes()[learner],peer=r.party.heroes()[1-learner];
+            Item a=owner.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfTerror.class);
+            Item b=peer.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfTerror.class);
+            require(a!=null&&b!=null&&a.isIdentified()&&b.isIdentified()!=privateMode
+                    &&a.name().equals(a.trueName())&&(b.name().equals(b.trueName())!=privateMode),"actual private scroll name/type knowledge");
+            require(a.desc().equals(b.desc())!=privateMode,"native unidentified scroll description");
+            Item pot=peer.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHaste.class);
+            require(pot!=null&&pot.name().equals(pot.trueName())!=privateMode,"native potion name follows actual owner");
+            String knownDesc=r.party.withKnowledgeView(owner,()->pot.desc());
+            require(knownDesc.equals(pot.desc())!=privateMode,"actual potion info uses private type knowledge");
+            Item ring=peer.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfHaste.class);
+            require(ring!=null&&ring.name().equals(ring.trueName())!=privateMode,"actual ring description/name follows recipient knowledge");
+            com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand wand=peer.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfFrost.class);
+            if(privateMode)require(wand!=null&&!wand.isKnown()&&wand.catalogInfo().equals(wand.info())
+                    &&wand.name().equals(wand.trueName())==false,"no private wand catalog description bypass");
+
+        }
+        public static int[] voteFixture(CoopGeneratedRun r,int seat){
+            CoopTransitionSmoke.clearThreats(r);
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            int exit=r.floor.exit();
+            require(Actor.findChar(exit)==null&&r.floor.getTransition(exit)!=null,"actual free native exit");
+            CoopFirstShopSmoke.moveFixture(r,h,exit);r.party.refreshVision();
+            require(h.fieldOfView[exit]&&!peer.fieldOfView[exit],"actual private stair destination");
+            return new int[]{h.pos,peer.pos,exit,-1};
+        }
+        public static void spectatorFixture(CoopGeneratedRun r,int seat,int[] proof){
+            int lost=1-seat;
+            Hero h=r.party.heroes()[seat],other=r.party.heroes()[lost];
+            for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob source=
+                    (com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob)Actor.findById(proof[3]);
+            require(source!=null,"actual enemy damage source");
+            CoopRecallSmoke.kill(r,other,source);
+            CoopRecallSmoke.seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+            for(int i=0;r.party.life(lost)!=CoopParty.Life.LOST;i++){
+                require(i<250,"real native bleedout bounded");
+                if(r.driver.due()==h)CoopRecallSmoke.submit(r,seat,Kind.WAIT,-1);
+                CoopRecallSmoke.advance(r);
+            }
+            require(r.party.personalTerrain(lost)[proof[2]]<0&&!other.fieldOfView[proof[2]],"lost player cannot gain personal observation");
+            r.party.inputs().setConnected(lost,false);r.party.inputs().setConnected(seat,false);
+        }
+        public static boolean spectatorMemoryUntouched(CoopGeneratedRun r,int lost,int cell){
+            return r.party.life(lost)==CoopParty.Life.LOST&&r.party.personalTerrain(lost)[cell]<0;
+        }
         static int handle(CoopGeneratedRun r,Hero h,Item item){
             return CoopItemTransferSmoke.handle(r,h,item);
         }

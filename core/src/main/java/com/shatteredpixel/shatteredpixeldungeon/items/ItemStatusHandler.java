@@ -33,6 +33,10 @@ import java.util.LinkedHashSet;
 import java.util.List;
 
 public class ItemStatusHandler<T extends Item> {
+    private static com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty privateParty(){
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty p=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        return p!=null&&p.privateVision()?p:null;
+    }
 
 	private Class<? extends T>[] items;
 	private LinkedHashMap<Class<? extends T>, String> itemLabels;
@@ -190,29 +194,39 @@ public class ItemStatusHandler<T extends Item> {
 	}
 	
 	public boolean isKnown( T item ) {
-		return known.contains( item.getClass() );
+        return isKnownFor(item,(Class<? extends T>)item.getClass());
 	}
-	
+    public boolean isKnownFor(T physical,Class<? extends T> itemCls){
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty p=privateParty();
+        return p==null?known.contains(itemCls):p.knowsType(p.knowledgeRecipient(physical),itemCls);
+    }
 	public boolean isKnown( Class<?extends T> itemCls ){
-		return known.contains( itemCls );
+		return isKnownFor(null,itemCls);
 	}
-	
+
 	public void know( T item ) {
-		known.add( (Class<? extends T>)item.getClass() );
+        knowFor(item,(Class<? extends T>)item.getClass());
 	}
-	
+    public void knowFor(T physical,Class<? extends T> itemCls){
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty p=privateParty();
+        if(p==null)known.add(itemCls);
+        else p.learnType(p.knowledgeRecipient(physical),itemCls);
+    }
 	public void know( Class<?extends T> itemCls ){
-		known.add( itemCls );
+		knowFor(null,itemCls);
 	}
-	
+
 	public HashSet<Class<? extends T>> known() {
-		return known;
+        if(privateParty()==null)return known;
+        LinkedHashSet<Class<? extends T>> result=new LinkedHashSet<>();
+        for(Class<? extends T> i:items)if(isKnown(i))result.add(i);
+        return result;
 	}
-	
+
 	public HashSet<Class<? extends T>> unknown() {
 		LinkedHashSet<Class<? extends T>> result = new LinkedHashSet<>();
 		for (Class<? extends T> i : items) {
-			if (!known.contains( i )) {
+			if (!isKnown(i)) {
 				result.add( i );
 			}
 		}

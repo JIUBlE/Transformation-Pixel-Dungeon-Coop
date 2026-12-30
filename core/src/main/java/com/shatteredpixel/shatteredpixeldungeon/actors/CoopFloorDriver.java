@@ -307,7 +307,9 @@ public final class CoopFloorDriver {
                 int cell = intent.kind == Kind.FOLLOW ? followCell(hero, members) : intent.cell;
                 if (intent.kind == Kind.FOLLOW && cell == -1) {
                     Hero leader=members[1-slot];
-                    if(!party.incapacitated(leader)&&floor.adjacent(hero.pos,leader.pos))hero.queueCoopWait();
+                    if(!party.incapacitated(leader)&&floor.adjacent(hero.pos,leader.pos)
+                            &&(!party.privateVision()||leader.pos>=0&&leader.pos<hero.fieldOfView.length&&hero.fieldOfView[leader.pos]
+                            &&journal.lastDisclosed(slot).player(1-slot).cell==leader.pos))hero.queueCoopWait();
                     else {
                         // A separated follower with no known safe step must
                         // regain manual input, not bleed world turns in place.
@@ -562,10 +564,13 @@ public final class CoopFloorDriver {
         if (party.incapacitated(other) || floor.adjacent(hero.pos, other.pos)) return -1;
 
         CoopWorldJournal.Frame disclosed=journal.lastDisclosed(party.inputs().slotOf(hero));
+        // FOLLOW cannot use authority-only coordinates as a position oracle.
+        if(party.privateVision()&&(other.pos<0||other.pos>=hero.fieldOfView.length||!hero.fieldOfView[other.pos]
+                ||disclosed.player(party.slotOf(other)).cell!=other.pos))return -1;
         int[] terrain=disclosed.terrain();
         boolean[] blocked=new boolean[terrain.length];
         for(CoopWorldJournal.Entity e:disclosed.entities)
-            if(e.id!=hero.id()&&e.life!=CoopParty.Life.LOST)blocked[e.cell]=true;
+            if(e.id!=hero.id()&&e.life!=CoopParty.Life.LOST&&e.cell>=0&&e.cell<blocked.length)blocked[e.cell]=true;
         // A following player never opens a container on their behalf.
         for(CoopWorldJournal.HeapView heap:disclosed.visibleHeaps)
             if(!"HEAP".equals(heap.type))blocked[heap.cell]=true;

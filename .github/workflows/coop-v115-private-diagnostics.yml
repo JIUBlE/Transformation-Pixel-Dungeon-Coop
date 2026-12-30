@@ -1,0 +1,72 @@
+name: v115 private mode diagnostics and ordinary regression (not release)
+on:
+  push:
+    branches:
+      - coop/v115-integrated-staging
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        tasks:
+          - ':core:runCoopPrivateVisionDiagnosticSmoke :core:runCoopPrivateKnowledgeDiagnosticSmoke'
+          - ':core:runCoopPrivateWarDiagnosticSmoke :core:runCoopPrivateGraphicalFixtureSmoke :core:runCoopPrivateStaffKnowledgeSmoke'
+          - ':core:runCoopFractionalClockSmoke :core:runCoopNativeDisarmLandingSmoke :core:runCoopNativeNetworkSmoke :core:runCoopNativeRestartSmoke :core:test'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: python3 scripts/privacy_guard.py --revision HEAD
+      - name: Actual authority and independent native JVMs
+        run: bash ./gradlew :core:verifyMessageEncoding ${{ matrix.tasks }} --configure-on-demand --no-problems-report --console=plain --no-daemon
+  graphics:
+    name: Real graphical ${{ matrix.fixture }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        fixture: [seat0-hard, seat1-hard, seat0-normal, seat1-normal]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: python3 scripts/privacy_guard.py --revision HEAD
+      - run: bash ./gradlew :core:coopNativeServerDist :desktop:writeCoopGraphicsClasspath --no-problems-report --console=plain --no-daemon
+      - name: Actual independent private or normal graphical clients
+        run: |
+          xvfb-run -a --server-args="-screen 0 1920x1080x24" python3 scripts/coop_graphical_smoke.py \
+            --server core/build/distributions/tpd-coop-native-*.zip \
+            --classpath desktop/build/coop-graphics/classpath.txt \
+            --private-vision-fixture ${{ matrix.fixture }} --screenshots build/private-graphics
+      - uses: actions/upload-artifact@v4
+        with:
+          name: private-graphics-${{ matrix.fixture }}
+          path: build/private-graphics
+          if-no-files-found: error
+          retention-days: 14
+  handoff:
+    name: Handoff and Android receipt regressions
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 scripts/privacy_guard.py --revision HEAD
+      - run: python3 scripts/coop_handoff_selftest.py
+      - run: python3 scripts/coop_android_probe_selftest.py
+      - run: python3 scripts/coop_handoff_selftest.py --source "$GITHUB_SHA"

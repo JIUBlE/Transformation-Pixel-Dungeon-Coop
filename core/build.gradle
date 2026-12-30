@@ -7163,3 +7163,98 @@ tasks.register('runCoopNativeDisarmLandingSmoke') {
         } finally { delete root }
     }
 }
+
+// Optional closed hard-mode acceptance. Append to core/build.gradle.
+// Every write/read pair below shares its own room directory but runs in fresh JVMs.
+// Tests only; never called by production room admission.
+def registerPrivateDiagnostic = { String taskName, Closure suite ->
+    tasks.register(taskName) {
+        group = 'verification'
+        dependsOn testClasses, configurations.testRuntimeClasspath
+        doLast {
+            def root = java.nio.file.Files.createTempDirectory('tpd-private-diagnostic-').toFile()
+            def run = { String name, List argv ->
+                javaexec {
+                    classpath = sourceSets.test.runtimeClasspath
+                    mainClass = 'com.shatteredpixel.shatteredpixeldungeon.' + name
+                    workingDir = rootProject.projectDir
+                    args argv
+                    systemProperty 'file.encoding', 'UTF-8'
+                }
+            }
+            try { suite(root, run) } finally { delete root }
+        }
+    }
+}
+
+registerPrivateDiagnostic('runCoopPrivateVisionDiagnosticSmoke') { root, run ->
+    // 12 private/normal wire tests + 2 ordinary native talisman regressions.
+    ['0','1'].each { seat ->
+        def cls = 'services.coop.CoopTalismanNetworkSmoke$PrivateVisionNetworkSmoke'
+        ['normal','follow','spectator','vote'].each { mode ->
+            run(cls, [seat, mode, new File(root, "seat-${seat}-${mode}").absolutePath])
+        }
+        def room = new File(root, "vision-${seat}").absolutePath
+        ['write','read'].each { mode -> run(cls, [seat, mode, room]) }
+        run('services.coop.CoopTalismanNetworkSmoke', [seat])
+    }
+}
+
+registerPrivateDiagnostic('runCoopPrivateKnowledgeDiagnosticSmoke') { root, run ->
+    // 18 authentic private/normal knowledge tests + 12 ordinary Divination + 4 ordinary theft.
+    ['0','1'].each { seat ->
+        def cls = 'services.coop.CoopTalismanNetworkSmoke$PrivateKnowledgeNetworkSmoke'
+        ['normal','witness','lost'].each { mode ->
+            run(cls, [seat, mode, new File(root, "single-${seat}-${mode}").absolutePath])
+        }
+        [['write','read'], ['divination-write','divination-read'], ['shop-write','shop-read']].eachWithIndex { modes, pair ->
+            def room = new File(root, "knowledge-${seat}-${pair}").absolutePath
+            modes.each { mode -> run(cls, [seat, mode, room]) }
+        }
+        def legacy='actors.CoopDivinationSmoke'
+        ['base','talent','random','empty'].each { mode -> run(legacy, [seat, mode]) }
+        def room = new File(root, "ordinary-divination-${seat}").absolutePath
+        ['save','restore'].each { mode -> run(legacy, [seat, mode, room]) }
+        ['success','failure'].each { mode ->
+            run('services.coop.CoopArmbandNetworkSmoke$CoopArmbandShopNetworkSmoke', [seat, mode])
+        }
+    }
+}
+
+registerPrivateDiagnostic('runCoopPrivateWarDiagnosticSmoke') { root, run ->
+    // 2 hard personal command/ownership tests + ordinary command, 2 escrow and 2 duel.
+    def cls = 'services.coop.CoopNativeNetworkSmoke$NativeWarNetworkSmoke'
+    ['0','1'].each { seat ->
+        ['private','escrow','duel'].each { mode -> run(cls, [mode + seat]) }
+    }
+    run(cls, ['command'])
+}
+
+registerPrivateDiagnostic('runCoopPrivateGraphicalFixtureSmoke') { root, run ->
+    // Four real authority/dual TCP proofs on the same fixture used by graphical checks.
+    ['0','1'].each { seat ->
+        ['true','false'].each { hard ->
+            run('services.coop.CoopTalismanNetworkSmoke$PrivateKnowledgeGraphicalFixture', [seat, hard])
+        }
+    }
+}
+
+registerPrivateDiagnostic('runCoopPrivateStaffKnowledgeSmoke') { root, run ->
+    // 6 private/normal imbue-transfer-identify-reconnect and 2 old ordinary imbue tests.
+    ['0','1'].each { seat ->
+        def cls = 'services.coop.CoopTalismanNetworkSmoke$PrivateStaffKnowledgeSmoke'
+        run(cls, [seat,'normal',new File(root, "normal-${seat}").absolutePath])
+        def room = new File(root, "staff-${seat}").absolutePath
+        ['write','read'].each { mode -> run(cls, [seat, mode, room]) }
+        run('services.coop.CoopWandNetworkSmoke$StaffImbueNetworkSmoke', [seat])
+    }
+}
+
+tasks.register('runCoopPrivateDiagnostics') {
+    group = 'verification'
+    dependsOn 'runCoopPrivateVisionDiagnosticSmoke',
+            'runCoopPrivateKnowledgeDiagnosticSmoke',
+            'runCoopPrivateWarDiagnosticSmoke',
+            'runCoopPrivateGraphicalFixtureSmoke',
+            'runCoopPrivateStaffKnowledgeSmoke'
+}

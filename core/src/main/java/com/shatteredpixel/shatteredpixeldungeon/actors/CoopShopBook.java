@@ -54,8 +54,8 @@ public final class CoopShopBook {
         public final Category category;
         public final boolean affordable, canBuyHere;
         public final int stealQuote,stealChargeCost,stealChancePermille;
-        private OfferView(Offer o, boolean affordable, boolean canBuyHere,Theft theft) {
-            id=o.id; shopId=o.shop.id(); price=o.price; image=o.item.image; quantity=o.quantity;
+        private OfferView(Offer o, boolean affordable, boolean canBuyHere,Theft theft,boolean privateVision) {
+            id=o.id; shopId=o.shop.id(); price=o.price; image=privateVision?o.item.image():o.item.image; quantity=o.quantity;
             knownType=o.item.isIdentified() ? o.item.getClass().getSimpleName() : null;
             displayName=o.item.title();
             category=o.category; this.affordable=affordable; this.canBuyHere=canBuyHere;
@@ -69,8 +69,8 @@ public final class CoopShopBook {
         public final int id, shopId, price, image, quantity, stackQuantity;
         public final String displayName;
         public final boolean canSellHere;
-        private SaleView(Sale sale,boolean canSellHere) {
-            id=sale.id; shopId=sale.shop.id(); price=sale.price; image=sale.item.image;
+        private SaleView(Sale sale,boolean canSellHere,boolean privateVision) {
+            id=sale.id; shopId=sale.shop.id(); price=sale.price; image=privateVision?sale.item.image():sale.item.image;
             quantity=sale.amount; stackQuantity=sale.stackQuantity;
             displayName=sale.item.title(); this.canSellHere=canSellHere;
         }
@@ -96,9 +96,9 @@ public final class CoopShopBook {
         final float chance;
         final Offer offer;
         final MasterThievesArmband band;
-        Theft(int id,int slot,int handle,Offer offer,MasterThievesArmband band,int cost,float chance){
+        Theft(int id,int slot,int handle,Offer offer,MasterThievesArmband band,int value,int cost,float chance){
             this.id=id;this.slot=slot;this.handle=handle;this.offer=offer;this.band=band;
-            value=offer.item.value();charge=band.coopCharge();level=band.level();this.cost=cost;this.chance=chance;
+            this.value=value;charge=band.coopCharge();level=band.level();this.cost=cost;this.chance=chance;
         }
     }
 
@@ -128,6 +128,15 @@ public final class CoopShopBook {
     }
     private final CoopParty party;
     CoopShopBook(CoopParty party){this.party=party;}
+    private int marketValue(Item item){return party.withNeutralMarketKnowledge(item::value);}
+    private int marketPrice(Heap heap){return party.withNeutralMarketKnowledge(heap::salePrice);}
+    private int marketPrice(Item item,int depth){return party.withNeutralMarketKnowledge(()->Shopkeeper.sellPrice(item,depth));}
+    private int theftCost(Hero buyer,Offer offer,MasterThievesArmband band){
+        return party.withNeutralMarketKnowledge(()->band.coopShopChargeCost(buyer,offer.item));
+    }
+    private float theftChance(Hero buyer,Offer offer,MasterThievesArmband band){
+        return party.withNeutralMarketKnowledge(()->band.coopShopChance(buyer,offer.item));
+    }
 
     /** Never regenerate already-observed merchants after a restart. Physical stock is
      * rebound by heap position or buyback index; only virtual unsold stock is encoded. */
@@ -146,7 +155,7 @@ public final class CoopShopBook {
                     if(o.sold||o.item.quantity()!=o.quantity)continue;
                     Bundle row=new Bundle();row.put("price",o.price);row.put("owner",o.owner);row.put("quantity",o.quantity);row.put("category",o.category);
                     if(o.heap!=null){
-                        if(f.getValue().heaps.get(o.heap.pos)!=o.heap||o.heap.type!=Heap.Type.FOR_SALE||o.heap.peek()!=o.item||o.heap.salePrice()!=o.price)continue;
+                        if(f.getValue().heaps.get(o.heap.pos)!=o.heap||o.heap.type!=Heap.Type.FOR_SALE||o.heap.peek()!=o.item||marketPrice(o.heap)!=o.price)continue;
                         row.put("heap",o.heap.pos);
                     }else if(o.category==Category.SHARED_BUYBACK){
                         int index=shop.buybackItems.indexOf(o.item);
@@ -195,7 +204,7 @@ public final class CoopShopBook {
                     Heap heap=null;Item item;
                     if(category==Category.SHARED_ORIGINAL){
                         heap=level.heaps.get(row.getInt("heap"));
-                        if(heap==null||heap.type!=Heap.Type.FOR_SALE||heap.salePrice()!=price)throw new IllegalArgumentException("Missing physical stock");
+                        if(heap==null||heap.type!=Heap.Type.FOR_SALE||marketPrice(heap)!=price)throw new IllegalArgumentException("Missing physical stock");
                         item=heap.peek();
                     }else if(category==Category.SHARED_BUYBACK){
                         int idx=row.getInt("buyback");
@@ -249,7 +258,7 @@ public final class CoopShopBook {
         add(list,shop,bag,null,slot,Category.PERSONAL_BAG,personalBagPrice(Shopkeeper.sellPrice(bag,depth)));
     }
     private void essential(List<Offer> list,Shopkeeper shop,Item item,int depth) {
-        add(list,shop,item,null,-1,Category.SHARED_ESSENTIAL,Shopkeeper.sellPrice(item,depth));
+        add(list,shop,item,null,-1,Category.SHARED_ESSENTIAL,marketPrice(item,depth));
     }
 
     void refresh(Level level) {
@@ -277,7 +286,7 @@ public final class CoopShopBook {
                     // Never grant a second quota merely because slot zero
                     // contributed a native generated tincture.
                     heap.remove(item);
-                }else add(list,shop,item,heap,-1,Category.SHARED_ORIGINAL,heap.salePrice());
+                }else add(list,shop,item,heap,-1,Category.SHARED_ORIGINAL,marketPrice(heap));
             }
             for(int slot=0;slot<2;slot++) {
                 Set<Class<? extends Bag>> unavailable=owned(slot);
@@ -311,7 +320,7 @@ public final class CoopShopBook {
         if(o.sold||!visible(level,o.shop)||o.owner>=0&&o.owner!=slot
                 ||o.item.quantity()!=o.quantity)return false;
         if(o.heap!=null&&(level.heaps.get(o.heap.pos)!=o.heap||o.heap.type!=Heap.Type.FOR_SALE
-                ||o.heap.peek()!=o.item||o.heap.salePrice()!=o.price))return false;
+                ||o.heap.peek()!=o.item||marketPrice(o.heap)!=o.price))return false;
         if(o.category==Category.SHARED_BUYBACK&&!o.shop.buybackItems.contains(o.item))return false;
         return o.category!=Category.PERSONAL_BAG||!owned(slot).contains(o.item.getClass());
     }
@@ -332,7 +341,8 @@ public final class CoopShopBook {
         List<OfferView> out=new ArrayList<>();
         Map<Shopkeeper,List<Offer>> book=books.get(level);
         if(book!=null)for(List<Offer> stock:book.values())for(Offer o:stock)if(present(level,o,slot))
-            out.add(new OfferView(o,Dungeon.gold>=o.price,eligible(level,party.heroes()[slot],o,slot),theftQuotes.get(theftKey(o,slot))));
+            out.add(party.withKnowledgeView(party.heroes()[slot],()->new OfferView(o,Dungeon.gold>=o.price,
+                    eligible(level,party.heroes()[slot],o,slot),theftQuotes.get(theftKey(o,slot)),party.privateVision())));
         out.sort(Comparator.comparingInt(o->o.id));
         return Collections.unmodifiableList(out);
     }
@@ -383,7 +393,7 @@ public final class CoopShopBook {
 
     private boolean theftEligible(Level level,Hero hero,Offer o,int slot){
         if(o.category==Category.SHARED_BUYBACK||!present(level,o,slot)||!near(level,hero,o.shop)
-                ||party.hasPendingRead(hero)||hero.belongings.lostInventory()||o.item.value()<=0
+                ||party.hasPendingRead(hero)||hero.belongings.lostInventory()||marketValue(o.item)<=0
                 ||Challenges.isItemBlocked(o.item))return false;
         // The physical item must have a supported native owner pickup. Bag
         // quota is still per player; a failed or full inventory cannot reroll.
@@ -404,9 +414,9 @@ public final class CoopShopBook {
         int slot=party.slotOf(hero);
         return slot==q.slot&&theftEligible(level,hero,q.offer,slot)&&theftBand(hero)==q.band
                 &&party.itemAccess().inventoryHandle(q.band,hero,slot)==q.handle
-                &&q.offer.item.value()==q.value&&q.band.coopCharge()==q.charge&&q.band.level()==q.level
-                &&q.band.coopShopChargeCost(hero,q.offer.item)==q.cost
-                &&Float.compare(q.band.coopShopChance(hero,q.offer.item),q.chance)==0;
+                &&marketValue(q.offer.item)==q.value&&q.band.coopCharge()==q.charge&&q.band.level()==q.level
+                &&theftCost(hero,q.offer,q.band)==q.cost
+                &&Float.compare(theftChance(hero,q.offer,q.band),q.chance)==0;
     }
 
     void refreshThefts(Level level){
@@ -420,12 +430,12 @@ public final class CoopShopBook {
             if(handle<=0)continue;
             for(List<Offer> stock:book.values())for(Offer o:stock){
                 if(!theftEligible(level,hero,o,slot))continue;
-                int cost=band.coopShopChargeCost(hero,o.item);float chance=band.coopShopChance(hero,o.item);
+                int cost=theftCost(hero,o,band);float chance=theftChance(hero,o,band);
                 if(cost<=0||!(chance>0&&chance<=1))continue;
                 String key=theftKey(o,slot);
                 Theft prior=theftQuotes.get(key);
                 if(prior==null||!theftCurrent(level,hero,prior))
-                    prior=new Theft(nextId(),slot,handle,o,band,cost,chance);
+                    prior=new Theft(nextId(),slot,handle,o,band,marketValue(o.item),cost,chance);
                 now.put(key,prior);
             }
         }
@@ -445,7 +455,8 @@ public final class CoopShopBook {
         Theft q=theftCandidate(level,hero,offer,quote);
         if(q==null)return false;
         Offer o=q.offer;
-        MasterThievesArmband.ShopTheftResult result=q.band.stealShopForCoop(hero,o.item,q.cost,q.chance);
+        MasterThievesArmband.ShopTheftResult result=party.withNeutralMarketKnowledge(
+                ()->q.band.stealShopForCoop(hero,o.item,q.cost,q.chance));
         if(result==MasterThievesArmband.ShopTheftResult.INVALID)return false;
         theftReceipt=result==MasterThievesArmband.ShopTheftResult.SUCCESS?1:2;
         // A confirmed attempt, including failure, cannot be replayed. Other
@@ -480,8 +491,8 @@ public final class CoopShopBook {
                 &&hero.fieldOfView!=null&&hero.fieldOfView[shop.pos]&&level.adjacent(hero.pos,shop.pos);
     }
 
-    private static boolean sellable(Item item,Hero hero){
-        return item!=null&&item.value()>0&&!(item instanceof Bag)&&(!item.unique||item.stackable)
+    private boolean sellable(Item item,Hero hero){
+        return item!=null&&marketValue(item)>0&&!(item instanceof Bag)&&(!item.unique||item.stackable)
                 &&CoopItemAccess.supportsDrop(item,hero);
     }
 
@@ -498,7 +509,7 @@ public final class CoopShopBook {
                     if(!sellable(item,hero))continue;
                     int handle=party.itemAccess().inventoryHandle(item,hero,slot);
                     if(handle<=0)continue;
-                    int quantity=item.quantity(),value=item.value();
+                    int quantity=item.quantity(),value=marketValue(item);
                     quote(now,shop,slot,item,handle,quantity,quantity,value);
                     // Native sell-one quote is stack value / stack count.
                     // Only offer it for regular consumable stacks with an
@@ -523,7 +534,7 @@ public final class CoopShopBook {
     private boolean saleCurrent(Level level,Hero hero,Sale sale){
         return sale.slot==party.slotOf(hero)&&near(level,hero,sale.shop)
                 &&sellable(sale.item,hero)&&sale.item.quantity()==sale.stackQuantity
-                &&sale.item.value()==sale.stackValue
+                &&marketValue(sale.item)==sale.stackValue
                 &&party.itemAccess().inventoryHandle(sale.item,hero,sale.slot)==sale.handle
                 &&(long)Dungeon.gold+sale.price<=Integer.MAX_VALUE
                 &&Statistics.goldCollected<=Long.MAX_VALUE-sale.price;
@@ -532,7 +543,7 @@ public final class CoopShopBook {
         List<SaleView> out=new ArrayList<>();
         Hero hero=party.heroes()[slot];
         for(Sale sale:saleQuotes.values())if(sale.slot==slot)
-            out.add(new SaleView(sale,saleCurrent(level,hero,sale)));
+            out.add(new SaleView(sale,saleCurrent(level,hero,sale),party.privateVision()));
         out.sort(Comparator.comparingInt(s->s.id));
         return Collections.unmodifiableList(out);
     }

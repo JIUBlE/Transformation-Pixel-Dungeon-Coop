@@ -72,7 +72,7 @@ public class PotionOfCleansing extends ExoticPotion {
 			splash( cell );
 			if (Dungeon.level.heroFOV[cell]) {
 				Sample.INSTANCE.play(Assets.Sounds.SHATTER);
-				identify();
+				identifyVisibleShatter(cell);
 			}
 			
             Char target=Actor.findChar(cell);

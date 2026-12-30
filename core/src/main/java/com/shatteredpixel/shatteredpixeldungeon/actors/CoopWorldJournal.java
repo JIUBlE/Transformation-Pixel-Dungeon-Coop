@@ -72,13 +72,13 @@ public final class CoopWorldJournal {
         public final List<String> buffs;
         public final int soulMarkOwners, runeMarkOwners, fixMarkOwners, shield;
         public final CoopCombatStats.Totals runCombat, floorCombat;
-        private Entity(Char ch, int slot, CoopFloorDriver.Recovery recovery, float now, CoopParty party) {
-            id = ch.id(); cell = ch.pos; hp = ch.HP; maxHp = ch.HT; this.slot = slot;
+        private Entity(Char ch, int slot, CoopFloorDriver.Recovery recovery, float now, CoopParty party,boolean concealed) {
+            id = ch.id(); cell = concealed?-1:ch.pos; hp = ch.HP; maxHp = ch.HT; this.slot = slot;
             shield=Math.max(0,ch.shielding());
             type = ch instanceof Hero ? ((Hero) ch).heroClass.name() : ch.getClass().getSimpleName();
             heroLevel = ch instanceof Hero ? ((Hero)ch).lvl : -1;
-            heroStrength = slot>=0&&ch instanceof Hero?((Hero)ch).STR():-1;
-            armorTier = ch instanceof Hero ? ((Hero)ch).tier() : -1;
+            heroStrength = !concealed&&slot>=0&&ch instanceof Hero?((Hero)ch).STR():-1;
+            armorTier = !concealed&&ch instanceof Hero ? ((Hero)ch).tier() : -1;
             spriteType = ch instanceof Mob && ((Mob)ch).spriteClass != null ? ((Mob)ch).spriteClass.getSimpleName() : null;
             alignment = ch.alignment.name();
             summonOwnerSlot=party.slotOf(CoopParty.summonOwner(ch));
@@ -94,7 +94,7 @@ public final class CoopWorldJournal {
             hostile = slot < 0 && Actor.isHostile(party.heroes()[0],ch);
             standby = slot >= 0 && party.inputs().standby(slot);
             following = slot >= 0 && party.inputs().follow(slot);
-            Hunger h = slot < 0 ? null : ch.buff(Hunger.class);
+            Hunger h = slot < 0 || concealed ? null : ch.buff(Hunger.class);
             hunger = h == null ? -1 : h.hunger();
             life = slot < 0 ? CoopParty.Life.ACTIVE : party.life(slot);
             runCombat = slot < 0 ? null : party.combatStats().run(slot);
@@ -103,11 +103,12 @@ public final class CoopWorldJournal {
             bleedoutDeadline = slot < 0 ? -1 : party.deadline(slot);
             guardUntil = slot < 0 ? -1 : party.guardUntil(slot);
             CoopParty.Rescue channel = party.rescue();
-            if (slot < 0 || channel == null || channel.source != slot) channel = null;
+            if (concealed || slot < 0 || channel == null || channel.source != slot) channel = null;
             rescueActionId = channel == null ? 0 : channel.actionId;
             rescueStarted = channel == null ? -1 : channel.started;
             rescueFinish = channel == null ? -1 : channel.finish;
             rescueTargetSlot = channel == null ? -1 : channel.target;
+            if(concealed)recovery=null;
             recoveryKind = recovery == null ? null : recovery.kind;
             recoveryActionId = recovery == null ? 0 : recovery.actionId;
             recoveryStarted = recovery == null ? -1 : recovery.started;
@@ -115,16 +116,16 @@ public final class CoopWorldJournal {
             recoveryEnd = recovery == null ? -1 : nextTime;
             ArrayList<String> names = new ArrayList<>();
             int markMask=0;
-            for(int owner=0;owner<2;owner++)if(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.SoulMark.forHero(ch,party.heroes()[owner])!=null)markMask|=1<<owner;
+            if(!concealed)for(int owner=0;owner<2;owner++)if(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.SoulMark.forHero(ch,party.heroes()[owner])!=null)markMask|=1<<owner;
             soulMarkOwners=markMask;
             int runeMask=0;
-            for(int owner=0;owner<2;owner++)if(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.RuneMark.forHero(ch,party.heroes()[owner])!=null)runeMask|=1<<owner;
+            if(!concealed)for(int owner=0;owner<2;owner++)if(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.RuneMark.forHero(ch,party.heroes()[owner])!=null)runeMask|=1<<owner;
             runeMarkOwners=runeMask;
             int fixMask=0;
             com.shatteredpixel.shatteredpixeldungeon.items.weapon.Tatteki.Fix fix=ch.buff(com.shatteredpixel.shatteredpixeldungeon.items.weapon.Tatteki.Fix.class);
-            if(fix!=null)for(int owner=0;owner<2;owner++)if(fix.markedBy(party.heroes()[owner]))fixMask|=1<<owner;
+            if(!concealed&&fix!=null)for(int owner=0;owner<2;owner++)if(fix.markedBy(party.heroes()[owner]))fixMask|=1<<owner;
             fixMarkOwners=fixMask;
-            for (Buff buff : ch.buffs()) {
+            if(!concealed)for (Buff buff : ch.buffs()) {
                 // Trap custody is a personal item property, not a public combat buff.
                 if(buff instanceof com.shatteredpixel.shatteredpixeldungeon.items.spells.ReclaimTrap.ReclaimedTrap)continue;
                 String name=buff.getClass().getSimpleName();
@@ -251,7 +252,7 @@ public final class CoopWorldJournal {
             }else{equipmentTier=-1;strengthRequirement=-1;}
             curseKnown = item.cursedKnown;
             cursed = curseKnown && item.cursed;
-            image = item.image; quantity = item.quantity();
+            image = party.privateVision()?item.image():item.image; quantity = item.quantity();
             quickSlot = owner.quickSlots().getSlot(item); equipped = item.isEquipped(owner);
             handle=party.itemAccess().inventoryHandle(item,owner,slot);
             ravenInspectCost=party.ravenInspectCost(owner,item);
@@ -466,7 +467,7 @@ public final class CoopWorldJournal {
         public final int cell, image, ashQuantity, goldQuantity, keyQuantity, ashHandle, goldHandle, keyHandle, containerHandle, itemHandle, itemQuantity, pickupSlotMask;
         public final String type;
         public final boolean bombLit;
-        private HeapView(Heap heap,CoopParty party) {
+        private HeapView(Heap heap,CoopParty party,int recipient) {
             cell = heap.pos; type = heap.type.name();
             Item top = CoopItemAccess.selectedGroundItem(heap);
             bombLit=heap.type==Heap.Type.HEAP&&top instanceof com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb
@@ -478,7 +479,7 @@ public final class CoopWorldJournal {
                 case TOMB:image=com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet.TOMB;break;
                 case SKELETON:image=com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet.BONES;break;
                 case REMAINS:image=com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet.REMAINS_CHEST;break;
-                default:image=heap.type==Heap.Type.HEAP&&top!=null?top.image:0;
+                default:image=heap.type==Heap.Type.HEAP&&top!=null?(party.privateVision()?party.withKnowledgeView(party.heroes()[recipient],()->top.image()):top.image):0;
             }
             itemHandle=heap.type==Heap.Type.HEAP&&top!=null?party.itemAccess().groundHandle(top,heap.pos):-1;
             itemQuantity=itemHandle>0?top.quantity():0;
@@ -577,7 +578,7 @@ public final class CoopWorldJournal {
         public final int firstTransitionVote, secondTransitionVote;
         public final int slot, width, height, depth, branch, dueSlot;
         public final float time, decisionTime;
-        public final boolean friendlyFire,firstFriendlyVote,secondFriendlyVote;
+        public final boolean friendlyFire,firstFriendlyVote,secondFriendlyVote,privateVision;
         public final boolean selfSecretHint;
         public final boolean paused, partyFailed, partyWon, spectator, firstFinishVote, secondFinishVote;
         public final int amuletHolder,victoryDepth,ascentDepth;
@@ -627,10 +628,15 @@ public final class CoopWorldJournal {
                       CoopParty party, CoopFloorDriver driver, int[] known,
                       List<Entity> entities, List<HeapView> heaps) {
             this.stream = stream; this.revision = revision; this.slot = slot; this.event = event;
+            privateVision=party.privateVision();
             width = level.width(); height = level.height(); depth = Dungeon.depth; branch = Dungeon.branch;
             tilesTexture = level.tilesTex(); waterTexture = level.waterTex();
             floorGeneration = party.floorGeneration();
-            firstTransitionVote = party.inputs().transitionVote(0); secondTransitionVote = party.inputs().transitionVote(1);
+            int vote0=party.inputs().transitionVote(0),vote1=party.inputs().transitionVote(1);
+            boolean[] recipientVision=party.disclosureFov(slot);
+            // Votes contain a stair/pit coordinate, not just a readiness bit.
+            firstTransitionVote=!privateVision||slot==0||visible(recipientVision,vote0)?vote0:-1;
+            secondTransitionVote=!privateVision||slot==1||visible(recipientVision,vote1)?vote1:-1;
             friendlyFire=party.inputs().friendlyFire();firstFriendlyVote=party.inputs().friendlyVote(0);secondFriendlyVote=party.inputs().friendlyVote(1);
             inputEpoch = party.inputs().epoch(); paused = party.inputs().paused(); mode = party.inputs().mode();
             partyFailed = party.failed();
@@ -643,12 +649,12 @@ public final class CoopWorldJournal {
             secondReturnBossVote=returnBossId>0&&party.inputs().returnBossVote(1)==returnBossId;
             spectator = party.life(slot) == CoopParty.Life.LOST;
             selfSecretHint=party.floorForesight(slot);
-            int cameraSlot = spectator && !partyFailed ? 1-slot : slot;
+            int cameraSlot = party.disclosureViewer(slot);
             cameraTargetId = party.heroes()[cameraSlot].id();
             // Normal/default: a common rendered map and views of discovered
             // non-party actors. Personal FOV still governs native actions.
             // A lost spectator keeps the existing survivor camera target.
-            renderFov = level.heroFOV.clone();
+            renderFov = party.disclosureFov(slot).clone();
             hazards = visibleHazards(level,renderFov);
             challengeArenas = visibleChallengeArenas(party,renderFov);
             plants=visiblePlants(level,renderFov);
@@ -662,7 +668,7 @@ public final class CoopWorldJournal {
             crystalKeys = com.shatteredpixel.shatteredpixeldungeon.journal.Notes.keyCount(new com.shatteredpixel.shatteredpixeldungeon.items.keys.CrystalKey(depth));
             wornKeys = com.shatteredpixel.shatteredpixeldungeon.journal.Notes.keyCount(new com.shatteredpixel.shatteredpixeldungeon.items.keys.WornKey(depth));
             Mob assigned=com.shatteredpixel.shatteredpixeldungeon.ui.BossHealthBar.authorityBoss();
-            boss=assigned==null?null:new BossView(assigned);
+            boss=assigned==null||privateVision&&!visible(renderFov,assigned.pos)?null:new BossView(assigned);
             time = Actor.absoluteTime();
             Actor due = driver.due();
             // A scheduled hero completing native recovery is an automatic
@@ -671,7 +677,8 @@ public final class CoopWorldJournal {
             int candidate = due instanceof Hero && ((Hero)due).paralysed==0 ? party.inputs().slotOf((Hero) due) : -1;
             dueSlot = candidate>=0 && driver.recovery(candidate)==null ? candidate : -1;
             decisionTime = due == null ? time : time + Math.max(0, due.cooldown());
-            terrain = known.clone(); personal = party.heroes()[slot].fieldOfView.clone(); team = level.heroFOV.clone();
+            terrain = privateVision?party.personalTerrain(cameraSlot):known.clone();
+            personal = party.heroes()[slot].fieldOfView.clone(); team = renderFov.clone();
             this.entities = Collections.unmodifiableList(new ArrayList<>(entities));
             visibleHeaps = Collections.unmodifiableList(new ArrayList<>(heaps));
             Hero owner = party.heroes()[slot];
@@ -763,8 +770,23 @@ public final class CoopWorldJournal {
                 }
             }
             talents=Collections.unmodifiableList(ownTalents);
-            shopOffers=party.shopBook().views(level,slot);
-            shopSales=party.shopBook().sales(level,slot);
+            if(privateVision){
+                ArrayList<CoopShopBook.OfferView> offers=new ArrayList<>();
+                for(CoopShopBook.OfferView offer:party.shopBook().views(level,slot)){
+                    Entity merchant=find(entities,offer.shopId);
+                    if(merchant!=null&&visible(renderFov,merchant.cell))offers.add(offer);
+                }
+                shopOffers=Collections.unmodifiableList(offers);
+                ArrayList<CoopShopBook.SaleView> sales=new ArrayList<>();
+                for(CoopShopBook.SaleView sale:party.shopBook().sales(level,slot)){
+                    Entity merchant=find(entities,sale.shopId);
+                    if(merchant!=null&&visible(renderFov,merchant.cell))sales.add(sale);
+                }
+                shopSales=Collections.unmodifiableList(sales);
+            }else{
+                shopOffers=party.shopBook().views(level,slot);
+                shopSales=party.shopBook().sales(level,slot);
+            }
         }
         public int[] terrain() { return terrain.clone(); }
         /** Flat [cell, bitmask] pairs, only in this recipient’s current render FOV. */
@@ -1015,22 +1037,10 @@ public final class CoopWorldJournal {
         party.itemAccess().refresh(party,floor);
         party.shopBook().refreshSales(floor);
         party.shopBook().refreshThefts(floor);
-        List<Entity> entities = entities();
-        List<HeapView> heaps = heaps();
         Frame[] previous = history.peekLast();
         Char source = actor instanceof Char ? (Char) actor : actor instanceof Buff ? ((Buff) actor).target
                 : actor instanceof CoopParty.TimedEvent ? party.heroes()[((CoopParty.TimedEvent)actor).source] : null;
         int sourceId = source == null ? 0 : source.id();
-        Entity before = previous == null ? null : previous[0].entity(sourceId);
-        Entity after = find(entities, sourceId);
-        // Never leak an unseen enemy's actor ID, exact origin, destination or type.
-        int publicId = before == null && after == null ? 0 : sourceId;
-        int publicFrom = publicId == 0 ? -1 : from >= 0 ? from : before == null ? -1 : before.cell;
-        int publicTo = publicId == 0 ? -1 : to >= 0 ? to : after == null ? -1 : after.cell;
-        int publicTarget = (kind==null||!kind.warAction()) && kind != Kind.UNLOCK && kind != Kind.OPEN_CHEST && kind != Kind.BUY_OFFER && kind != Kind.STEAL_OFFER && kind != Kind.SELL_OFFER && kind != Kind.EQUIP_ITEM && kind != Kind.UNEQUIP_ITEM && kind != Kind.DRINK_POTION && kind != Kind.LIGHT_TORCH && kind != Kind.BLESS_ANKH && kind != Kind.FIX_DAMAGE_GEAR && kind != Kind.ALCHEMY_REASON && (kind==null||!kind.selectorPotionAction()&&!kind.freemanAction()&&!kind.princessAction()&&!kind.sprayAction()&&!kind.ritualAction()) && kind != Kind.RAVENS_INSPECT && kind != Kind.READ_SCROLL && kind != Kind.READ_TARGET_SCROLL && (kind==null||!kind.pendingScrollAction()) && kind != Kind.ZAP_WAND && kind != Kind.CAST_CHAINS && kind != Kind.KEY_INSERT && kind != Kind.SCRY_TALISMAN && kind != Kind.STEAL_ENEMY && kind != Kind.SHOOT_BOW && kind != Kind.SHOOT_TATTEKI && kind != Kind.LOAD_TATTEKI && kind != Kind.THROW_SHURIKEN && kind != Kind.TOGGLE_CLOAK && kind != Kind.PRICK_CHALICE && kind != Kind.RELEASE_CAPE && kind != Kind.ACTIVATE_EYE && (kind==null||!kind.beaconAction()) && kind != Kind.HOURGLASS_FREEZE && kind != Kind.HOURGLASS_STOP && kind != Kind.HOURGLASS_STASIS && (kind==null||!kind.hornAction()) && kind != Kind.UPGRADE_TALENT && kind != Kind.SET_QUICK_SLOT && kind != Kind.TRANSFER_CLASS_ARMOR && kind != Kind.CHOOSE_ARMOR_ABILITY && kind != Kind.DARK_HOOK && kind != Kind.TARGET_ARMOR_ABILITY && kind != Kind.ACTIVATE_ARMOR_ABILITY && kind != Kind.CHOOSE_SUBCLASS && kind != Kind.SUBCLASS_PRISM && kind != Kind.STAFF_IMBUE && kind != Kind.RESIN_APPLY && kind != Kind.DETACH_SEAL && kind != Kind.ACTIVATE_BERSERK && kind != Kind.ACTIVATE_FREERUN && kind != Kind.CHOOSE_FIGHT_STANCE && (kind==null||!kind.ninjaAction()) && kind != Kind.THROW_MISSILE && kind != Kind.THROW_ITEM && kind != Kind.THROW_POTION && kind != Kind.THROW_BOMB && kind != Kind.RECLAIM_TRAP && kind != Kind.DRAGON_BREATH && (kind==null||!kind.honeyAction()) && (kind==null||!kind.droneAction()&&!kind.slimeAction()) && kind != Kind.WEAPON_ABILITY && (kind==null||!kind.clericSpell()) && (find(entities, target) != null || previous != null && previous[0].entity(target) != null) ? target : -1;
-        int targetCell = kind == Kind.UNLOCK || kind == Kind.OPEN_CHEST ? target
-                : (kind == Kind.DARK_HOOK || kind == Kind.NINJA_TRANSPORT || kind == Kind.TARGET_ARMOR_ABILITY || kind == Kind.ZAP_WAND || kind == Kind.CAST_CHAINS || kind == Kind.KEY_INSERT || kind == Kind.CAST_BEACON || kind == Kind.SCRY_TALISMAN || kind == Kind.STEAL_ENEMY || kind == Kind.SHOOT_BOW || kind == Kind.SHOOT_TATTEKI || kind == Kind.THROW_SHURIKEN || kind == Kind.SPRAY_GUN || (kind!=null&&kind.ritualAction()) || kind == Kind.THROW_MISSILE || kind == Kind.THROW_ITEM || kind == Kind.THROW_POTION || kind == Kind.THROW_BOMB || kind == Kind.RECLAIM_TRAP || kind == Kind.DRAGON_BREATH || kind == Kind.HONEY_THROW || kind == Kind.DRONE_GUIDE || kind == Kind.WEAPON_ABILITY || (kind!=null&&kind.clericSpell())) && target>=0 && target<floor.length() && floor.heroFOV[target] ? target
-                : kind == Kind.PICKUP_ITEM || kind == Kind.DROP_ITEM ? publicTo : -1;
         CoopParty.WandTrace trace=party.takeWandTrace(source,type==EventType.HERO&&(kind==Kind.SHADOW_CLONE_SWAP||kind==Kind.DARK_HOOK||kind==Kind.NINJA_TAIJUTSU||kind==Kind.TARGET_ARMOR_ABILITY||kind==Kind.ACTIVATE_ARMOR_ABILITY||kind==Kind.ZAP_WAND || kind==Kind.CAST_BEACON || kind==Kind.BEACON_RETURN || kind==Kind.CAST_CHAINS || kind==Kind.KEY_INSERT || kind==Kind.SCRY_TALISMAN || kind==Kind.STEAL_ENEMY||kind==Kind.SHOOT_BOW || kind==Kind.SHOOT_TATTEKI || kind==Kind.THROW_SHURIKEN||kind==Kind.SPRAY_GUN||(kind!=null&&kind.ritualAction())||kind==Kind.THROW_MISSILE || kind == Kind.THROW_ITEM || kind==Kind.THROW_POTION || kind == Kind.THROW_BOMB||kind==Kind.RECLAIM_TRAP||kind==Kind.DRAGON_BREATH||(kind!=null&&kind.honeyAction())||kind==Kind.GUIDING_LIGHT||kind==Kind.BLESS_SPELL) || type==EventType.WORLD&&(source instanceof CoopParty.OwnedSummon||source instanceof com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.SentryRoom.Sentry));
         int theft=party.shopBook().takeTheftReceipt();
         if(theft!=0&&(type!=EventType.HERO||kind!=Kind.STEAL_OFFER))
@@ -1038,12 +1048,50 @@ public final class CoopWorldJournal {
         Frame[] pair = new Frame[2];
         for (int slot = 0; slot < 2; slot++) {
             long seq = source == party.heroes()[slot] ? inputSequence : -1;
-            boolean[] disclosure=floor.heroFOV;
+            boolean[] disclosure=party.disclosureFov(slot);
+            List<Entity> entities=entities(slot);
+            List<HeapView> heaps=heaps(slot);
+            Entity before = previous == null ? null : previous[slot].entity(sourceId);
+            Entity after = find(entities, sourceId);
+            // A hidden teammate's HUD entity has no spatial identity.
+            if(party.privateVision()){
+                if(before!=null&&before.cell<0)before=null;
+                if(after!=null&&after.cell<0)after=null;
+            }
+            // Never leak an unseen enemy's actor ID, exact origin, destination or type.
+            int publicId = before == null && after == null ? 0 : sourceId;
+            int publicFrom = publicId == 0 ? -1 : from >= 0 ? from : before == null ? -1 : before.cell;
+            int publicTo = publicId == 0 ? -1 : to >= 0 ? to : after == null ? -1 : after.cell;
+            if(party.privateVision()&&source!=party.heroes()[slot]){
+                if(before==null||publicFrom!=before.cell)publicFrom=-1;
+                if(after==null||publicTo!=after.cell)publicTo=-1;
+                if(publicFrom<0&&publicTo<0)publicId=0;
+            }
+            int publicTarget = (kind==null||!kind.warAction()) && kind != Kind.UNLOCK && kind != Kind.OPEN_CHEST && kind != Kind.BUY_OFFER && kind != Kind.STEAL_OFFER && kind != Kind.SELL_OFFER && kind != Kind.EQUIP_ITEM && kind != Kind.UNEQUIP_ITEM && kind != Kind.DRINK_POTION && kind != Kind.LIGHT_TORCH && kind != Kind.BLESS_ANKH && kind != Kind.FIX_DAMAGE_GEAR && kind != Kind.ALCHEMY_REASON && (kind==null||!kind.selectorPotionAction()&&!kind.freemanAction()&&!kind.princessAction()&&!kind.sprayAction()&&!kind.ritualAction()) && kind != Kind.RAVENS_INSPECT && kind != Kind.READ_SCROLL && kind != Kind.READ_TARGET_SCROLL && (kind==null||!kind.pendingScrollAction()) && kind != Kind.ZAP_WAND && kind != Kind.CAST_CHAINS && kind != Kind.KEY_INSERT && kind != Kind.SCRY_TALISMAN && kind != Kind.STEAL_ENEMY && kind != Kind.SHOOT_BOW && kind != Kind.SHOOT_TATTEKI && kind != Kind.LOAD_TATTEKI && kind != Kind.THROW_SHURIKEN && kind != Kind.TOGGLE_CLOAK && kind != Kind.PRICK_CHALICE && kind != Kind.RELEASE_CAPE && kind != Kind.ACTIVATE_EYE && (kind==null||!kind.beaconAction()) && kind != Kind.HOURGLASS_FREEZE && kind != Kind.HOURGLASS_STOP && kind != Kind.HOURGLASS_STASIS && (kind==null||!kind.hornAction()) && kind != Kind.UPGRADE_TALENT && kind != Kind.SET_QUICK_SLOT && kind != Kind.TRANSFER_CLASS_ARMOR && kind != Kind.CHOOSE_ARMOR_ABILITY && kind != Kind.DARK_HOOK && kind != Kind.TARGET_ARMOR_ABILITY && kind != Kind.ACTIVATE_ARMOR_ABILITY && kind != Kind.CHOOSE_SUBCLASS && kind != Kind.SUBCLASS_PRISM && kind != Kind.STAFF_IMBUE && kind != Kind.RESIN_APPLY && kind != Kind.DETACH_SEAL && kind != Kind.ACTIVATE_BERSERK && kind != Kind.ACTIVATE_FREERUN && kind != Kind.CHOOSE_FIGHT_STANCE && (kind==null||!kind.ninjaAction()) && kind != Kind.THROW_MISSILE && kind != Kind.THROW_ITEM && kind != Kind.THROW_POTION && kind != Kind.THROW_BOMB && kind != Kind.RECLAIM_TRAP && kind != Kind.DRAGON_BREATH && (kind==null||!kind.honeyAction()) && (kind==null||!kind.droneAction()&&!kind.slimeAction()) && kind != Kind.WEAPON_ABILITY && (kind==null||!kind.clericSpell()) && (find(entities, target) != null || previous != null && previous[slot].entity(target) != null) ? target : -1;
+            if(party.privateVision()){
+                Entity visibleTarget=find(entities,publicTarget);
+                if(visibleTarget==null||visibleTarget.cell<0)publicTarget=-1;
+            }
+            int targetCell = kind == Kind.UNLOCK || kind == Kind.OPEN_CHEST ? target
+                    : (kind == Kind.DARK_HOOK || kind == Kind.NINJA_TRANSPORT || kind == Kind.TARGET_ARMOR_ABILITY || kind == Kind.ZAP_WAND || kind == Kind.CAST_CHAINS || kind == Kind.KEY_INSERT || kind == Kind.CAST_BEACON || kind == Kind.SCRY_TALISMAN || kind == Kind.STEAL_ENEMY || kind == Kind.SHOOT_BOW || kind == Kind.SHOOT_TATTEKI || kind == Kind.THROW_SHURIKEN || kind == Kind.SPRAY_GUN || (kind!=null&&kind.ritualAction()) || kind == Kind.THROW_MISSILE || kind == Kind.THROW_ITEM || kind == Kind.THROW_POTION || kind == Kind.THROW_BOMB || kind == Kind.RECLAIM_TRAP || kind == Kind.DRAGON_BREATH || kind == Kind.HONEY_THROW || kind == Kind.DRONE_GUIDE || kind == Kind.WEAPON_ABILITY || (kind!=null&&kind.clericSpell())) && target>=0 && target<floor.length() && disclosure[target] ? target
+                    : kind == Kind.PICKUP_ITEM || kind == Kind.DROP_ITEM ? publicTo : -1;
+            if(party.privateVision()&&!visible(disclosure,targetCell))targetCell=-1;
             int[] edges=trace==null?new int[0]:visibleTrace(trace.edges,disclosure);
             int[] pushes=trace==null?new int[0]:visibleDisplacements(trace.displacements,disclosure);
-            Event event = new Event(type, actionId, seq, publicId, publicFrom, publicTo, publicTarget, (kind==Kind.UNLOCK||kind==Kind.OPEN_CHEST||kind==Kind.NINJA_TRANSPORT||kind==Kind.TARGET_ARMOR_ABILITY||kind==Kind.SCRY_TALISMAN || kind==Kind.STEAL_ENEMY||kind==Kind.SHOOT_BOW || kind==Kind.SHOOT_TATTEKI||kind==Kind.THROW_SHURIKEN||kind==Kind.SPRAY_GUN||(kind!=null&&kind.ritualAction())||kind==Kind.THROW_MISSILE || kind == Kind.THROW_ITEM || kind==Kind.THROW_POTION || kind == Kind.THROW_BOMB||kind==Kind.RECLAIM_TRAP||kind==Kind.DRAGON_BREATH||kind==Kind.HONEY_THROW||kind==Kind.DRONE_GUIDE||kind==Kind.WEAPON_ABILITY||(kind!=null&&kind.clericSpell()))&&targetCell>=0&&(targetCell>=disclosure.length||!disclosure[targetCell])?-1:targetCell, kind,edges,trace==null?0:trace.color,pushes,theft);
-            if(kind!=null&&kind.ankhDecision()&&source!=party.heroes()[slot])
+            if(party.privateVision()){
+                int[] filtered=new int[pushes.length];int n=0;
+                for(int i=0;i<pushes.length;i+=3){
+                    Entity moved=find(entities,pushes[i]);
+                    if(moved!=null&&moved.cell>=0){filtered[n++]=pushes[i];filtered[n++]=pushes[i+1];filtered[n++]=pushes[i+2];}
+                }
+                pushes=java.util.Arrays.copyOf(filtered,n);
+            }
+            Event event = new Event(type, actionId, seq, publicId, publicFrom, publicTo, publicTarget, (kind==Kind.UNLOCK||kind==Kind.OPEN_CHEST||kind==Kind.NINJA_TRANSPORT||kind==Kind.TARGET_ARMOR_ABILITY||kind==Kind.SCRY_TALISMAN || kind==Kind.STEAL_ENEMY||kind==Kind.SHOOT_BOW || kind==Kind.SHOOT_TATTEKI||kind==Kind.THROW_SHURIKEN||kind==Kind.SPRAY_GUN||(kind!=null&&kind.ritualAction())||kind==Kind.THROW_MISSILE || kind == Kind.THROW_ITEM || kind==Kind.THROW_POTION || kind == Kind.THROW_BOMB||kind==Kind.RECLAIM_TRAP||kind==Kind.DRAGON_BREATH||kind==Kind.HONEY_THROW||kind==Kind.DRONE_GUIDE||kind==Kind.WEAPON_ABILITY||(kind!=null&&kind.clericSpell()))&&targetCell>=0&&(targetCell>=disclosure.length||!disclosure[targetCell])?-1:targetCell, kind,edges,trace==null||party.privateVision()&&edges.length==0?0:trace.color,pushes,theft);
+            if((kind!=null&&kind.ankhDecision()&&source!=party.heroes()[slot])
+                    ||party.privateVision()&&source!=party.heroes()[slot]&&publicId==0&&type!=EventType.INITIAL&&type!=EventType.VICTORY)
                 event=new Event(EventType.WORLD,actionId,-1,0,-1,-1,-1,-1,null,new int[0],0,new int[0],0);
+            else if(party.privateVision()&&source!=party.heroes()[slot]&&theft!=0)
+                event=new Event(type,actionId,-1,publicId,publicFrom,publicTo,publicTarget,targetCell,kind,edges,edges.length==0?0:trace.color,pushes,0);
             pair[slot] = new Frame(stream, revision, slot, floor, event, party, driver, known, entities, heaps);
         }
         history.addLast(pair);
@@ -1052,16 +1100,21 @@ public final class CoopWorldJournal {
     }
 
     /** Current full state for a (re)joining local recipient, including live pause/epoch. */
-    public Frame snapshot(int slot) {
+    public Frame snapshot(int slot) {return snapshot(slot,true);}
+    /** Full resync discards prior geometry; current committed publication retains
+     * the already recipient-redacted event for that revision. */
+    public Frame snapshot(int slot,boolean resync) {
         validateSlot(slot);
         if (party != CoopParty.active() || floor != Dungeon.level || generation != party.floorGeneration()) throw new IllegalStateException("Stale journal");
         Event recent = history.peekLast()[slot].event;
+        // A resync is current state, not replay of previously authorized geometry.
+        if(party.privateVision()&&resync)recent=new Event(EventType.WORLD,recent.actionId,-1,0,-1,-1,-1,-1,null,new int[0],0,new int[0],0);
         updateKnown(party.takeCoopMapping(),party.takeCoopMappedCells());
         party.shopBook().refresh(floor);
         party.itemAccess().refresh(party,floor);
         party.shopBook().refreshSales(floor);
         party.shopBook().refreshThefts(floor);
-        Frame frame=new Frame(stream, revision, slot, floor, recent, party, driver, known, entities(), heaps());
+        Frame frame=new Frame(stream, revision, slot, floor, recent, party, driver, known, entities(slot), heaps(slot));
         disclosedFrames[slot]=frame;
         return frame;
     }
@@ -1090,11 +1143,14 @@ public final class CoopWorldJournal {
             known[cell] = tile == Terrain.SECRET_DOOR ? Terrain.WALL : tile == Terrain.SECRET_TRAP ? Terrain.EMPTY : tile;
         }
     }
-    private List<Entity> entities() {
+    private static boolean visible(boolean[] fov,int cell){return cell>=0&&cell<fov.length&&fov[cell];}
+    private List<Entity> entities(int recipient) {
         ArrayList<Entity> all = new ArrayList<>();
+        boolean[] disclosure=party.disclosureFov(recipient);
         Hero[] heroes = party.heroes();
         float now = Actor.absoluteTime();
-        for (int slot = 0; slot < 2; slot++) all.add(new Entity(heroes[slot], slot, driver.recovery(slot), now, party));
+        for (int slot = 0; slot < 2; slot++) all.add(new Entity(heroes[slot], slot, driver.recovery(slot), now, party,
+                party.privateVision()&&slot!=recipient&&!visible(disclosure,heroes[slot].pos)));
         for (Char ch : Actor.chars()) {
             boolean friendlyMirror=ch instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.MirrorImage
                     &&ch.alignment==Char.Alignment.ALLY
@@ -1104,16 +1160,17 @@ public final class CoopWorldJournal {
             if((prism||afterimage)&&!party.contains(((CoopParty.OwnedSummon)ch).summonOwner()))continue;
             boolean fadingPrism=prism&&ch.isActive();
             if (party.contains(ch) || !ch.isAlive()&&!fadingPrism || ch.invisible != 0&&!friendlyMirror || ch.pos < 0
-                    || ch.pos >= floor.length() || !floor.heroFOV[ch.pos]
+                    || ch.pos >= floor.length() || !disclosure[ch.pos]
                     || ch instanceof Mob && !((Mob)ch).isVisibleEnemyForHero()) continue;
-            all.add(new Entity(ch, -1, null, now, party));
+            all.add(new Entity(ch, -1, null, now, party,false));
         }
         all.sort(Comparator.comparingInt(e -> e.id));
         return all;
     }
-    private List<HeapView> heaps() {
+    private List<HeapView> heaps(int recipient) {
         ArrayList<HeapView> result = new ArrayList<>();
-        for (Heap heap : floor.heaps.valueList()) if (floor.heroFOV[heap.pos]&&!heap.isEmpty()) result.add(new HeapView(heap,party));
+        boolean[] disclosure=party.disclosureFov(recipient);
+        for (Heap heap : floor.heaps.valueList()) if (visible(disclosure,heap.pos)&&!heap.isEmpty()) result.add(new HeapView(heap,party,recipient));
         result.sort(Comparator.comparingInt(h -> h.cell));
         return result;
     }

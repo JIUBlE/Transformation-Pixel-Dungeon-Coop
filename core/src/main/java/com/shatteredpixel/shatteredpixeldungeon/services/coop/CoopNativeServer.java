@@ -211,7 +211,7 @@ public final class CoopNativeServer implements AutoCloseable {
             for(int slot=0;slot<2;slot++){
                 // Validate and bound both recipient packets before the burst becomes durable.
                 // Never emit half a native revision if one seat's projection exceeds the cap.
-                next.packets[slot]=CoopNativeProtocol.frame(room.driver.journal().snapshot(slot),
+                next.packets[slot]=CoopNativeProtocol.frame(room.driver.journal().snapshot(slot,snapshot),
                         snapshot,room.party.inputs().lastSequence(slot));
             }
             unpublished.add(next);
@@ -358,7 +358,7 @@ public final class CoopNativeServer implements AutoCloseable {
     private void publishOne(Peer p,boolean snapshot){
         if(p.closed.get()||unsafeNativeState)return;
         try{
-            CoopWorldJournal.Frame frame=room.driver.journal().snapshot(p.slot);
+            CoopWorldJournal.Frame frame=room.driver.journal().snapshot(p.slot,snapshot);
             p.send(CoopNativeProtocol.frame(frame,snapshot,room.party.inputs().lastSequence(p.slot)));
         }catch(CoopNativeProtocol.FrameLimitException failure){freezeFrameLimit();}
     }

@@ -101,7 +101,7 @@ public class ScrollOfDivination extends ExoticScroll {
 		HashSet<Class<? extends Potion>> potions = Potion.getUnknown();
 		HashSet<Class<? extends Scroll>> scrolls = Scroll.getUnknown();
 		HashSet<Class<? extends Ring>> rings = Ring.getUnknown();
-		boolean randomMode = owner != null && owner.randomMode;
+		boolean randomMode = owner != null && (owner.randomMode||cooperative&&CoopParty.active()!=null&&CoopParty.active().privateVision());
 		HashSet<Class<? extends Wand>> wandTypes = randomMode ? Wand.getUnknown() : new HashSet<>();
 		
 		int total = potions.size() + scrolls.size() + rings.size() + wandTypes.size();

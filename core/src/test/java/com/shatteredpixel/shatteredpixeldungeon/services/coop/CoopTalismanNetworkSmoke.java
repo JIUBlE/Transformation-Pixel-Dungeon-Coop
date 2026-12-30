@@ -191,4 +191,603 @@ public final class CoopTalismanNetworkSmoke {
             }
         }
     }
+
+    /** Unreleased vision diagnostic only: native authority and actual two TCP streams. */
+    public static final class PrivateVisionNetworkSmoke {
+        private static JsonValue entity(JsonValue f,int id){
+            for(JsonValue e:f.get("entities"))if(e.getInt("id")==id)return e;
+            return null;
+        }
+        private static boolean heap(JsonValue f,int cell){
+            for(JsonValue h:f.get("heaps"))if(h.getInt("cell")==cell)return true;
+            return false;
+        }
+        private static JsonValue receipt(Remote r,long actionId){
+            for(JsonValue p:r.packets)if("frame".equals(p.getString("type"))){
+                JsonValue e=p.get("event");
+                if(e.getLong("actionId")==actionId)return e;
+            }
+            return null;
+        }
+        private static void verify(Remote d,Remote o,int seat,int[] proof,boolean hard){
+            JsonValue own=d.f(),peer=o.f();
+            int target=proof[2],id=proof[3],remote=proof[0],other=proof[1];
+            check(own.getBoolean("privateVision")==hard&&peer.getBoolean("privateVision")==hard,"pinned actual room mode");
+            check(player(own,seat).getInt("cell")==remote&&player(peer,1-seat).getInt("cell")==other,
+                    "actual own location preserved");
+            check(player(own,1-seat).getInt("cell")== (hard?-1:other)
+                    &&player(peer,seat).getInt("cell")== (hard?-1:remote),"hidden partner exact coordinate policy");
+            check(player(own,seat).getInt("hp")==player(peer,seat).getInt("hp")
+                    &&player(own,1-seat).getInt("hp")==player(peer,1-seat).getInt("hp"),"global permitted team HUD HP");
+            check(own.getString("personalFov").charAt(target)=='1'&&peer.getString("personalFov").charAt(target)=='0',
+                    "actual independent personal FOV");
+            check(own.getString("renderFov").charAt(target)=='1'&&peer.getString("renderFov").charAt(target)==(hard?'0':'1')
+                    &&peer.getString("teamFov").charAt(target)==(hard?'0':'1'),"private disclosure versus normal union");
+            check(own.get("terrain").getInt(target)>=0&&((peer.get("terrain").getInt(target)<0)==hard),
+                    "actual unknown remote terrain not sent");
+            check(heap(own,target)&&heap(peer,target)!=hard,"exact live heap disclosure");
+            if(id>=0){
+                check(entity(own,id)!=null&&(entity(peer,id)!=null)!=hard,"exact live enemy IDs and health are not sent to hidden peer");
+                check("COMBAT".equals(own.getString("mode"))&&"COMBAT".equals(peer.getString("mode")),
+                        "real union threat scheduling unchanged");
+            }
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String mode=args[1];
+            boolean hard=!"normal".equals(mode),read="read".equals(mode),follow="follow".equals(mode),spectator="spectator".equals(mode),vote="vote".equals(mode);
+            java.nio.file.Path path=Paths.get(args[2]);
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();AtomicReference<int[]> data=new AtomicReference<>();
+            java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-private-vision-tcp-"),"0.3.2fix1",1006);
+                    try(CoopRoomStore store=new CoopRoomStore(path)){
+                        CoopGeneratedRun run;
+                        int[] proof;
+                        if(read){
+                            com.watabou.utils.Bundle saved=store.read();
+                            proof=saved.getIntArray("private_fixture");
+                            try(CoopGeneratedRun rejected=CoopGeneratedRun.restore(saved)){
+                                throw new AssertionError("ordinary authority must reject an unadmitted private checkpoint");
+                            }catch(java.io.IOException expected){check("Private vision not admitted".equals(expected.getMessage()),"explicit production gate");}
+                            run=CoopGeneratedRun.restoreVisionDiagnostic(saved);
+                        }else{
+                            run=hard?CoopGeneratedRun.startVisionDiagnostic(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)
+                                    :CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE);
+                            proof=vote?com.shatteredpixel.shatteredpixeldungeon.actors.CoopGeneratedRunSmoke.PersonalMapMemorySmoke.voteFixture(run,seat)
+                                    :com.shatteredpixel.shatteredpixeldungeon.actors.CoopGeneratedRunSmoke.PersonalMapMemorySmoke.disjointFixture(run,seat,!follow);
+                            if(spectator)com.shatteredpixel.shatteredpixeldungeon.actors.CoopGeneratedRunSmoke.PersonalMapMemorySmoke.spectatorFixture(run,seat,proof);
+                        }
+                        try(CoopGeneratedRun close=run){
+                            data.set(proof);ready.countDown();
+                            server.serve(run);
+                            check(run.party.heroes()[seat].pos==proof[0]&&run.party.heroes()[1-seat].pos==proof[1],"no forbidden remote walk");
+                            if(spectator)check(com.shatteredpixel.shatteredpixeldungeon.actors.CoopGeneratedRunSmoke.PersonalMapMemorySmoke.spectatorMemoryUntouched(run,1-seat,proof[2]),
+                                    "legal spectating does not copy survivor memory to lost actor");
+                            if("write".equals(mode)){
+                                com.watabou.utils.Bundle b=run.checkpoint();b.put("private_fixture",proof);store.write(b);
+                            }
+                        }
+                    }
+                }catch(Throwable t){failure.set(t);ready.countDown();server.close();}
+            },"private-vision-authority");
+            authority.start();
+            try{
+                check(ready.await(60,java.util.concurrent.TimeUnit.SECONDS)&&failure.get()==null,"real fixture ready");
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                    Remote d=seat==0?a:b,o=seat==0?b:a;
+                    int[] proof=data.get();
+                    await(()->stable(a,b),a,b);
+                    if(vote){
+                        String field=seat==0?"firstTransitionVote":"secondTransitionVote";
+                        check(d.f().getString("personalFov").charAt(proof[2])=='1'
+                                &&o.f().getString("renderFov").charAt(proof[2])=='0',"actual native exit only owner sees");
+                        long seq=d.client.submit(Kind.TRANSITION,proof[2],0);
+                        await(()->d.ack(seq,true)&&d.f().getInt(field)==proof[2]&&o.f().getInt(field)==-1,a,b);
+                        check("EXPLORATION".equals(d.f().getString("mode"))&&d.f().getInt("depth")==1
+                                &&o.f().getInt("depth")==1,"single native vote cannot transition or reveal exit coordinate");
+                        // Ensure the peer actually received a publication, not merely stale initial state.
+                        o.client.requestResync();await(()->o.f().getInt(field)==-1&&o.client.ready(),a,b);
+                        long cancel=d.client.submit(Kind.CANCEL,-1,0);
+                        await(()->d.ack(cancel,true)&&d.f().getInt(field)==-1,a,b);
+                        System.out.println("PASS independent native vision disclosure seat="+seat+" "+mode);
+                        return;
+                    }
+                    if(spectator){
+                        JsonValue own=d.f(),peer=o.f();
+                        check(peer.getBoolean("spectator")&&!own.getBoolean("spectator")
+                                &&peer.getInt("cameraTargetId")==player(own,seat).getInt("id")
+                                &&peer.getString("personalFov").indexOf('1')<0
+                                &&peer.getString("renderFov").equals(own.getString("renderFov"))
+                                &&peer.get("terrain").getInt(proof[2])>=0&&entity(peer,proof[3])!=null,
+                                "actual lost spectator sees survivor's authorized current map only");
+                        check(o.client.submit(Kind.WAIT,-1,0)==-1,"native client spectator input gate");
+                        java.lang.reflect.Field transport=CoopNativeClient.class.getDeclaredField("wire");transport.setAccessible(true);
+                        CoopWireClient wire=(CoopWireClient)transport.get(o.client);
+                        long rejected=peer.getLong("lastSequence")+1;
+                        check(wire.send(CoopNativeProtocol.encode(CoopNativeProtocol.object("type","input",
+                                "stream",peer.getString("stream"),"epoch",peer.getLong("inputEpoch"),"sequence",rejected,
+                                "kind","WAIT","cell",-1,"quantity",0))),"malicious raw spectator input sent over actual transport");
+                        await(()->o.ack(rejected,false)||o.rejected(rejected),a,b);
+                        o.close();await(()->!d.f().getBoolean("paused"),d);
+                        try(Remote rejoin=new Remote(server.port(),1-seat,seat==0?t1:t0)){
+                            await(()->stable(d,rejoin),d,rejoin);
+                            check(rejoin.f().getBoolean("spectator")&&rejoin.f().getString("personalFov").indexOf('1')<0
+                                    &&rejoin.f().getString("renderFov").equals(d.f().getString("renderFov")),"real spectator reconnect remains read-only");
+                        }
+                        System.out.println("PASS independent native vision disclosure seat="+seat+" "+mode);
+                        return;
+                    }
+                    verify(d,o,seat,proof,hard);
+                    due(a,b,seat);
+                    int actor=player(d.f(),seat).getInt("id");long rev=d.f().getLong("revision");
+                    d.client.submit(Kind.WAIT,-1,0);
+                    await(()->d.event(actor,"WAIT",rev)!=null,a,b);
+                    JsonValue own=d.event(actor,"WAIT",rev);
+                    await(()->receipt(o,own.getLong("actionId"))!=null,a,b);
+                    JsonValue other=receipt(o,own.getLong("actionId"));
+                    if(hard){
+                        check("WORLD".equals(other.getString("type"))&&other.getInt("actorId")==0
+                                &&other.getInt("from")==-1&&other.getInt("to")==-1&&other.getInt("targetId")==-1
+                                &&other.getInt("targetCell")==-1&&other.get("castTrace").size==0&&other.get("kind").isNull()
+                                &&other.getLong("inputSequence")==-1,"hidden owner action receipt cannot expose geometry/type");
+                    }else check("HERO".equals(other.getString("type"))&&other.getInt("actorId")==actor
+                            &&"WAIT".equals(other.getString("kind")),"normal action remains shared");
+                    due(a,b,1-seat);verify(d,o,seat,proof,hard);
+                    if(proof[3]>=0){
+                        int hp=entity(d.f(),proof[3]).getInt("hp");
+                        long attack=o.client.submit(Kind.ATTACK,proof[3],0);
+                        await(()->o.rejected(attack)||o.ack(attack,false),a,b);
+                        check(entity(d.f(),proof[3]).getInt("hp")==hp,"guessing remote native enemy ID never grants authority");
+                    }else{
+                        long request=o.client.submit(Kind.FOLLOW,-1,0);
+                        await(()->o.ack(request,true)&&o.rejected(request),a,b);
+                        check(player(o.f(),1-seat).getInt("cell")==proof[1],"private FOLLOW no hidden coordinate oracle");
+                    }
+                    o.close();await(()->d.f().getBoolean("paused"),d);
+                    try(Remote rejoin=new Remote(server.port(),1-seat,seat==0?t1:t0)){
+                        await(()->stable(d,rejoin),d,rejoin);verify(d,rejoin,seat,proof,hard);
+                        if(hard){JsonValue snapshot=rejoin.f().get("event");
+                            check(snapshot.getInt("actorId")==0&&snapshot.getInt("from")==-1&&snapshot.getInt("to")==-1
+                                    &&snapshot.getInt("targetId")==-1&&snapshot.get("castTrace").size==0,"private snapshot does not replay hidden receipt");}
+                    }
+                }
+                System.out.println("PASS independent native vision disclosure seat="+seat+" "+mode);
+            }finally{
+                server.close();authority.join(10000);
+                if(failure.get()!=null)throw new AssertionError("authority failed",failure.get());
+                check(!authority.isAlive(),"authority stopped");
+            }
+        }
+    }
+
+    /** Hard, unreleased native discovery, transfer, witness and room restore. */
+    public static final class PrivateKnowledgeNetworkSmoke {
+        static JsonValue item(Remote r,int image){
+            for(JsonValue i:r.f().get("inventory"))if(i.getInt("image")==image)return i;
+            throw new AssertionError("missing native item image "+image);
+        }
+        static JsonValue examined(Remote r,int image){
+            for(JsonValue i:r.f().get("inventory"))if(i.getInt("image")==image&&i.getBoolean("levelKnown")&&i.getBoolean("curseKnown"))return i;
+            throw new AssertionError("missing physically examined transferred gear");
+        }
+        static boolean typed(JsonValue i,String type){return type.equals(i.getString("knownType",""));}
+        static void act(Remote a,Remote b,int slot,Kind kind,int target,int amount)throws Exception{
+            due(a,b,slot);Remote d=slot==0?a:b;
+            long rev=d.f().getLong("revision");int actor=player(d.f(),slot).getInt("id");
+            long seq=d.client.submit(kind,target,amount);
+            await(()->d.event(actor,kind.name(),rev)!=null||d.rejected(seq)||d.ack(seq,false),a,b);
+            check(d.event(actor,kind.name(),rev)!=null,"actual native accepted "+kind);
+            await(()->stable(a,b),a,b);
+        }
+        static void transfer(Remote a,Remote b,int slot,int image,int amount)throws Exception{
+            Remote d=slot==0?a:b,o=slot==0?b:a;
+            int cell=player(d.f(),slot).getInt("cell"),handle=item(d,image).getInt("handle");
+            act(a,b,slot,Kind.DROP_ITEM,handle,amount);
+            JsonValue heap=groundAt(d.f(),slot);
+            check(heap!=null&&heap.getInt("image")==image&&heap.getInt("itemHandle")>0,"actual physical randomized label on the ground");
+            int ground=heap.getInt("itemHandle"),next=safeAdjacent(d.f(),slot);
+            check(next>=0,"actual safe movement cell for exchange");
+            act(a,b,slot,Kind.CELL,next,0);
+            act(a,b,1-slot,Kind.CELL,cell,0);
+            act(a,b,1-slot,Kind.PICKUP_ITEM,ground,0);
+            check(groundAt(o.f(),1-slot)==null,"physical item removed from native heap");
+        }
+        static void checkAfter(Remote d,Remote o,int[] im,boolean hard,boolean transferred){
+            check(typed(item(d,im[3]),"ScrollOfTerror")&&typed(item(o,im[3]),"ScrollOfTerror")!=hard,
+                    "actual unknown regular scroll knowledge independent in hard, shared in normal");
+            JsonValue pot=item(o,im[2]);
+            check(typed(pot,"PotionOfHaste")!=hard,"receiver native potion type knowledge not copied by transfer");
+            if(transferred){
+                JsonValue ring=examined(o,im[4]),wand=examined(o,im[5]);
+                check(ring.getInt("displayedLevel")==2&&wand.getInt("displayedLevel")==1,
+                        "same physically examined native gear retains level");
+                check(typed(ring,"RingOfHaste")!=hard&&typed(wand,"WandOfFrost")!=hard,
+                        "physical examination is retained but hard type identity does not transfer");
+                if(hard)check(!wand.getBoolean("zapAllowed")&&wand.get("zapAim").isNull(),"unidentified hard wand action does not leak type");
+            }
+        }
+        static JsonValue originalStock(Remote r,int image){
+            for(JsonValue q:r.f().get("shopOffers"))if("SHARED_ORIGINAL".equals(q.getString("category"))&&q.getInt("image")==image)return q;
+            throw new AssertionError("missing actual generated physical original stock");
+        }
+        static int thiefCharge(Remote r){
+            for(JsonValue i:r.f().get("inventory"))if(typed(i,"MasterThievesArmband"))return i.getInt("armbandCharge");
+            throw new AssertionError("missing actual thief artifact");
+        }
+        static void verifyMarketStock(Remote d,Remote o,int[] im){
+            JsonValue a=originalStock(d,im[9]),b=originalStock(o,im[9]);
+            check(a.getInt("id")==b.getInt("id")&&a.getInt("price")==im[10]&&b.getInt("price")==im[10]
+                    &&!a.get("knownType").isNull()&&b.get("knownType").isNull()
+                    &&!a.getString("displayName").equals(b.getString("displayName")),
+                    "same generated physical stock, neutral price, private native names");
+            check(a.getInt("stealChargeCost")==im[11]&&b.getInt("stealChargeCost")==im[11]
+                    &&a.getInt("stealChancePermille")==1000&&b.getInt("stealChancePermille")==1000
+                    &&a.getInt("stealQuote")>0&&b.getInt("stealQuote")>0&&a.getInt("stealQuote")!=b.getInt("stealQuote"),
+                    "equal native neutral theft price/chance, recipient-bound quote");
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String mode=args[1];
+            boolean divination=mode.startsWith("divination-");
+            boolean hard=!"normal".equals(mode),read="read".equals(mode)||"divination-read".equals(mode)||"shop-read".equals(mode),separate="witness".equals(mode),shop=mode.startsWith("shop"),lost="lost".equals(mode);
+            java.nio.file.Path path=Paths.get(args[2]);String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();AtomicReference<int[]> proof=new AtomicReference<>();
+            java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-private-knowledge-tcp-"),"0.3.2fix1",1006);
+                    try(CoopRoomStore store=new CoopRoomStore(path)){
+                        CoopGeneratedRun run;int[] im;
+                        if(read){com.watabou.utils.Bundle saved=store.read();im=saved.getIntArray("knowledge_fixture");run=CoopGeneratedRun.restoreVisionDiagnostic(saved);}
+                        else{
+                            run=hard?CoopGeneratedRun.startVisionDiagnostic(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)
+                                    :CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE);
+                            im=divination?com.shatteredpixel.shatteredpixeldungeon.actors.CoopGeneratedRunSmoke.PersonalMapMemorySmoke.knowledgeDivinationFixture(run,seat)
+                                    :shop?com.shatteredpixel.shatteredpixeldungeon.actors.CoopGeneratedRunSmoke.PersonalMapMemorySmoke.knowledgeShopFixture(run,seat)
+                                    :lost?com.shatteredpixel.shatteredpixeldungeon.actors.CoopGeneratedRunSmoke.PersonalMapMemorySmoke.knowledgeLostFixture(run,seat)
+                                    :com.shatteredpixel.shatteredpixeldungeon.actors.CoopGeneratedRunSmoke.PersonalMapMemorySmoke.knowledgeFixture(run,seat,separate);
+                        }
+                        try(CoopGeneratedRun close=run){
+                            proof.set(im);ready.countDown();server.serve(run);
+                            if(divination)com.shatteredpixel.shatteredpixeldungeon.actors.CoopGeneratedRunSmoke.PersonalMapMemorySmoke.verifyKnowledgeDivination(run,seat,im);
+                            else if(!separate&&!shop)com.shatteredpixel.shatteredpixeldungeon.actors.CoopGeneratedRunSmoke.PersonalMapMemorySmoke.verifyKnowledgeDescriptions(run,seat,hard);
+                            if("write".equals(mode)||"divination-write".equals(mode)||"shop-write".equals(mode)){com.watabou.utils.Bundle saved=run.checkpoint();saved.put("knowledge_fixture",im);store.write(saved);}
+                        }
+                    }
+                }catch(Throwable t){failure.set(t);ready.countDown();server.close();}
+            },"private-knowledge-authority");authority.start();
+            try{
+                check(ready.await(60,java.util.concurrent.TimeUnit.SECONDS)&&failure.get()==null,"native knowledge fixture ready");
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                    Remote d=seat==0?a:b,o=seat==0?b:a;int[] im=proof.get();
+                    await(()->stable(a,b),a,b);
+                    if(divination){
+                        check(typed(item(d,im[0]),"ScrollOfDivination")&&typed(item(o,im[0]),"ScrollOfDivination"),
+                                "same native exotic known appearance");
+                        if(!read){
+                            act(a,b,seat,Kind.READ_SCROLL,item(d,im[0]).getInt("handle"),0);
+                        }
+                        check(d.f().getInt("divinationSerial")==1&&d.f().get("divinationNames").size==4
+                                &&d.f().get("divinationImages").size==4&&o.f().getInt("divinationSerial")==0
+                                &&o.f().get("divinationNames").size==0&&item(d,im[0]).getInt("quantity")==1
+                                &&item(o,im[0]).getInt("quantity")==2,"native effect receipt belongs only to actual reader, one unit paid");
+                        System.out.println("PASS native private knowledge seat="+seat+" "+mode);return;
+                    }
+                    if(lost){
+                        for(JsonValue i:d.f().get("inventory"))check(i.getInt("image")!=im[2]&&i.getInt("image")!=im[3],
+                                "native lost inventory hides physical known stacks");
+                        check(!typed(item(o,im[2]),"PotionOfHaste")&&!typed(item(o,im[3]),"ScrollOfTerror"),
+                                "peer type memory unaffected by other owner's loss");
+                        JsonValue pack=groundAt(o.f(),1-seat);
+                        check(pack!=null&&pack.getInt("pickupSlotMask")==1<<seat,"native lost backpack owner-only ground capability");
+                        int marker=pack.getInt("itemHandle");
+                        due(a,b,1-seat);
+                        long bad=o.client.submit(Kind.PICKUP_ITEM,marker,0);
+                        await(()->o.rejected(bad)||o.ack(bad,false),a,b);
+                        check(groundAt(o.f(),1-seat).getInt("itemHandle")==marker,"foreign recovery rejected");
+                        // Reconnect while still locked: no knowledge or lost inventory bypass.
+                        d.close();await(()->o.f().getBoolean("paused"),o);
+                        try(Remote rejoin=new Remote(server.port(),seat,seat==0?t0:t1)){
+                            await(()->stable(o,rejoin),o,rejoin);
+                            for(JsonValue i:rejoin.f().get("inventory"))check(i.getInt("image")!=im[2]&&i.getInt("image")!=im[3],
+                                    "reconnect cannot expose locked physical known items");
+                            Remote x=seat==0?rejoin:o,y=seat==0?o:rejoin;
+                            int away=im[8]+rejoin.f().getInt("width");
+                            act(x,y,1-seat,Kind.CELL,away,0);
+                            act(x,y,seat,Kind.CELL,im[8],0);
+                            act(x,y,seat,Kind.PICKUP_ITEM,groundAt(rejoin.f(),seat).getInt("itemHandle"),0);
+                            check(typed(item(rejoin,im[2]),"PotionOfHaste")&&typed(item(rejoin,im[3]),"ScrollOfTerror")
+                                    &&item(rejoin,im[2]).getInt("quantity")==1&&item(rejoin,im[3]).getInt("quantity")==1
+                                    &&!typed(item(o,im[2]),"PotionOfHaste")&&!typed(item(o,im[3]),"ScrollOfTerror"),
+                                    "native marker recovery retains exact owner's type knowledge only");
+                        }
+                        System.out.println("PASS native private knowledge seat="+seat+" "+mode);return;
+                    }
+                    if(shop){
+                        check(d.f().getInt("depth")==6&&o.f().getInt("depth")==6,"actual generated D6 merchant");
+                        verifyMarketStock(d,o,im);
+                        if(read){
+                            JsonValue stock=originalStock(o,im[9]);int id=stock.getInt("id"),quote=stock.getInt("stealQuote");
+                            int me=thiefCharge(o),mate=thiefCharge(d),gold=o.f().getInt("gold");
+                            o.close();await(()->d.f().getBoolean("paused"),d);
+                            try(Remote rejoin=new Remote(server.port(),1-seat,seat==0?t1:t0)){
+                                await(()->stable(d,rejoin),d,rejoin);
+                                verifyMarketStock(d,rejoin,im);
+                                JsonValue fresh=originalStock(rejoin,im[9]);
+                                check(fresh.getInt("stealQuote")!=quote&&fresh.getInt("id")==id,"fresh authenticated quote retains neutral original stock");
+                                Remote x=seat==0?d:rejoin,y=seat==0?rejoin:d;
+                                act(x,y,1-seat,Kind.STEAL_OFFER,id,fresh.getInt("stealQuote"));
+                                check(thiefCharge(rejoin)==me-im[11]&&thiefCharge(d)==mate&&rejoin.f().getInt("gold")==gold
+                                        &&item(rejoin,im[9]).get("knownType").isNull(),"actual theft transfers physical unknown item, charges neutral exact amount");
+                                for(JsonValue q:d.f().get("shopOffers"))check(q.getInt("id")!=id,"actual physical stock consumed only once");
+                            }
+                            System.out.println("PASS native private knowledge seat="+seat+" "+mode);return;
+                        }
+                        JsonValue quote=null;
+                        for(JsonValue s:d.f().get("shopSales"))if(s.getInt("image")==im[2]&&s.getInt("quantity")==1&&s.getBoolean("canSellHere"))quote=s;
+                        check(quote!=null&&typed(item(d,im[2]),"PotionOfHaste")&&!typed(item(o,im[2]),"PotionOfHaste"),"actual private sale quote, known owner only");
+                        int gold=d.f().getInt("gold"),price=quote.getInt("price");
+                        check(price==30,"known haste sale uses neutral native unidentified value, not a discovery oracle");
+                        boolean peerQuote=false;
+                        for(JsonValue s:o.f().get("shopSales"))if(s.getInt("image")==im[2]&&s.getInt("quantity")==1)
+                            peerQuote=s.getInt("price")==price;
+                        check(peerQuote,"unknown peer's same native single-unit sale value");
+                        act(a,b,seat,Kind.SELL_OFFER,quote.getInt("id"),0);
+                        check(d.f().getInt("gold")==gold+price,"real native sale proceeds");
+                        JsonValue ownerOffer=null,peerOffer=null;
+                        for(JsonValue q:d.f().get("shopOffers"))if("SHARED_BUYBACK".equals(q.getString("category"))&&q.getInt("image")==im[2])ownerOffer=q;
+                        for(JsonValue q:o.f().get("shopOffers"))if("SHARED_BUYBACK".equals(q.getString("category"))&&q.getInt("image")==im[2])peerOffer=q;
+                        check(ownerOffer!=null&&peerOffer!=null&&ownerOffer.getInt("id")==peerOffer.getInt("id")
+                                &&typed(ownerOffer,"PotionOfHaste")&&!typed(peerOffer,"PotionOfHaste")
+                                &&!ownerOffer.getString("displayName").equals(peerOffer.getString("displayName"))
+                                &&ownerOffer.getInt("price")==peerOffer.getInt("price"),"same physical stock/random color, recipient-private native preview");
+                        act(a,b,1-seat,Kind.BUY_OFFER,peerOffer.getInt("id"),0);
+                        check(item(o,im[2]).getInt("quantity")==3&&!typed(item(o,im[2]),"PotionOfHaste")
+                                &&o.f().getInt("gold")==gold,"actual unknown-type physical buyback merge without identification");
+                        verifyMarketStock(d,o,im);
+                        System.out.println("PASS native private knowledge seat="+seat+" "+mode);return;
+                    }
+                    if(read){checkAfter(d,o,im,true,true);System.out.println("PASS native private knowledge seat="+seat+" "+mode);return;}
+                    check(typed(item(a,im[0]),"PotionOfHealing")&&typed(item(b,im[0]),"PotionOfHealing")!=hard
+                            &&typed(item(b,im[1]),"PotionOfLiquidFlame")&&typed(item(a,im[1]),"PotionOfLiquidFlame")!=hard,
+                            "original class starting types independent only in hard");
+                    check(!typed(item(d,im[2]),"PotionOfHaste")&&!typed(item(o,im[2]),"PotionOfHaste"),"unexamined shared random color");
+                    if(separate){
+                        act(a,b,seat,Kind.THROW_POTION,item(d,im[7]).getInt("handle"),im[8]);
+                        check(typed(item(d,im[7]),"PotionOfPurity")&&!typed(item(o,im[7]),"PotionOfPurity"),
+                                "actual visible native shatter identifies only visible seat");
+                        System.out.println("PASS native private knowledge seat="+seat+" "+mode);return;
+                    }
+                    act(a,b,seat,Kind.DRINK_POTION,item(d,im[2]).getInt("handle"),0);
+                    check(typed(item(d,im[2]),"PotionOfHaste")&&item(d,im[2]).getInt("quantity")==1
+                            &&typed(item(o,im[2]),"PotionOfHaste")!=hard,"actual drink spends and discovers only authorized reader");
+                    JsonValue before=item(d,im[3]);
+                    check(before.getBoolean("unknownScrollAllowed")&&!before.getBoolean("directScrollAllowed")
+                            &&!before.getBoolean("targetScrollAllowed"),"unknown rune cannot disclose direct/target family");
+                    act(a,b,seat,Kind.READ_SCROLL,before.getInt("handle"),0);
+                    check(typed(item(d,im[3]),"ScrollOfTerror")&&item(d,im[3]).getInt("quantity")==1
+                            &&typed(item(o,im[3]),"ScrollOfTerror")!=hard,"actual private native reading");
+                    act(a,b,seat,Kind.READ_TARGET_SCROLL,item(d,im[6]).getInt("handle"),item(d,im[4]).getInt("handle"));
+                    check(typed(item(d,im[4]),"RingOfHaste")&&item(d,im[4]).getInt("displayedLevel")==2
+                            &&!typed(item(o,im[4]),"RingOfHaste"),"physical ring identification pays real scroll, peer ring never physically examined");
+                    act(a,b,seat,Kind.READ_TARGET_SCROLL,item(d,im[6]).getInt("handle"),item(d,im[5]).getInt("handle"));
+                    check(typed(item(d,im[5]),"WandOfFrost")&&item(d,im[5]).getInt("displayedLevel")==1
+                            &&!typed(item(o,im[5]),"WandOfFrost"),"actual native wand identified by scroll only");
+                    act(a,b,seat,Kind.THROW_POTION,item(d,im[7]).getInt("handle"),im[8]);
+                    check(typed(item(d,im[7]),"PotionOfPurity")&&typed(item(o,im[7]),"PotionOfPurity"),"both real visible witnesses learn native recognizable shatter");
+                    transfer(a,b,seat,im[2],1);check(item(o,im[2]).getInt("quantity")==3,"exact native transferred potion stack merge");
+                    transfer(a,b,seat,im[4],1);transfer(a,b,seat,im[5],1);
+                    checkAfter(d,o,im,hard,true);
+                    o.close();await(()->d.f().getBoolean("paused"),d);
+                    try(Remote rejoin=new Remote(server.port(),1-seat,seat==0?t1:t0)){
+                        await(()->stable(d,rejoin),d,rejoin);checkAfter(d,rejoin,im,hard,true);
+                    }
+                }
+                System.out.println("PASS native private knowledge seat="+seat+" "+mode);
+            }finally{server.close();authority.join(10000);
+                if(failure.get()!=null)throw new AssertionError("authority failed",failure.get());check(!authority.isAlive(),"authority stopped");}
+        }
+    }
+
+    /** Actual authority fixture shared with two independent GL clients; not a
+     * production mode entry or a mocked network frame. */
+    public static final class PrivateKnowledgeGraphicalFixture {
+        public static CoopGeneratedRun start(boolean hard){
+            return hard?CoopGeneratedRun.startVisionDiagnostic(123456789L,HeroClass.WARRIOR,HeroClass.MAGE)
+                    :CoopGeneratedRun.start(123456789L,HeroClass.WARRIOR,HeroClass.MAGE);
+        }
+        public static int[] prepare(CoopGeneratedRun r,int learner){
+            return com.shatteredpixel.shatteredpixeldungeon.actors.CoopGeneratedRunSmoke.PersonalMapMemorySmoke
+                    .knowledgeGraphicalFixture(r,learner);
+        }
+        public static JsonValue verify(JsonValue f,int slot,int learner,boolean hard,int[] proof){
+            boolean own=slot==learner,visible=own||!hard;
+            check(f.getBoolean("privateVision")==hard,"exact diagnostic visibility policy");
+            check(player(f,slot).getInt("cell")==proof[own?0:1]
+                    &&player(f,1-slot).getInt("cell")==(!hard?proof[own?1:0]:-1),"actual own and filtered peer cells");
+            check(f.getString("renderFov").charAt(proof[2])==(visible?'1':'0')
+                    &&f.getString("personalFov").charAt(proof[2])==(own?'1':'0')
+                    &&(f.get("terrain").getInt(proof[2])>=0)==visible,"actual owner map/personal sight/shared normal projection");
+            boolean actor=false;
+            for(JsonValue e:f.get("entities"))if(e.getInt("id")==proof[3])actor=true;
+            check(actor==visible,"actual Rat actor filtered on the wire");
+            JsonValue pot=null;
+            for(JsonValue i:f.get("inventory"))if(i.getInt("image")==proof[4])pot=i;
+            check(pot!=null&&pot.getInt("quantity")== (own?1:2)&&pot.getBoolean("drinkAllowed"),"exact physical drinkable vial");
+            check(PrivateKnowledgeNetworkSmoke.typed(pot,"PotionOfHaste")==visible,
+                    "native type knowledge independent of projection mode until learned");
+            return pot;
+        }
+        public static void main(String[] args)throws Exception{
+            int learner=Integer.parseInt(args[0]);boolean hard=Boolean.parseBoolean(args[1]);
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<int[]> proof=new AtomicReference<>();AtomicReference<Throwable> failure=new AtomicReference<>();
+            java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);
+            Thread authority=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-private-gl-fixture-"),"0.3.2fix1",1006);
+                    try(CoopGeneratedRun r=start(hard)){proof.set(prepare(r,learner));ready.countDown();server.serve(r);}
+                }catch(Throwable e){failure.set(e);ready.countDown();server.close();}
+            },"private-graphical-fixture-authority");
+            authority.start();
+            try{
+                check(ready.await(60,java.util.concurrent.TimeUnit.SECONDS),"native GL fixture ready");
+                if(failure.get()!=null)throw new AssertionError("native GL fixture failed",failure.get());
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                    await(()->stable(a,b),a,b);
+                    JsonValue p0=verify(a.f(),0,learner,hard,proof.get()),p1=verify(b.f(),1,learner,hard,proof.get());
+                    check(p0.getString("displayName").equals(p1.getString("displayName"))!=hard,
+                            "actual two authenticated physical vial names");
+                    Remote learnerRemote=learner==0?a:b,peer=learner==0?b:a;
+                    JsonValue initial=learner==0?p1:p0;String before=initial.getString("displayName");
+                    PrivateKnowledgeNetworkSmoke.act(a,b,1-learner,Kind.DRINK_POTION,initial.getInt("handle"),0);
+                    JsonValue ownNow=PrivateKnowledgeNetworkSmoke.item(learnerRemote,proof.get()[4]),
+                            peerNow=PrivateKnowledgeNetworkSmoke.item(peer,proof.get()[4]);
+                    check(ownNow.getInt("quantity")==1&&peerNow.getInt("quantity")==1
+                            &&PrivateKnowledgeNetworkSmoke.typed(ownNow,"PotionOfHaste")&&PrivateKnowledgeNetworkSmoke.typed(peerNow,"PotionOfHaste")
+                            &&before.equals(peerNow.getString("displayName"))!=hard
+                            &&peerNow.getString("displayName").equals(ownNow.getString("displayName")),
+                            "actual native peer drink learns for itself, not shared physical consumption");
+                    check(peer.f().getString("personalFov").charAt(proof.get()[2])=='0'
+                            &&peer.f().getString("renderFov").charAt(proof.get()[2])==(hard?'0':'1'),
+                            "actual learning leaves native separated FOV intact");
+                    System.out.println("PASS exact GL fixture native TCP player/memory/Rat/knowledge learner="+learner+" hard="+hard
+                            +" truth="+java.util.Arrays.toString(proof.get())+" width="+a.f().getInt("width"));
+                }
+            }finally{server.close();authority.join(10000);
+                if(failure.get()!=null)throw new AssertionError("native GL fixture authority failed",failure.get());}
+        }
+    }
+
+
+    /** Physical native staff and selected actual wand, both authenticated seats.
+     * Fresh JVM reads test whether discovery and exact custody stay separate. */
+    public static final class PrivateStaffKnowledgeSmoke {
+        static JsonValue staff(Remote r,int level){
+            for(JsonValue i:r.f().get("inventory"))if("MagesStaff".equals(i.getString("knownType",""))
+                    &&i.getInt("displayedLevel")==level)return i;
+            throw new AssertionError("missing actual original staff tier "+level);
+        }
+        static JsonValue knownScroll(Remote r){
+            for(JsonValue i:r.f().get("inventory"))if("ScrollOfIdentify".equals(i.getString("knownType","")))return i;
+            throw new AssertionError("missing native identify scroll");
+        }
+        static int prepare(CoopGeneratedRun r,int owner){
+            for(Mob m:r.floor.mobs.toArray(new Mob[0]))if(m.alignment==Char.Alignment.ENEMY)m.destroyWithoutRewards();
+            com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfFrost frost=new com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfFrost();
+            frost.level(3);frost.levelKnown=frost.cursedKnown=frost.curChargeKnown=true;frost.cursed=false;
+            check(frost.collect(r.party.heroes()[owner].belongings.backpack),"physical examined native candidate");
+            for(com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero h:r.party.heroes()){
+                com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfIdentify scroll=new com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfIdentify();
+                scroll.quantity(2);check(scroll.collect(h.belongings.backpack),"physical identify scroll");
+            }
+            r.party.refreshVision();return frost.image();
+        }
+        static void actual(CoopGeneratedRun r,int owner,boolean hard,boolean afterIdentify){
+            com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero recipient=r.party.heroes()[1-owner],
+                    creator=r.party.heroes()[owner];
+            com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff held=null;
+            for(com.shatteredpixel.shatteredpixeldungeon.items.Item i:recipient.belongings)
+                if(i instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff&&i.trueLevel()==3)
+                    held=(com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff)i;
+            check(held!=null&&r.party.ownerOf(held)==recipient&&r.party.ownerOf(held.wand())==recipient
+                    &&held.wand() instanceof com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfFrost
+                    &&held.levelKnown&&held.cursedKnown,"same real embedded item and physical examination reached exact recipient");
+            final com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff physical=held;
+            String ownerName=r.party.withKnowledgeView(creator,physical::name),peerName=r.party.withKnowledgeView(recipient,physical::name),
+                    ownerInfo=r.party.withKnowledgeView(creator,physical::info),peerInfo=r.party.withKnowledgeView(recipient,physical::info);
+            check(ownerName.equals(peerName)==(!hard||afterIdentify),"native wrapper name scoped to reader");
+            if(hard){
+                check(r.party.knowsType(creator,physical.wand().getClass())
+                        &&r.party.knowsType(recipient,physical.wand().getClass())==afterIdentify,"actual private owner discovery");
+                String nativeName=com.shatteredpixel.shatteredpixeldungeon.messages.Messages.get(physical.wand(),"name");
+                check(ownerInfo.contains(nativeName)&&(peerInfo.contains(nativeName)==afterIdentify),
+                        "native info never leaks unlearned embedded species or native stats");
+            }
+        }
+        static void verifyReceipt(Remote peer,boolean hard,String learned){
+            JsonValue target=staff(peer,3);
+            check(target.getBoolean("levelKnown")&&target.getBoolean("curseKnown")
+                    &&target.getBoolean("zapAllowed")!=hard&&target.getBoolean("identifyTargetAllowed")==hard
+                    &&target.getString("displayName").equals(learned)!=hard,
+                    "physical +3 staff retains real examination but private embedded identity only after genuine identification");
+            if(hard)check(target.get("zapAim").isNull(),"no unknown embedded aim/class-specific oracle");
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String mode=args[1];boolean hard=!"normal".equals(mode),read="read".equals(mode);
+            java.nio.file.Path path=Paths.get(args[2]);String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);AtomicReference<Throwable> failure=new AtomicReference<>();
+            AtomicReference<String> name=new AtomicReference<>();AtomicReference<Integer> image=new AtomicReference<>();
+            java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);
+            Thread authority=new Thread(()->{try{
+                CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-private-staff-"),"0.3.2fix1",1006);
+                try(CoopRoomStore store=new CoopRoomStore(path)){
+                    CoopGeneratedRun run;
+                    if(read){
+                        com.watabou.utils.Bundle saved=store.read();name.set(saved.getString("staff_name_fixture"));
+                        run=CoopGeneratedRun.restoreVisionDiagnostic(saved);actual(run,seat,true,false);
+                    }else{
+                        run=hard?CoopGeneratedRun.startVisionDiagnostic(123456789L,HeroClass.MAGE,HeroClass.MAGE):
+                                CoopGeneratedRun.start(123456789L,HeroClass.MAGE,HeroClass.MAGE);
+                        image.set(prepare(run,seat));
+                    }
+                    try(CoopGeneratedRun r=run){
+                        ready.countDown();server.serve(r);actual(r,seat,hard,read);
+                        if("write".equals(mode)){
+                            com.watabou.utils.Bundle saved=r.checkpoint();saved.put("staff_name_fixture",name.get());store.write(saved);
+                        }
+                    }
+                }
+            }catch(Throwable t){failure.set(t);ready.countDown();server.close();}},"private-staff-authority");authority.start();
+            try{
+                check(ready.await(60,java.util.concurrent.TimeUnit.SECONDS),"native staff fixture ready");
+                if(failure.get()!=null)throw new AssertionError("native staff fixture failed",failure.get());
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                    Remote owner=seat==0?a:b,peer=seat==0?b:a;
+                    await(()->stable(a,b),a,b);
+                    if(!read){
+                        JsonValue original=staff(owner,0),wand=PrivateKnowledgeNetworkSmoke.item(owner,image.get());
+                        check(original.getBoolean("zapAllowed")&&wand.getBoolean("levelKnown")&&wand.getBoolean("curseKnown"),
+                                "actual native starter staff known for its owner, candidate physically examined");
+                        if(hard)check(wand.get("knownType").isNull()&&!wand.getBoolean("zapAllowed"),
+                                "unknown canonical physical candidate remains unknown");
+                        int quote=-1;JsonValue offers=original.get("staffImbueOffers");
+                        for(int i=0;i<offers.size;i+=3)if(offers.getInt(i)==wand.getInt("handle")){
+                            quote=offers.getInt(i+1);check(offers.getInt(i+2)==(hard?Integer.MIN_VALUE:3),"native candidate quote scope");
+                        }
+                        check(quote>0,"actual physical private imbue quote");
+                        PrivateKnowledgeNetworkSmoke.act(a,b,seat,Kind.STAFF_IMBUE,original.getInt("handle"),quote);
+                        JsonValue imbued=staff(owner,3);name.set(imbued.getString("displayName"));
+                        check(imbued.getBoolean("zapAllowed")&&"ENEMY".equals(imbued.getString("zapAim")),
+                                "genuine completed native imbue learns for performing owner and grants native aim");
+                        PrivateKnowledgeNetworkSmoke.act(a,b,seat,Kind.UNEQUIP_ITEM,imbued.getInt("handle"),0);
+                        PrivateKnowledgeNetworkSmoke.transfer(a,b,seat,imbued.getInt("image"),1);
+                        verifyReceipt(peer,hard,name.get());
+                    }else{
+                        verifyReceipt(peer,true,name.get());
+                        JsonValue target=staff(peer,3),scroll=knownScroll(peer);int count=scroll.getInt("quantity");
+                        PrivateKnowledgeNetworkSmoke.act(a,b,1-seat,Kind.READ_TARGET_SCROLL,scroll.getInt("handle"),target.getInt("handle"));
+                        JsonValue identified=staff(peer,3);
+                        check(identified.getString("displayName").equals(name.get())&&identified.getBoolean("zapAllowed")
+                                &&"ENEMY".equals(identified.getString("zapAim"))&&!identified.getBoolean("identifyTargetAllowed")
+                                &&knownScroll(peer).getInt("quantity")==count-1,
+                                "actual receiver scroll consumes once and learns embedded class after fresh JVM");
+                        peer.close();await(()->owner.f().getBoolean("paused"),owner);
+                        try(Remote back=new Remote(server.port(),1-seat,seat==0?t1:t0)){
+                            await(()->back.f()!=null&&!back.f().getBoolean("paused"),owner,back);
+                            check(staff(back,3).getString("displayName").equals(name.get())&&staff(back,3).getBoolean("zapAllowed"),
+                                    "actual recipient reconnect retains newly learned type and exact staff");
+                        }
+                    }
+                    System.out.println("PASS actual private embedded native staff "+mode+" owner="+seat);
+                }
+            }finally{server.close();authority.join(10000);
+                if(failure.get()!=null)throw new AssertionError("native staff authority failed",failure.get());check(!authority.isAlive(),"authority stopped");}
+        }
+    }
+
 }

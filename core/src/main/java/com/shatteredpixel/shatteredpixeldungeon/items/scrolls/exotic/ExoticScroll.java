@@ -91,13 +91,13 @@ public abstract class ExoticScroll extends Scroll {
 	
 	@Override
 	public boolean isKnown() {
-		return anonymous || (handler != null && handler.isKnown( exoToReg.get(this.getClass()) ));
+		return anonymous || (handler != null && handler.isKnownFor(this,exoToReg.get(this.getClass())));
 	}
 	
 	@Override
 	public void setKnown() {
 		if (!isKnown()) {
-			handler.know(exoToReg.get(this.getClass()));
+			handler.knowFor(this,exoToReg.get(this.getClass()));
 			updateQuickslot();
 		}
 	}
@@ -115,7 +115,7 @@ public abstract class ExoticScroll extends Scroll {
 	//20 gold more than its none-exotic equivalent
     public int value() {
         Class<? extends Scroll> regular = exoToReg.get(getClass());
-        return Scroll.value(getClass(), quantity, handler != null && handler.isKnown(regular));
+        return Scroll.value(getClass(), quantity, handler != null && handler.isKnownFor(this,regular));
     }
 
 	@Override

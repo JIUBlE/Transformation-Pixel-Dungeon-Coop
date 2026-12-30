@@ -1103,6 +1103,7 @@ public final class CoopNativeScene extends PixelScene {
         if(own==null||mate==null||!"ACTIVE".equals(own.getString("life"))
                 ||"LOST".equals(mate.getString("life")))return "";
         int w=f.getInt("width"),a=own.getInt("cell"),b=mate.getInt("cell");
+        if(a<0||b<0)return "队友不在视野内";
         int dx=b%w-a%w,dy=b/w-a/w,d=Math.max(Math.abs(dx),Math.abs(dy));
         if(d<=1)return "就在身旁";
         String direction=(dx<0?"西":dx>0?"东":"")+(dy<0?"北":dy>0?"南":"");

@@ -905,15 +905,19 @@ public class Item implements Bundlable {
             Statistics.itemTypesDiscovered.add(getClass());
             if (!isIdentified()) Talent.onItemIdentified(owner,this);
         }
-        identify(false);
+        CoopParty p=CoopParty.active();
+        if(p!=null&&p.privateVision()&&owner!=null)p.withKnowledgeReader(owner,()->identify(false));
+        else identify(false);
     }
 
 	public Item identify( boolean byHero ) {
 
-		if (byHero && hero != null && hero.isAlive()){
+        CoopParty p=CoopParty.active();
+        Hero observer=p!=null&&p.privateVision()?p.knowledgeRecipient(this):hero;
+		if (byHero && observer != null && observer.isAlive()){
 			Catalog.setSeen(getClass());
 			Statistics.itemTypesDiscovered.add(getClass());
-			if (!isIdentified()) Talent.onItemIdentified(hero, this);
+			if (!isIdentified()) Talent.onItemIdentified(observer, this);
 		}
 
 		levelKnown = true;
@@ -968,6 +972,9 @@ public class Item implements Bundlable {
 	}
 
 	protected String infoWithDesc(String description) {
+        CoopParty p=CoopParty.active();
+        if(p!=null&&p.privateVision()&&p.hasPrivateTypeKnowledge(getClass())
+                &&!p.knowsType(p.knowledgeRecipient(this),getClass()))return description;
 		if (hero != null) {
 			Notes.CustomRecord note = Notes.findCustomRecord(customNoteID);
 			if (note != null) {

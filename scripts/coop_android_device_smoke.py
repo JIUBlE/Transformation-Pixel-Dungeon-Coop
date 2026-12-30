@@ -21,6 +21,28 @@ def stop(p):
         try:p.wait(timeout=10)
         except sp.TimeoutExpired:p.kill();p.wait()
 
+def read_device_proof(device, package, name):
+    # adb exec-out's host exit status does not reliably carry the remote cat
+    # status. In particular, a missing proof can look like a successful byte
+    # stream containing a shell error. First use the shell-v2 remote file test.
+    if name not in ("ready","done","gameplay.png"):
+        raise ValueError("unexpected proof path")
+    path="files/coop-device-smoke/"+name
+    present=device("shell","run-as",package,"test","-f",path,check=False)
+    if present.returncode!=0:
+        return None
+    result=device("exec-out","run-as",package,"cat",path,check=False)
+    if result.returncode!=0:
+        raise RuntimeError("could not read existing Android proof "+name)
+    return result.stdout
+
+def parse_receipt(name, data):
+    # Never print arbitrary adb output or instruments' arguments.
+    pattern=rb"[0-9]+,[0-9]+" if name=="ready" else rb"[01],[0-9]+,[0-9]+"
+    if not re.fullmatch(pattern,data.strip()):
+        raise AssertionError("malformed "+name+" proof, not a completed game observation")
+    return data.decode("ascii").strip()
+
 def main():
     p=argparse.ArgumentParser()
     for name in ("apk","test-apk","server","classpath","output"):p.add_argument("--"+name,type=Path,required=True)
@@ -54,8 +76,7 @@ def main():
             log=root/(name+".log");handle=log.open("wb");handles.append(handle);logs.append(log)
             return sp.Popen(cmd,cwd=cwd,env=child_env,stdout=handle,stderr=sp.STDOUT)
         def read_android(name):
-            r=device("exec-out","run-as",a.package,"cat","files/coop-device-smoke/"+name,check=False)
-            return r.stdout if r.returncode==0 else None
+            return read_device_proof(device,a.package,name)
         def signal_android(name):
             device("shell","run-as",a.package,"touch","files/coop-device-smoke/"+name)
         def wait_pair(name,deadline):
@@ -63,7 +84,7 @@ def main():
                 if any(proc.poll() is not None for proc in (server,peer,android)):
                     raise RuntimeError("actual client or authority exited before "+name)
                 x=read_android(name);y=desk/name
-                if x is not None and y.is_file():return x.decode("ascii").strip(),y.read_text().strip()
+                if x is not None and y.is_file():return parse_receipt(name,x),parse_receipt(name,y.read_bytes())
                 time.sleep(.25)
             raise RuntimeError("real two-client "+name+" timeout")
         try:
@@ -85,7 +106,7 @@ def main():
             android=launch([*adb,"shell","am","instrument","-w","-r","-e","seat",str(a.seat),"-e","port",str(port),
                             "-e","token",tokens[a.seat],a.package+".test/com.shatteredpixel.shatteredpixeldungeon.android.CoopDeviceInstrumentation"],ROOT,env,"android")
             start=wait_pair("ready",time.monotonic()+90)
-            if start[0]!=start[1]:raise AssertionError("different initial generated floor positions")
+            if start[0]!=start[1]:raise AssertionError("different initial generated floor positions (Android %s; desktop %s)"%start)
             signal_android("go");(desk/"go").touch()
             x,y=wait_pair("done",time.monotonic()+90)
             android_row=x.split(",");desktop_row=y.split(",")

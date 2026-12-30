@@ -2732,7 +2732,8 @@ public final class CoopNativeNetworkSmoke {
             check(sword.collect(h.belongings.backpack),"fixture physical identified sword");return sword;
         }
         private static CoopGeneratedRun fixture(boolean escrow)throws Exception{return fixture(escrow?0:-1,-1);}
-        private static CoopGeneratedRun fixture(int escrowSeat,int duelSeat)throws Exception{
+        private static CoopGeneratedRun fixture(int escrowSeat,int duelSeat)throws Exception{return fixture(escrowSeat,duelSeat,-1);}
+        private static CoopGeneratedRun fixture(int escrowSeat,int duelSeat,int privateLearner)throws Exception{
             CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-war-wire-"),"0.3.2fix1",1006);
             GamesInProgress.selectedClass=HeroClass.WARRIOR;Dungeon.seed=123456789L;Dungeon.daily=Dungeon.dailyReplay=false;Dungeon.customSeedText="";
             Dungeon.init();com.watabou.utils.Random.initCoopBase();
@@ -2746,7 +2747,7 @@ public final class CoopNativeNetworkSmoke {
             Level floor=Dungeon.newLevel();check(floor instanceof TowerBossLevel,"actual Tower boss level");
             TowerBossLevel tower=(TowerBossLevel)floor;Dungeon.installCoopInitialLevel(tower);
             Hero a=Dungeon.hero;b.viewDistance=tower.viewDistance;
-            CoopParty party=CoopParty.attach(tower,a,b,spawn(tower,a));
+            CoopParty party=CoopParty.attach(tower,a,b,spawn(tower,a),privateLearner>=0);
             Item sword0=sword(a,4),sword1=sword(b,5);
             ThrowingKnife knives=new ThrowingKnife();knives.quantity(3);knives.identify(false);knives.cursed=false;knives.cursedKnown=true;
             check(knives.collect(a.belongings.backpack),"actual missile stack");
@@ -2802,6 +2803,40 @@ public final class CoopNativeNetworkSmoke {
                 }
                 check(adjacent>=0&&!tower.adjacent(other.pos,boss),"controlled test original near and far positions");
                 requester.pos=adjacent;party.refreshVision();
+            }
+            if(privateLearner>=0){
+                Hero learner=party.heroes()[privateLearner],peer=party.heroes()[1-privateLearner];
+                com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand own=new com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfFrost();
+                com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand unknown=new com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfFrost();
+                own.level(3);unknown.level(3);
+                check(own.collect(learner.belongings.backpack)&&unknown.collect(peer.belongings.backpack),"real native physical wand for each commander");
+                own.identify(false);own.cursed=false;own.cursedKnown=true;
+                unknown.levelKnown=true;unknown.cursedKnown=true;unknown.curChargeKnown=true;unknown.cursed=false;
+                check(own.isIdentified()&&!unknown.isIdentified(),"physical examination alone cannot grant private type");
+                PrimordialHero mage=null;
+                for(Mob m:tower.mobs)if(m instanceof PrimordialHero&&((PrimordialHero)m).heroClass()==HeroClass.MAGE)mage=(PrimordialHero)m;
+                check(mage!=null&&battle.loans().rejection(peer,mage.id(),WarEquipmentLoans.Slot.WAND,unknown,1)==WarEquipmentLoans.Rejection.UNKNOWN,
+                        "unknown type rejected by actual native custody");
+                party.refreshVision();int exclusive=-1;
+                for(int c=0;c<tower.length();c++)if(tower.isBossArenaCell(c)&&tower.insideMap(c)&&tower.passable[c]&&!tower.pit[c]
+                        &&tower.traps.get(c)==null&&tower.plants.get(c)==null&&Actor.findChar(c)==null
+                        &&learner.fieldOfView[c]&&!peer.fieldOfView[c]){exclusive=c;break;}
+                if(exclusive<0){
+                    // Choose a genuine alternative arena position for this fixture's
+                    // observer; the other actor and both native FOV algorithms stay unchanged.
+                    for(int pos=0;pos<tower.length()&&exclusive<0;pos++)if(tower.isBossArenaCell(pos)&&tower.insideMap(pos)
+                            &&tower.passable[pos]&&!tower.pit[pos]&&tower.traps.get(pos)==null&&Actor.findChar(pos)==null){
+                        learner.pos=pos;tower.occupyCell(learner);party.refreshVision();
+                        for(int c=0;c<tower.length();c++)if(tower.isBossArenaCell(c)&&tower.insideMap(c)&&tower.passable[c]&&!tower.pit[c]
+                                &&tower.traps.get(c)==null&&tower.plants.get(c)==null&&Actor.findChar(c)==null
+                                &&learner.fieldOfView[c]&&!peer.fieldOfView[c]){exclusive=c;break;}
+                    }
+                }
+                check(exclusive>=0,"actual native War personal sight differs");
+                // Position only the actual native configured unit in the visible lane.
+                // Never write FOV bits, enemy identity or roster fields.
+                mage.pos=exclusive;tower.occupyCell(mage);party.refreshVision();
+                check(learner.fieldOfView[mage.pos]&&!peer.fieldOfView[mage.pos],"actual exclusive command unit");
             }
             return run;
         }
@@ -2956,15 +2991,45 @@ public final class CoopNativeNetworkSmoke {
             perform(a,b,seat,Kind.WAR_DUEL,boss,0,false);
             System.out.println("PASS native three-wave victory, actual adjacent authenticated duel start zero time and distant/replay denial seat "+seat);
         }
+        private static void privateCommand(Remote a,Remote b,int learner)throws Exception{
+            await(()->stable(a,b),a,b);Remote own=learner==0?a:b,peer=learner==0?b:a;
+            check(menu(own).getBoolean("command")&&menu(peer).getBoolean("command")
+                    &&menu(own).getInt("ownerId")==menu(peer).getInt("ownerId"),"actual explicit native commander leases");
+            JsonValue mage=unit(own,"MAGE");int id=mage.getInt("id"),cell=mage.getInt("cell");
+            check(own.f().getBoolean("privateVision")&&peer.f().getBoolean("privateVision")
+                    &&own.f().getString("personalFov").charAt(cell)=='1'&&peer.f().getString("personalFov").charAt(cell)=='0',
+                    "actual separate native personal sight");
+            for(JsonValue u:menu(peer).get("units"))check(u.getInt("id")!=id,"no hidden command unit in peer roster");
+            for(JsonValue u:peer.f().get("entities"))check(u.getInt("id")!=id,"no hidden command entity outside roster");
+            for(JsonValue q:menu(peer).get("offers"))check(q.getInt("unitId")!=id,"no hidden command capability");
+            int wand=item(own,"WandOfFrost",3).getInt("handle");
+            JsonValue loan=offer(own,Kind.WAR_LEND,id,wand);check(loan!=null,"known real wand can lend");
+            String label=loan.getString("name");int image=loan.getInt("image"),handle=loan.getInt("handle");
+            perform(a,b,1-learner,Kind.WAR_ORDER,id,cell,false);
+            perform(a,b,1-learner,Kind.WAR_LEND,handle,1,false);
+            perform(a,b,learner,Kind.WAR_LEND,handle,1,true);
+            check(item(own,"WandOfFrost",3)==null,"actual physical wand leaves inventory");
+            JsonValue ret=offer(own,Kind.WAR_RETURN_LOAN,id,-1);
+            check(ret!=null&&ret.getString("name").equals(label)&&ret.getInt("image")==image&&offer(peer,Kind.WAR_RETURN_LOAN,id,-1)==null,
+                    "unowned native held custody receipt retains exact owner's private name and randomized image");
+            perform(a,b,1-learner,Kind.WAR_RETURN_LOAN,ret.getInt("handle"),0,false);
+            perform(a,b,learner,Kind.WAR_RETURN_LOAN,ret.getInt("handle"),0,true);
+            check(item(own,"WandOfFrost",3)!=null&&handle(own,ret.getInt("handle"))==null,"native wand returned once to right owner");
+            System.out.println("PASS private native War roster/hidden command denial/known wand custody both clients learner "+learner);
+        }
         public static void main(String[] args)throws Exception{
+            int priv=args[0].startsWith("private")?Integer.parseInt(args[0].substring(7)):-1;
             boolean escrow=args[0].startsWith("escrow");int escrowOwner="escrow1".equals(args[0])?1:0;int duel=args[0].startsWith("duel")?Integer.parseInt(args[0].substring(4)):-1;
             String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
             CoopNativeServer server=new CoopNativeServer(0,t0,t1);AtomicReference<Throwable> failure=new AtomicReference<>();
-            Thread authority=new Thread(()->{try(CoopGeneratedRun run=fixture(escrow?escrowOwner:-1,duel)){server.serve(run);}
-                catch(Throwable e){failure.set(e);server.close();}},"native-war-test-authority");
+            java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);
+            Thread authority=new Thread(()->{try(CoopGeneratedRun run=fixture(escrow?escrowOwner:-1,duel,priv)){ready.countDown();server.serve(run);}
+                catch(Throwable e){failure.set(e);ready.countDown();server.close();}},"native-war-test-authority");
             authority.start();
+            check(ready.await(60,java.util.concurrent.TimeUnit.SECONDS),"native War fixture ready");
+            if(failure.get()!=null)throw new AssertionError("native War fixture failed",failure.get());
             try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
-                if(escrow)escrow(a,b,escrowOwner);else if(duel>=0)duel(a,b,duel);else command(a,b);
+                if(priv>=0)privateCommand(a,b,priv);else if(escrow)escrow(a,b,escrowOwner);else if(duel>=0)duel(a,b,duel);else command(a,b);
             }finally{
                 server.close();authority.join(10000);
                 check(!authority.isAlive(),"native authority stopped");

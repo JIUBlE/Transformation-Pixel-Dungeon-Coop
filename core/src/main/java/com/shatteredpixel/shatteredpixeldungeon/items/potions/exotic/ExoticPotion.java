@@ -94,13 +94,13 @@ public class ExoticPotion extends Potion {
 	
 	@Override
 	public boolean isKnown() {
-		return anonymous || (handler != null && handler.isKnown( exoToReg.get(this.getClass()) ));
+		return anonymous || (handler != null && handler.isKnownFor(this,exoToReg.get(this.getClass())));
 	}
 	
 	@Override
 	public void setKnown() {
 		if (!isKnown()) {
-			handler.know(exoToReg.get(this.getClass()));
+			handler.knowFor(this,exoToReg.get(this.getClass()));
 			updateQuickslot();
 		}
 	}
@@ -118,7 +118,7 @@ public class ExoticPotion extends Potion {
 	//20 gold more than its none-exotic equivalent
     public int value() {
         Class<? extends Potion> regular = exoToReg.get(getClass());
-        return Potion.value(getClass(), quantity, handler != null && handler.isKnown(regular));
+        return Potion.value(getClass(), quantity, handler != null && handler.isKnownFor(this,regular));
     }
 
 	@Override

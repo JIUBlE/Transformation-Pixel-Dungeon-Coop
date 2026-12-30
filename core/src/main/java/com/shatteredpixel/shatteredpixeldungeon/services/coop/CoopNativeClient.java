@@ -60,6 +60,8 @@ public final class CoopNativeClient implements AutoCloseable {
                     validateFrame(p,slot);
                     boolean full="snapshot".equals(type);
                     if(latest!=null){
+                        if(p.getBoolean("privateVision")!=latest.getBoolean("privateVision"))
+                            throw new IllegalArgumentException("room vision policy changed");
                         long generation=p.getLong("floorGeneration"),prevGeneration=latest.getLong("floorGeneration");
                         boolean same=p.getString("stream").equals(latest.getString("stream"));
                         long revision=p.getLong("revision"),prev=latest.getLong("revision");
@@ -171,10 +173,15 @@ public final class CoopNativeClient implements AutoCloseable {
             String mask=p.getString(field);
             if(mask.length()!=w*h||!mask.matches("[01]*"))throw new IllegalArgumentException("map mask");
         }
+        JsonValue visionPolicy=p.get("privateVision");
+        if(visionPolicy==null||!visionPolicy.isBoolean())throw new IllegalArgumentException("immutable vision policy");
+        boolean privateVision=visionPolicy.asBoolean();
         String teamMask=p.getString("teamFov"),personalMask=p.getString("personalFov");
         if(!teamMask.equals(p.getString("renderFov")))throw new IllegalArgumentException("normal shared render mask");
         for(int cell=0;cell<personalMask.length();cell++)if(personalMask.charAt(cell)=='1'&&teamMask.charAt(cell)!='1')
             throw new IllegalArgumentException("personal view outside shared native vision");
+        if(privateVision&&!p.getBoolean("spectator")&&!personalMask.equals(teamMask))
+            throw new IllegalArgumentException("private recipient mask");
         JsonValue clues=p.get("disarmClues");
         if(clues==null||!clues.isArray()||clues.size>w*h)throw new IllegalArgumentException("private disarm clues");
         long priorClue=-1;
@@ -279,6 +286,25 @@ public final class CoopNativeClient implements AutoCloseable {
         if(!p.get("entities").isArray()||!p.get("inventory").isArray()||!p.get("heaps").isArray()
                 ||!p.get("shopOffers").isArray()||!p.get("shopSales").isArray()||!p.get("event").isObject())
             throw new IllegalArgumentException("frame collections");
+        if(privateVision){
+            JsonValue event=p.get("event");
+            int actor=event.getInt("actorId"),from=event.getInt("from"),to=event.getInt("to"),
+                    target=event.getInt("targetId"),targetCell=event.getInt("targetCell");
+            if(actor==0&&(from!=-1||to!=-1||target!=-1||targetCell!=-1))
+                throw new IllegalArgumentException("hidden event geometry");
+            if(from< -1||from>=w*h||to< -1||to>=w*h||targetCell< -1||targetCell>=w*h
+                    ||targetCell>=0&&teamMask.charAt(targetCell)!='1')
+                throw new IllegalArgumentException("private event geometry");
+            for(JsonValue point:event.get("castTrace")){
+                int cell=point.asInt();
+                if(cell<0||cell>=w*h||teamMask.charAt(cell)!='1')throw new IllegalArgumentException("private trace");
+            }
+            if(target>0){
+                boolean found=false;
+                for(JsonValue e:p.get("entities"))if(e.getInt("id")==target&&e.getInt("cell")>=0)found=true;
+                if(!found)throw new IllegalArgumentException("hidden event target");
+            }
+        }
         JsonValue theftOutcome=p.get("event").get("shopTheftResult");
         if(theftOutcome==null||!theftOutcome.isLong()||theftOutcome.asLong()<0||theftOutcome.asLong()>2
                 ||theftOutcome.asLong()>0&&(!"STEAL_OFFER".equals(p.get("event").getString("kind",""))
@@ -543,6 +569,18 @@ public final class CoopNativeClient implements AutoCloseable {
         if(!truncated.asBoolean()&&!rowIcons.equals(iconIds))throw new IllegalArgumentException("missing owner buff detail");
         java.util.HashSet<Integer> visibleCloneOwners=new java.util.HashSet<>();
         for(JsonValue entity:p.get("entities")){
+            if(privateVision){
+                int member=entity.getInt("slot"),cell=entity.getInt("cell");
+                if(member==slot){if(cell<0||cell>=teamMask.length())throw new IllegalArgumentException("private own actor cell");}
+                else if(member==1-slot&&cell==-1){
+                    if(entity.getInt("heroStrength")!=-1||entity.getInt("armorTier")!=-1||entity.getInt("hunger")!=-1
+                            ||!entity.get("recoveryKind").isNull()||entity.getLong("rescueActionId")!=0
+                            ||entity.get("buffs").size!=0||entity.getInt("soulMarkOwners")!=0||entity.getInt("runeMarkOwners")!=0
+                            ||entity.getInt("fixMarkOwners")!=0)
+                        throw new IllegalArgumentException("concealed partner details");
+                }else if(cell<0||cell>=teamMask.length()||teamMask.charAt(cell)!='1')
+                    throw new IllegalArgumentException("hidden native entity");
+            }
             JsonValue shield=entity.get("shield");
             if(shield==null||!shield.isLong()||shield.asLong()<0||shield.asLong()>Integer.MAX_VALUE)throw new IllegalArgumentException("shield projection");
             JsonValue markMask=entity.get("soulMarkOwners");

@@ -42,7 +42,7 @@ public class PotionOfStormClouds extends ExoticPotion {
 
 		splash( cell );
 		if (Dungeon.level.heroFOV[cell]) {
-			identify();
+			identifyVisibleShatter(cell);
 
 			Sample.INSTANCE.play( Assets.Sounds.SHATTER );
 			Sample.INSTANCE.play( Assets.Sounds.GAS );

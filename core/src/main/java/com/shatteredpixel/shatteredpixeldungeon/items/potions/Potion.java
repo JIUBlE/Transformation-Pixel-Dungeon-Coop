@@ -713,8 +713,9 @@ public class Potion extends Item {
 			Dungeon.level.onHeroConsumableUsed(hero, this);
 		}
 		hero.busy();
-		apply( hero );
         com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty room=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        if(room!=null&&room.privateVision())room.withKnowledgeReader(hero,()->apply(hero));
+        else apply(hero);
         if(room!=null&&(getClass()==PotionOfStrength.class
                 ||getClass()==com.shatteredpixel.shatteredpixeldungeon.items.potions.elixirs.ElixirOfMight.class))
             room.recordStrengthDose(hero,consumed);
@@ -790,6 +791,16 @@ public class Potion extends Item {
 			super.cast(user, dst);
 	}
 	
+    /** Native shatter has already reached its original visual identification
+     * branch. Hard rooms award it only to genuine active observers. */
+    protected final void identifyVisibleShatter(int cell){
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty party=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        if(party==null||!party.privateVision()){identify();return;}
+        for(Hero witness:party.heroes())if(!party.incapacitated(witness)&&witness.isAlive()
+                &&witness.fieldOfView!=null&&cell>=0&&cell<witness.fieldOfView.length&&witness.fieldOfView[cell])
+            party.withKnowledgeReader(witness,()->identify());
+    }
+
 	public boolean isKnown() {
 		return anonymous || (handler != null && handler.isKnown( this ));
 	}
@@ -801,7 +812,9 @@ public class Potion extends Item {
 				updateQuickslot();
 			}
 			
-			if (Dungeon.hero.isAlive()) {
+            com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty p=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+            Hero observer=p!=null&&p.privateVision()?p.knowledgeRecipient(this):Dungeon.hero;
+			if (observer!=null && observer.isAlive()) {
 				Catalog.setSeen(getClass());
 				Statistics.itemTypesDiscovered.add(getClass());
 			}
@@ -833,9 +846,11 @@ public class Potion extends Item {
 	public String desc() {
 		if (!isKnown()) return Messages.get(this, "unknown_desc");
 		String desc = super.desc();
-		if (Dungeon.hero != null && (Dungeon.hero.heroClass == HeroClass.FRIAR
-				|| Dungeon.hero.subClass.is(HeroSubClass.ALCHEMIST))) {
-			String key = Dungeon.hero.subClass.is(HeroSubClass.ALCHEMIST) ? "alchemist_desc" : "friar_desc";
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty p=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        Hero observer=p!=null&&p.privateVision()?p.knowledgeRecipient(this):Dungeon.hero;
+		if (observer != null && (observer.heroClass == HeroClass.FRIAR
+				|| observer.subClass.is(HeroSubClass.ALCHEMIST))) {
+			String key = observer.subClass.is(HeroSubClass.ALCHEMIST) ? "alchemist_desc" : "friar_desc";
 			if (Messages.canget(getClass(), key)) desc += "\n\n" + Messages.get(this, key);
 		}
 		return desc;

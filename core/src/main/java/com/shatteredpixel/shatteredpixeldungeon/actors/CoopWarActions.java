@@ -89,7 +89,8 @@ public final class CoopWarActions {
         WarBattleController command=WarCommander.source(owner);
         if(command!=null&&command.liveOwner()!=null)return command;
         // A formal duel has released the lease. Do not disclose a not-yet-seen boss.
-        for(Mob mob:Dungeon.level.mobs)if(mob instanceof WarKnight&&shown(owner.fieldOfView,mob.pos)){
+        for(Mob mob:Dungeon.level.mobs)if(mob instanceof WarKnight&&shown(owner.fieldOfView,mob.pos)
+                &&(!party.privateVision()||mob.invisible==0)){
             WarBattleController b=((WarKnight)mob).controller();
             if(b!=null&&b.liveOwner()==mob)return b;
         }
@@ -99,22 +100,28 @@ public final class CoopWarActions {
         Char ch=Actor.findCharById(id);
         return ch instanceof PrimordialHero&&battle!=null&&battle.controls((PrimordialHero)ch)?(PrimordialHero)ch:null;
     }
+    private boolean visibleUnit(Hero h,PrimordialHero u){
+        return u!=null&&shown(h.fieldOfView,u.pos)&&(!party.privateVision()
+                ||u.invisible==0&&u.isVisibleEnemyForHero());
+    }
     private boolean start(WarBattleController b){return b.phase()==WarBattleRules.Phase.PREPARATION||b.phase()==WarBattleRules.Phase.WAVE_BREAK;}
     private boolean duel(Hero h,WarBattleController b){
         WarKnight boss=b==null?null:b.liveOwner();
         return eligible(h)&&boss!=null&&b.phase()==WarBattleRules.Phase.DUEL_READY
-                &&shown(h.fieldOfView,boss.pos)&&Dungeon.level.adjacent(h.pos,boss.pos)&&boss.canInteract(h);
+                &&shown(h.fieldOfView,boss.pos)&&(!party.privateVision()||boss.invisible==0)
+                &&Dungeon.level.adjacent(h.pos,boss.pos)&&boss.canInteract(h);
     }
     private boolean orderCell(Hero h,WarBattleController b,int id,int cell){
         PrimordialHero u=unit(b,id);
-        return u!=null&&shown(h.fieldOfView,u.pos)&&shown(h.fieldOfView,cell)&&Dungeon.level.insideMap(cell);
+        return visibleUnit(h,u)&&shown(h.fieldOfView,cell)&&Dungeon.level.insideMap(cell);
     }
     private Offer offer(Hero owner,Kind action,Item item,int itemHandle,long custody,
                         WarBattleController battle,int unit,WarEquipmentLoans.Slot slot){
-        Offer next=new Offer(0,owner,action,item,itemHandle,custody,battle,unit,slot,party.floorGeneration());
+        Offer next=party.withKnowledgeView(owner,()->new Offer(0,owner,action,item,itemHandle,custody,battle,unit,slot,party.floorGeneration()));
         int id=0;for(Offer old:current.values())if(old.same(next)){id=old.handle;break;}
         if(id==0)id=party.itemAccess().allocatePrivateHandle();
-        return new Offer(id,owner,action,item,itemHandle,custody,battle,unit,slot,party.floorGeneration());
+        final int capability=id;
+        return party.withKnowledgeView(owner,()->new Offer(capability,owner,action,item,itemHandle,custody,battle,unit,slot,party.floorGeneration()));
     }
 
     /** Builds current capabilities using only this seat's actual physical objects.
@@ -129,7 +136,7 @@ public final class CoopWarActions {
             for(Mob mob:Dungeon.level.mobs)if(mob instanceof PrimordialHero&&b.controls((PrimordialHero)mob)){
                 PrimordialHero u=(PrimordialHero)mob;
                 // Commanders own the shared native army. Only currently disclosed cells/targets enter the menu.
-                if(!shown(owner.fieldOfView,u.pos))continue;
+                if(!visibleUnit(owner,u))continue;
                 units.add(new Unit(u,b,owner.fieldOfView));
                 if(command&&b.loans().canConfigure(owner,u.id())){
                     for(WarEquipmentLoans.Slot slot:WarEquipmentLoans.slots(u.heroClass())){
@@ -171,7 +178,8 @@ public final class CoopWarActions {
         if(kind==Kind.WAR_CLAIM_RETURN)return q==0&&!WarCommander.protects(h)&&!h.belongings.lostInventory()
                 &&party.warReturnItem(h,o.custodyId)==o.item;
         if(b==null||b!=o.battle||!b.canCommand(h)||b.phase()!=o.phase||b.waveIndex()!=o.wave
-                ||unit(b,o.unitId)==null||!b.loans().canConfigure(h,o.unitId))return false;
+                ||unit(b,o.unitId)==null||!b.loans().canConfigure(h,o.unitId)
+                ||party.privateVision()&&!visibleUnit(h,unit(b,o.unitId)))return false;
         if(kind==Kind.WAR_LEND)return q>0&&q<=o.quantity&&o.itemHandle>0
                 &&o.itemHandle==party.itemAccess().inventoryHandle(o.item,h,party.slotOf(h))
                 &&b.loans().rejection(h,o.unitId,o.loanSlot,o.item,q)==null;

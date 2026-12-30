@@ -306,7 +306,9 @@ public abstract class Scroll extends Item {
 				updateQuickslot();
 			}
 			
-			if (Dungeon.hero.isAlive()) {
+            com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty p=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+            Hero observer=p!=null&&p.privateVision()?p.knowledgeRecipient(this):Dungeon.hero;
+			if (observer!=null && observer.isAlive()) {
 				Catalog.setSeen(getClass());
 				Statistics.itemTypesDiscovered.add(getClass());
 			}
@@ -338,10 +340,12 @@ public abstract class Scroll extends Item {
 	public String desc() {
 		if (!isKnown()) return Messages.get(this, "unknown_desc");
 		String desc = super.desc();
-		if (Dungeon.hero != null && (Dungeon.hero.heroClass == HeroClass.DM400
-				|| Dungeon.hero.subClass.is(HeroSubClass.AT400) || Dungeon.hero.subClass.is(HeroSubClass.AU400))) {
-			String key = Dungeon.hero.subClass.is(HeroSubClass.AT400) ? "at400_desc"
-					: Dungeon.hero.subClass.is(HeroSubClass.AU400) ? "au400_desc" : "dm400_desc";
+        com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty p=com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty.active();
+        Hero observer=p!=null&&p.privateVision()?p.knowledgeRecipient(this):Dungeon.hero;
+		if (observer != null && (observer.heroClass == HeroClass.DM400
+				|| observer.subClass.is(HeroSubClass.AT400) || observer.subClass.is(HeroSubClass.AU400))) {
+			String key = observer.subClass.is(HeroSubClass.AT400) ? "at400_desc"
+					: observer.subClass.is(HeroSubClass.AU400) ? "au400_desc" : "dm400_desc";
 			if (Messages.canget(getClass(), key)) desc += "\n\n" + Messages.get(this, key);
 		}
 		return desc;

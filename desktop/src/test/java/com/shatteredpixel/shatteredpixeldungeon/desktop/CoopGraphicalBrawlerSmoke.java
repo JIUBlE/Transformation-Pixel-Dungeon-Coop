@@ -1659,4 +1659,136 @@ public final class CoopGraphicalBrawlerSmoke {
             },config);
         }
     }
+
+    /** Independent actual GL viewers on precisely the same native TCP fixture.
+     * The proof file is generated test-process truth, never production wire data. */
+    public static final class PrivateKnowledgeGraphicalSmoke {
+        static final String PROOF="private-vision-proof";
+        static void authority(Path path,int learner,boolean hard)throws Exception{
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),path,"0.3.2fix1",1006);
+            try(CoopGeneratedRun r=CoopTalismanNetworkSmoke.PrivateKnowledgeGraphicalFixture.start(hard);
+                CoopNativeServer server=new CoopNativeServer(0,System.getenv("TPD_NATIVE_SLOT0_TOKEN"),System.getenv("TPD_NATIVE_SLOT1_TOKEN"))){
+                int[] proof=CoopTalismanNetworkSmoke.PrivateKnowledgeGraphicalFixture.prepare(r,learner);
+                StringBuilder words=new StringBuilder();for(int n:proof){if(words.length()>0)words.append(' ');words.append(n);}
+                marker(path.getParent(),PROOF,words.toString());
+                System.out.println("native authority listening on 127.0.0.1:"+server.port()+" (loopback plaintext)");
+                server.serve(r);
+            }
+        }
+        static boolean menuTitle(WndOptions menu,String title){
+            for(com.watabou.noosa.Gizmo g:menu.members)
+                if(g instanceof com.shatteredpixel.shatteredpixeldungeon.ui.RenderedTextBlock
+                        &&title.equals(((com.shatteredpixel.shatteredpixeldungeon.ui.RenderedTextBlock)g).text()))return true;
+            return false;
+        }
+        static void map(CoopNativeScene scene,JsonValue f,int cell,int actor,boolean visible)throws Exception{
+            int left=field("left").getInt(scene),top=field("top").getInt(scene),
+                    cols=field("cols").getInt(scene),rows=field("rows").getInt(scene),w=f.getInt("width");
+            int x=cell%w-left,y=cell/w-top;
+            check(x>=0&&x<cols&&y>=0&&y<rows,"actual private comparison target within both GL viewports");
+            java.util.Map<?,?> drawn=(java.util.Map<?,?>)field("drawn").get(scene);
+            check(drawn.containsKey(actor)==visible,"actual rendered original Rat sprite filtered by recipient sight");
+            float sx=field("originX").getInt(scene)+x*16,sy=field("originY").getInt(scene)+y*16;
+            boolean tile=false;
+            com.watabou.noosa.Group map=(com.watabou.noosa.Group)field("map").get(scene);
+            for(com.watabou.noosa.Gizmo g:map.members)if(g instanceof com.watabou.noosa.Image){
+                com.watabou.noosa.Image im=(com.watabou.noosa.Image)g;
+                if(Math.abs(im.x-sx)<.001f&&Math.abs(im.y-sy)<.001f)tile=true;
+            }
+            check(tile==visible,"actual mapped tile drawable present only in disclosed map");
+        }
+        public static void main(String[] args)throws Exception{
+            if("authority".equals(args[0])){authority(Paths.get(args[1]),Integer.parseInt(args[2]),Boolean.parseBoolean(args[3]));return;}
+            int port=Integer.parseInt(args[0]),slot=Integer.parseInt(args[1]),learner=Integer.parseInt(args[3]);
+            boolean hard=Boolean.parseBoolean(args[4]),own=slot==learner;
+            Path root=Paths.get(args[2]),profile=root.resolve("profile-"+slot);java.nio.file.Files.createDirectories(profile);
+            String[] words=new String(java.nio.file.Files.readAllBytes(root.resolve(PROOF)),java.nio.charset.StandardCharsets.UTF_8).trim().split("\\s+");
+            int[] proof=new int[words.length];for(int i=0;i<words.length;i++)proof[i]=Integer.parseInt(words[i]);
+            check(proof.length==5,"exact native test fixture");
+            String token=System.getenv("TPD_GRAPHICAL_TEST_TOKEN");check(token!=null&&token.matches("[0-9a-f]{64}"),"ephemeral graphical token");
+            String base=profile.toAbsolutePath()+File.separator;Game.version="0.3.2fix1";Game.versionCode=1006;
+            SPDSettings.set(new Lwjgl3Preferences(new Lwjgl3FileHandle(base+SPDSettings.DEFAULT_PREFS_FILE,Files.FileType.Absolute)));
+            SPDSettings.scale(2);
+            FileUtils.setDefaultFileProperties(Files.FileType.Absolute,base);
+            Lwjgl3ApplicationConfiguration config=new Lwjgl3ApplicationConfiguration();config.setTitle("Coop private diagnostics seat "+slot);
+            config.setWindowedMode(1200,900);config.setPreferencesConfig(base,Files.FileType.Absolute);config.disableAudio(true);config.setForegroundFPS(30);
+            Field pending=field("pending");
+            new Lwjgl3Application(new ShatteredPixelDungeon(new DesktopPlatformSupport(){@Override public void updateSystemUI(){}}){
+                final long deadline=System.nanoTime()+120_000_000_000L;
+                int phase=0,frames=0;String initialName;
+                void next(int p){phase=p;frames=0;}
+                @Override public void create(){super.create();CoopNativeScene.connect("127.0.0.1",port,"",slot,token);}
+                @Override public void render(){
+                    super.render();
+                    try{
+                        check(System.nanoTime()<deadline,"private GL timeout seat="+slot+" phase="+phase);
+                        if(phase==99){if(java.nio.file.Files.exists(root.resolve("stop")))com.badlogic.gdx.Gdx.app.exit();return;}
+                        if(!(Game.scene() instanceof CoopNativeScene))return;
+                        CoopNativeScene scene=(CoopNativeScene)Game.scene();JsonValue f=scene.frame();
+                        if(f==null||f.getBoolean("paused"))return;
+                        CoopNativeClient client=(CoopNativeClient)field("client").get(scene);JsonValue latest=client.latest();
+                        boolean synced=client.ready()&&latest!=null&&latest.getLong("revision")==f.getLong("revision")&&pending.getLong(scene)<0;
+                        boolean ready=synced&&f.getInt("dueSlot")==slot;
+                        String prefix="game-D1-private-"+learner+"-"+hard+"-";
+                        if(phase==0&&synced){
+                            if(++frames<5)return;
+                            JsonValue vial=CoopTalismanNetworkSmoke.PrivateKnowledgeGraphicalFixture.verify(f,slot,learner,hard,proof);
+                            check(vial.getInt("quickSlot")==2,"actual owner vial quickslot");
+                            map(scene,f,proof[2],proof[3],own||!hard);
+                            check(rendered(),"actual private/shared graphical framebuffer");capture(root,prefix+"map-seat-"+slot);
+                            initialName=vial.getString("displayName");
+                            gesture(button(scene,"背包"),"onClick");window(scene,WndCoopNativeItems.class).openHandle(vial.getInt("handle"));
+                            next(1);return;
+                        }
+                        if(phase==1&&synced){
+                            WndOptions menu=window(scene,WndOptions.class);
+                            if(++frames<5)return;
+                            check(menuTitle(menu,initialName),"native bag menu uses exactly recipient's identified or unknown name");
+                            boolean drink=false;
+                            for(com.shatteredpixel.shatteredpixeldungeon.ui.Button b:menu.agentMinCliOptionButtons()){
+                                if("饮用".equals(b.agentMinControlText()))drink=true;
+                                check(!b.agentMinControlText().contains("龙息"),"unknown/native vial menu has no unrelated type-specific option");
+                            }
+                            check(drink&&rendered(),"actual drink menu control and GL framebuffer");
+                            capture(root,prefix+"menu-seat-"+slot);marker(root,"private-menu-"+slot,"ok");next(2);return;
+                        }
+                        if(phase==2&&both(root,"private-menu")&&synced){
+                            if(own){window(scene,WndOptions.class).hide();window(scene,WndCoopNativeItems.class).hide();next(4);return;}
+                            if(!ready)return;
+                            choose(scene,"饮用");next(3);return;
+                        }
+                        if(phase==3&&ready){
+                            WndOptions confirmation=window(scene,WndOptions.class);
+                            check(menuTitle(confirmation,"饮用药水"),"actual native potion confirmation");
+                            choose(scene,"饮用");next(4);return;
+                        }
+                        if(phase==4&&synced){
+                            if(own){
+                                if(!java.nio.file.Files.exists(root.resolve("private-action-"+(1-slot)))){
+                                    if(ready)check(scene.send(Kind.WAIT,-1,0),"actual owner lets peer take native turn");
+                                    return;
+                                }
+                            }else{
+                                JsonValue pot=null;for(JsonValue i:f.get("inventory"))if(i.getInt("image")==proof[4])pot=i;
+                                if(pot==null||pot.getInt("quantity")!=1||!"PotionOfHaste".equals(pot.getString("knownType","")))return;
+                                check(!hard||!initialName.equals(pot.getString("displayName")),"actual private discovery changes learner label only after drinking");
+                                check(hard||initialName.equals(pot.getString("displayName")),"normal preexisting shared discovery name unchanged");
+                                marker(root,"private-action-"+slot,"ok");
+                            }
+                            check(hero(f,slot).getInt("cell")==proof[own?0:1]&&hero(f,1-slot).getInt("cell")==(!hard?proof[own?1:0]:-1),
+                                    "actual native learning leaves personal fog/positions intact");
+                            marker(root,"private-done-"+slot,"ok");next(5);return;
+                        }
+                        if(phase==5&&both(root,"private-done")&&client.rttMillis()>=0){
+                            marker(root,"seat-"+slot+".done",f.getString("stream")+" "+hero(f,0).getInt("cell")+" "+
+                                    hero(f,1).getInt("cell")+" "+slot+" "+f.getLong("revision")+" "+client.rttMillis());
+                            System.out.println("PASS actual GL private/shared view, private known/unknown native item menu and native peer drinking seat="+slot+" hard="+hard);
+                            next(99);
+                        }
+                    }catch(Throwable e){e.printStackTrace();System.exit(2);}
+                }
+            },config);
+        }
+    }
+
 }

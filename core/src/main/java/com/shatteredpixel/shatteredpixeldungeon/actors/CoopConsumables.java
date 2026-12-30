@@ -131,7 +131,9 @@ final class CoopConsumables {
         return portable(h,item)&&CoopEquipment.upgradeTarget(h,item);
     }
     static boolean identifyTarget(Hero h,Item item) {
-        return portable(h,item)&&!item.isIdentified();
+        return portable(h,item)&&(!item.isIdentified()
+                ||item instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff
+                &&((com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff)item).coopUnknownEmbeddedWand(h));
     }
     static boolean removeCurseTarget(Hero h,Item item) {
         return portable(h,item)&&ScrollOfRemoveCurse.uncursable(h,item);

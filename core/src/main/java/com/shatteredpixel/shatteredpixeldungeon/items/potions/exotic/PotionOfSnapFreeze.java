@@ -43,7 +43,7 @@ public class PotionOfSnapFreeze extends ExoticPotion {
 
 		splash( cell );
 		if (Dungeon.level.heroFOV[cell]) {
-			identify();
+			identifyVisibleShatter(cell);
 
 			Sample.INSTANCE.play( Assets.Sounds.SHATTER );
 		}

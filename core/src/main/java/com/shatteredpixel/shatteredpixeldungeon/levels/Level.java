@@ -2485,6 +2485,10 @@ public abstract class Level implements Bundlable {
                     }
                     continue;
                 }
+                // Primordial troops are shared unowned objective actors, not
+                // either seat's owned scout. Hard vision must not give seat zero
+                // their native solo omniscience while the other seat sees normally.
+                if (party != null && party.privateVision() && m instanceof PrimordialHero) continue;
                 if (c != Dungeon.hero) continue;
 				if (!m.isAlive() || m.pos < 0 || m.pos >= length()) {
 					continue;
