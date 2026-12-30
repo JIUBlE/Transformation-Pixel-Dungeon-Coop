@@ -1,14 +1,14 @@
-name: Isolated native Tower construction diagnostic (not release)
+name: Isolated native Tower chaos diagnostic (not release)
 on:
   push:
     branches:
-      - coop/v88-construction-ci
+      - coop/v89-chaos-ci
   workflow_dispatch:
 
 permissions:
   contents: read
 jobs:
-  tower-construction:
+  tower-chaos:
     runs-on: ubuntu-22.04
     timeout-minutes: 25
     steps:
@@ -21,5 +21,5 @@ jobs:
           java-version: '17'
       - name: Privacy check
         run: python3 scripts/privacy_guard.py --revision HEAD
-      - name: Java compile, encoding, native dual-seat warning, impact and exact restore
-        run: bash ./gradlew :core:verifyMessageEncoding :core:test --tests '*MessageEncodingRegressionTest' :core:runCoopTowerConstructionSmoke --configure-on-demand --no-problems-report --console=plain --no-daemon
+      - name: Java compile, encoding, actual chaos event matrix and dual authenticated clients
+        run: bash ./gradlew :core:verifyMessageEncoding :core:test --tests '*MessageEncodingRegressionTest' :core:runCoopTowerChaosSmoke --configure-on-demand --no-problems-report --console=plain --no-daemon

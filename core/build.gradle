@@ -4172,3 +4172,45 @@ tasks.register('runCoopTowerConstructionSmoke') {
     }
 }
 tasks.named('runCoopNativeWarEntrySmoke') { dependsOn tasks.named('runCoopTowerConstructionSmoke') }
+
+/** Genuine native CHAOS atmosphere: shared half-clock and original event
+ * effects, private physical casting/forecast and exact storage. Gate unchanged;
+ * negative FURY additional cursed attack effects are not claimed. */
+tasks.register('runCoopTowerChaosSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        def runActor = { String mode, String event, String positive, String first, File room ->
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopConsumableSmoke$TowerChaosSmoke'
+                workingDir = rootProject.projectDir
+                args mode, event, positive, first, room.absolutePath
+                systemProperty 'file.encoding','UTF-8'
+            }
+        }
+        ['TALENT','SPAWNING','FORESIGHT','FURY'].eachWithIndex { event, index ->
+            ['true','false'].eachWithIndex { positive, rewardIndex ->
+                def room = java.nio.file.Files.createTempDirectory('tpd-chaos-room-').toFile()
+                try {
+                    ['write','read'].each { phase -> runActor(phase,event,positive,((index+rewardIndex)%2).toString(),room) }
+                } finally { delete room }
+            }
+        }
+        def room = java.nio.file.Files.createTempDirectory('tpd-chaos-resolved-').toFile()
+        try {
+            ['resolved-write','resolved-read'].each { phase -> runActor(phase,'FORESIGHT','true','1',room) }
+            ['revisit','downed'].each { phase -> runActor(phase,'FORESIGHT','true','0',room) }
+        } finally { delete room }
+        ['0','1'].each { first ->
+            javaexec {
+                classpath = sourceSets.test.runtimeClasspath
+                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke$TowerChaosNetworkSmoke'
+                workingDir = rootProject.projectDir
+                args first
+                systemProperty 'file.encoding','UTF-8'
+            }
+        }
+    }
+}
+tasks.named('runCoopNativeWarEntrySmoke') { dependsOn tasks.named('runCoopTowerChaosSmoke') }

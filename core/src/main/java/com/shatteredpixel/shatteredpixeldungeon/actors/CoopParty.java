@@ -739,6 +739,7 @@ public final class CoopParty implements AutoCloseable {
         Actor.add(companion);
         installed = party;
         try {
+            com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ChaosMagicEnergy.syncForCurrentFloor();
             party.refreshVision();
         } catch (RuntimeException | Error failure) {
             party.close();
@@ -1222,6 +1223,7 @@ public final class CoopParty implements AutoCloseable {
         lastThreat = Float.NEGATIVE_INFINITY;
         inputs.changeMode(CoopActorInputs.Mode.EXPLORATION);
         inputs.invalidateWorldInput();
+        com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ChaosMagicEnergy.syncForCurrentFloor();
         refreshVision();
         if(ascending())ascent.onArrive();
     }
@@ -2006,7 +2008,10 @@ public final class CoopParty implements AutoCloseable {
             Item item=quickSlotItem(h,cell);
             return item!=null&&item.getClass()==EtherealChains.class&&((EtherealChains)item).canCastForCoop(h,quantity);
         }
-        if(kind==Kind.ZAP_WAND)return Dungeon.branch==0 && CoopWands.canZap(this,h,cell,quantity);
+        if(kind==Kind.ZAP_WAND)return (Dungeon.branch==0
+                || Dungeon.branch==com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerLevel.BRANCH
+                && com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerChaosController.active()!=null)
+                && CoopWands.canZap(this,h,cell,quantity);
         if(kind==Kind.THROW_SHURIKEN)return Dungeon.branch==0&&CoopBows.canThrowShuriken(this,h,cell,quantity);
         if(kind==Kind.SHOOT_BOW)return Dungeon.branch==0 && CoopBows.canShoot(this,h,cell,quantity);
         if(kind==Kind.SHOOT_TATTEKI)return Dungeon.branch==0&&CoopBows.canShootTatteki(this,h,cell,quantity);
