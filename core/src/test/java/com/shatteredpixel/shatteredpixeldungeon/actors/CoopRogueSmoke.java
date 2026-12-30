@@ -4656,26 +4656,44 @@ public final class CoopRogueSmoke {
                     &&Actor.findChar(actor.pos)==actor&&owner.pos==ownerPos&&peer.pos==peerPos&&actor.buff(Roots.class)==null,
                     "same native actor safely teleported; neither physical player moved");
         }
+        static void offensiveContact(CoopGeneratedRun r,Hero h,Hero p,Rat enemy,int c,long state,
+                                     boolean hit,boolean displacement){
+            // Hold the two autonomous clones until the real owner's command
+            // boundary; do not let an incidental earlier action choose the
+            // location or consume the copied curse roll.
+            ShadowCloneAreaCurseSmoke.scheduleDazzling(r,h,p,enemy,c);
+            int old=enemy.pos,own=h.pos,peer=p.pos;
+            ShadowCloneSmoke.command(r,h,old);
+            for(int i=0;i<100&&r.driver.due()!=copy(h);i++)CoopWandAreaSmoke.next(r);
+            check(r.driver.due()==copy(h)&&copy(h).pos==c&&enemy.pos==old
+                    &&enemy.buff(Roots.class)!=null,"actual scheduled adjacent rooted native target");
+            ShadowCloneAreaCurseSmoke.eyes(r,copy(h));ShadowCloneAreaCurseSmoke.eyes(r,enemy);
+            r.party.refreshVision();
+            check(copy(h).fieldOfView[old]&&h.fieldOfView[old],"actual contact visible before copied curse");
+            int hp=enemy.HP,seat=r.party.slotOf(h);
+            long dealt=r.party.combatStats().run(seat).dealt,other=r.party.combatStats().run(1-seat).dealt;
+            com.watabou.utils.Random.restoreCoopBase(state);
+            CoopWandAreaSmoke.next(r);
+            check(enemy.isAlive()&&(hit?enemy.HP<hp:enemy.HP==hp)
+                    &&r.party.combatStats().run(seat).dealt==dealt+hp-enemy.HP
+                    &&r.party.combatStats().run(1-seat).dealt==other,
+                    "actual native scheduled clone hit result and credits its actual owner");
+            check((enemy.pos!=old)==displacement,"exact native Displacing proc outcome");
+            if(displacement)verifyLanding(r,enemy,old,h,p,own,peer);
+            else check(enemy.buff(Roots.class)!=null&&Actor.findChar(old)==enemy&&h.pos==own&&p.pos==peer,
+                    "miss or non-proc keeps the same rooted native target and physical players");
+        }
         static Rat offensive(CoopGeneratedRun r,Hero h,Hero p,Bundle v){
             ShadowCloneCurseSmoke.weapon(r,h,30,new com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Displacing());
-            Rat enemy=ShadowCloneAreaCurseSmoke.position(r,h,p,CoopWandAreaSmoke.blastCenter(r));
-            int old=enemy.pos,own=h.pos,peer=p.pos;Buff.affect(enemy,Roots.class,100f);
-            ShadowCloneSmoke.command(r,h,enemy.pos);
-            boolean proved=false;
-            for(int i=0;i<900&&!proved;i++){
-                Actor due=r.driver.due();int hp=enemy.HP;
-                int seat=r.party.slotOf(h);long dealt=r.party.combatStats().run(seat).dealt,other=r.party.combatStats().run(1-seat).dealt;
-                CoopWandAreaSmoke.next(r);
-                if(enemy.pos!=old){
-                    check(due==copy(h)&&enemy.isAlive()&&enemy.HP<hp
-                            &&r.party.combatStats().run(seat).dealt==dealt+hp-enemy.HP
-                            &&r.party.combatStats().run(1-seat).dealt==other,
-                            "actual native scheduled clone hit moves its own victim and credits its actual owner");
-                    proved=true;
-                }
-            }
-            check(proved,"original copied Displacing proc from actual scheduled actor");
-            verifyLanding(r,enemy,old,h,p,own,peer);
+            CoopFirstShopSmoke.untilDue(r,h);
+            int c=CoopWandAreaSmoke.blastCenter(r);
+            Rat enemy=ShadowCloneAreaCurseSmoke.position(r,h,p,c);
+            Buff.affect(enemy,Roots.class,100f);
+            // Controlled base RNG at the selected actual actor boundary,
+            // including a miss and successful hit that does not proc.
+            offensiveContact(r,h,p,enemy,c,0L,false,false);
+            offensiveContact(r,h,p,enemy,c,314159265L,true,false);
+            offensiveContact(r,h,p,enemy,c,15220678820816L,true,true);
             v.put("actor",enemy.id());v.put("cell",enemy.pos);return enemy;
         }
         static void defensive(CoopGeneratedRun r,Hero h,Hero p,Bundle v){
@@ -4842,8 +4860,13 @@ public final class CoopRogueSmoke {
         public static int[] networkFixture(CoopGeneratedRun r,int seat){
             ShadowCloneGearSmoke.configure(r,seat,false);Hero h=r.party.heroes()[seat],p=r.party.heroes()[1-seat];
             ShadowCloneCurseSmoke.weapon(r,h,30,new com.shatteredpixel.shatteredpixeldungeon.items.weapon.curses.Displacing());
-            Rat enemy=ShadowCloneAreaCurseSmoke.position(r,h,p,CoopWandAreaSmoke.blastCenter(r));
-            Buff.affect(enemy,Roots.class,100f);return new int[]{enemy.pos,enemy.id(),h.pos,p.pos};
+            CoopFirstShopSmoke.untilDue(r,h);
+            int c=CoopWandAreaSmoke.blastCenter(r);
+            Rat enemy=ShadowCloneAreaCurseSmoke.position(r,h,p,c);
+            Buff.affect(enemy,Roots.class,100f);
+            ShadowCloneAreaCurseSmoke.scheduleDazzling(r,h,p,enemy,c);
+            com.watabou.utils.Random.restoreCoopBase(15220678820816L);
+            return new int[]{enemy.pos,enemy.id(),h.pos,p.pos};
         }
         public static void main(String[] args)throws Exception{
             int seat=Integer.parseInt(args[0]);String kind=args[3];

@@ -227,7 +227,7 @@ public final class CoopGeneratedRun implements AutoCloseable {
     public static CoopGeneratedRun restoreProduction(Bundle root)throws IOException{
         CoopParty.requireProductionUnblessedOrigin(root.getBundle("party"));
         CoopGeneratedRun run=restore(root);
-        try{run.party.admitProductionUnblessed();return run;}
+        try{run.party.requireProductionProgression();run.party.admitProductionUnblessed();return run;}
         catch(RuntimeException|Error e){run.close();throw e;}
     }
 

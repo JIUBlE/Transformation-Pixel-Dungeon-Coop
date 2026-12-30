@@ -161,7 +161,7 @@ jobs:
           - scope: unblessed-post-amulet-ascent
             tasks: ":core:runCoopUnblessedAscentSmoke"
           - scope: unblessed-production
-            tasks: ":core:runCoopUnblessedProductionSmoke"
+            tasks: ":core:runCoopUnblessedProductionSmoke :core:runCoopProductionProgressionRestoreSmoke"
           - scope: wand-wondrous-temperature
             tasks: ":core:runCoopElementalWondrousTemperatureSmoke"
           - scope: wand-wondrous-identity

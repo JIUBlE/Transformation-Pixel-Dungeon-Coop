@@ -544,8 +544,12 @@ public final class CoopParty implements AutoCloseable {
                      &&h.belongings.armor.isPermanentlyBound()&&ownerOf(h.belongings.armor)==h
                     :CoopEquipment.armor(h.belongings.armor)))return false;
         ArmorAbility[] choices=h.heroClass.armorAbilities();
-        return index>0&&index<=choices.length&&portedArmorAbility(choices[index-1])
-                &&!(choices[index-1] instanceof ShadowClone)&&!(choices[index-1] instanceof ElementalStrike);
+        return index>0&&index<=choices.length&&productionArmorChoice(choices[index-1]);
+    }
+    // Keep native diagnostics usable without treating their provisional
+    // abilities as eligible production choices (including checkpoint import).
+    private static boolean productionArmorChoice(ArmorAbility ability){
+        return portedArmorAbility(ability)&&!(ability instanceof ShadowClone)&&!(ability instanceof ElementalStrike);
     }
     public boolean canTransferClassArmor(Hero h,Item source){
         return crownUnlocked&&canTrade(h)&&!hasPendingRead(h)&&Dungeon.branch==0&&h.paralysed<=0
@@ -605,10 +609,25 @@ public final class CoopParty implements AutoCloseable {
     }
     public boolean canChooseSubclass(Hero h,HeroSubClass subclass){
         if(!masteryUnlocked||!canTrade(h)||hasPendingRead(h)||Dungeon.branch!=0
-                ||h.paralysed>0||WarCommander.protects(h)||h.subClass!=HeroSubClass.NONE||!portedSubclass(subclass))return false;
-        if(!subclassKitAvailable(h,subclass))return false;
+                ||h.paralysed>0||WarCommander.protects(h)||h.subClass!=HeroSubClass.NONE
+                ||!productionSubclassChoice(h,subclass))return false;
+        return subclassKitAvailable(h,subclass);
+    }
+    private static boolean productionSubclassChoice(Hero h,HeroSubClass subclass){
+        if(!portedSubclass(subclass))return false;
         for(HeroSubClass own:h.heroClass.subClasses())if(own==subclass)return true;
         return false;
+    }
+    /** Apply the same durable role admission on production import as at
+     * native selection. Do not check transient action/gear prerequisites:
+     * legally selected roles survive later death, item loss and recovery. */
+    public void requireProductionProgression(){
+        for(Hero h:heroes()){
+            if(h.subClass!=HeroSubClass.NONE&&(!masteryUnlocked||!productionSubclassChoice(h,h.subClass)))
+                throw new IllegalArgumentException("Unadmitted native cooperative subclass");
+            if(h.armorAbility!=null&&(!crownUnlocked||armorAbilityIndex(h)==0||!productionArmorChoice(h.armorAbility)))
+                throw new IllegalArgumentException("Unadmitted native cooperative crown ability");
+        }
     }
     private boolean subclassKitAvailable(Hero h,HeroSubClass subclass){
         if(subclass==HeroSubClass.TATTEKI_NINJA)return h.heroClass==HeroClass.NINJA&&!h.belongings.lostInventory()
