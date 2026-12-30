@@ -326,9 +326,12 @@ public final class CoopTransitionSmoke {
                     &&floor.heaps.get(cell).peek().quantity()==amount,"exact floor retained marker");
         }
         static CoopGeneratedRun findMineQuest(int quest)throws Exception{
+            return findMineQuest(quest,false);
+        }
+        static CoopGeneratedRun findMineQuest(int quest,boolean privateVision)throws Exception{
             CoopGeneratedRun run=null;
             for(long seed=1;seed<=24&&run==null;seed++)for(int depth=12;depth<=14&&run==null;depth++){
-                CoopGeneratedRun attempt=CoopGeneratedRun.startMiningDiagnostic(seed,HeroClass.WARRIOR,HeroClass.MAGE,depth);
+                CoopGeneratedRun attempt=CoopGeneratedRun.startMiningDiagnostic(seed,HeroClass.WARRIOR,HeroClass.MAGE,depth,privateVision);
                 if(smith(attempt.floor)==null||com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith.Quest.Type()!=quest){
                     attempt.close();continue;
                 }
@@ -363,7 +366,10 @@ public final class CoopTransitionSmoke {
             run.party.refreshVision();
         }
         static Fixture prepareMain(int seat,int quest)throws Exception{
-            CoopGeneratedRun run=findMineQuest(quest);
+            return prepareMain(seat,quest,false);
+        }
+        static Fixture prepareMain(int seat,int quest,boolean privateVision)throws Exception{
+            CoopGeneratedRun run=findMineQuest(quest,privateVision);
             Level main=run.floor;int depth=Dungeon.depth;
             clearThreats(run);
             LevelTransition entry=stair(main,LevelTransition.Type.BRANCH_EXIT);
@@ -388,7 +394,10 @@ public final class CoopTransitionSmoke {
             return new Fixture(run,main,markerCell,-1,depth,seat);
         }
         static Fixture prepare(int seat,int quest)throws Exception{
-            Fixture initial=prepareMain(seat,quest);
+            return prepare(seat,quest,false);
+        }
+        static Fixture prepare(int seat,int quest,boolean privateVision)throws Exception{
+            Fixture initial=prepareMain(seat,quest,privateVision);
             CoopGeneratedRun run=initial.run;Level main=initial.main;
             int depth=initial.depth,markerCell=initial.mainCell;
             LevelTransition entry=stair(main,LevelTransition.Type.BRANCH_EXIT);
@@ -806,6 +815,316 @@ public final class CoopTransitionSmoke {
                 else if(mode.equals("drop"))transferDrop(r,seat,pick);
             }
             System.out.println("PASS native Blacksmith "+mode+" seat="+seat+" quest="+quest+" rank="+rank);
+        }
+    }
+
+    /** Native generated mine terrain, explicit physical pick owner only. */
+    public static final class MiningTerrainSmoke {
+        static final class MiningCell {
+            final int cell,at,terrain;
+            MiningCell(int cell,int at,int terrain){this.cell=cell;this.at=at;this.terrain=terrain;}
+        }
+        static Hero hero(CoopGeneratedRun r,int seat){return r.party.heroes()[seat];}
+        static com.shatteredpixel.shatteredpixeldungeon.items.quest.DarkGold ore(Hero h){
+            return h.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.quest.DarkGold.class);
+        }
+        static int held(Hero h){return ore(h)==null?0:ore(h).quantity();}
+        static void resetOre(CoopGeneratedRun r){
+            for(Hero h:r.party.heroes())for(com.shatteredpixel.shatteredpixeldungeon.items.quest.DarkGold item:
+                    h.belongings.getAllItems(com.shatteredpixel.shatteredpixeldungeon.items.quest.DarkGold.class))
+                item.detachAll(h.belongings.backpack);
+        }
+        static MiningCell target(CoopGeneratedRun r,int seat,int terrain,boolean cascade){
+            Level f=r.floor;Hero h=hero(r,seat),peer=hero(r,1-seat);
+            for(int cell=0;cell<f.length();cell++){
+                if(f.map[cell]!=terrain||!f.insideMap(cell)||f.heaps.get(cell)!=null||f.traps.get(cell)!=null
+                        ||f.getTransition(cell)!=null||Actor.findChar(cell)!=null)continue;
+                boolean nextCrystal=false;
+                for(int i:PathFinder.NEIGHBOURS8)if(f.map[cell+i]==Terrain.MINE_CRYSTAL)nextCrystal=true;
+                if(cascade&&!nextCrystal)continue;
+                for(int i:PathFinder.NEIGHBOURS8){
+                    int at=cell+i;
+                    if(!f.insideMap(at)||!f.passable[at]||f.pit[at]||f.heaps.get(at)!=null||f.traps.get(at)!=null
+                            ||f.getTransition(at)!=null||at==peer.pos)continue;
+                    h.pos=at;r.party.refreshVision();
+                    if(r.party.canUtility(h,Kind.MINE_TERRAIN,cell,terrain))return new MiningCell(cell,at,terrain);
+                }
+            }
+            throw new AssertionError("actual generated visible mining terrain "+terrain+" cascade "+cascade);
+        }
+        static void untilSeat(CoopGeneratedRun r,int seat){
+            for(int i=0;i<500;i++){
+                Actor due=r.driver.due();
+                if(due instanceof Hero){
+                    int slot=r.party.slotOf((Hero)due);
+                    if(r.driver.recovery(slot)==null){
+                        if(slot==seat)return;
+                        submit(r,slot,Kind.WAIT,-1);
+                    }
+                }
+                advance(r);
+            }
+            throw new AssertionError("actual mining decision opportunity");
+        }
+        static void send(CoopGeneratedRun r,int seat,int cell,int terrain){
+            check(r.party.inputs().submit(seat,++seq,r.party.inputs().epoch(),Kind.MINE_TERRAIN,cell,terrain),
+                    "explicit terrain action submitted");
+        }
+        static void invalid(CoopGeneratedRun r,int seat,int target,int terrain){
+            untilSeat(r,seat);
+            Hero h=hero(r,seat);long count=h.actionSpendCount();float time=Actor.absoluteTime();
+            send(r,seat,target,terrain);
+            check(r.driver.advanceOne()==CoopFloorDriver.Result.INVALID_ACTION&&h.actionSpendCount()==count
+                    &&Actor.absoluteTime()==time,"rejected mining does not advance clock");
+        }
+        static void nativeMine(CoopGeneratedRun r,int seat,MiningCell cell,float expected){
+            Hero h=hero(r,seat),other=hero(r,1-seat);
+            check(h.pos==cell.at&&r.floor.map[cell.cell]==cell.terrain,"actual original mine target");
+            untilSeat(r,seat);
+            check(r.party.canUtility(h,Kind.MINE_TERRAIN,cell.cell,cell.terrain),"actual owner authority");
+            int otherPos=other.pos;float otherTime=other.cooldown();float due=h.cooldown();
+            int otherOre=held(other);int hHunger=h.buff(Hunger.class).hunger(),otherHunger=other.buff(Hunger.class).hunger();
+            int[] old=r.floor.map.clone();
+            int from=h.pos;send(r,seat,cell.cell,cell.terrain);advance(r);
+            int dest=cell.terrain==Terrain.MINE_CRYSTAL?Terrain.EMPTY:Terrain.EMPTY_DECO;
+            check(r.floor.map[cell.cell]==dest&&r.floor.passable[cell.cell]&&!r.floor.solid[cell.cell],"native terrain and flags expected="+dest+" actual="+r.floor.map[cell.cell]+" kind="+r.driver.journal().snapshot(seat).event.kind);
+            for(int i:PathFinder.NEIGHBOURS9)check(r.floor.discoverable[cell.cell+i],"native changed neighbourhood discoverable");
+            int count=0;
+            for(int i:PathFinder.NEIGHBOURS8){
+                if(old[cell.cell+i]==Terrain.MINE_CRYSTAL){
+                    count++;
+                    check(r.floor.map[cell.cell+i]==(cell.terrain==Terrain.WALL_DECO?Terrain.MINE_CRYSTAL:Terrain.EMPTY),
+                            "native immediate crystal cascade except ore");
+                }else check(r.floor.map[cell.cell+i]==old[cell.cell+i],"no unrelated terrain changed");
+            }
+            check(other.pos==otherPos&&h.pos==from&&held(other)==otherOre&&other.buff(Hunger.class).hunger()==otherHunger,
+                    "peer position, ore and hunger unchanged by actual owner action");
+            check(h.buff(Hunger.class).hunger()==hHunger+(cell.terrain==Terrain.WALL?3:0),
+                    "native extra hunger only for ordinary wall "+hHunger+"=>"+h.buff(Hunger.class).hunger());
+            check(Math.abs(h.cooldown()-expected)<.001f&&Math.abs(other.cooldown()-(otherTime-due))<.001f,
+                    "native exact owner and separate peer scheduled time "+h.cooldown()+" expected "+expected);
+            check((r.driver.recovery(seat)!=null)==(expected>0),"native recovery only while real time remains");
+            CoopWorldJournal.Event event=r.driver.journal().snapshot(seat,false).event;
+            check(event.kind==Kind.MINE_TERRAIN&&event.actorId==h.id()&&event.targetCell==cell.cell&&event.targetId==-1,
+                    "native action journal uses visible target cell, never actor ID alias");
+        }
+        static void transfer(CoopGeneratedRun r,int seat,int amount){
+            Hero owner=hero(r,seat),peer=hero(r,1-seat);
+            untilSeat(r,seat);r.driver.journal().snapshot(seat);
+            Item ore=ore(owner);int handle=r.party.itemAccess().inventoryHandle(ore,owner,seat),cell=owner.pos;
+            check(ore!=null&&handle>0&&r.party.canUtility(owner,Kind.DROP_ITEM,handle,amount)
+                    &&!r.party.canUtility(peer,Kind.DROP_ITEM,handle,amount),"authentic private ore inventory capability");
+            int before=held(owner),foreign=held(peer);
+            check(r.party.inputs().submit(seat,++seq,r.party.inputs().epoch(),Kind.DROP_ITEM,handle,amount),"drop native ore");
+            advance(r);
+            check(held(owner)==before-amount&&r.floor.heaps.get(cell)!=null,"exact physical ore removed into heap");
+            owner.pos=adjacent(r.floor,cell);peer.pos=cell;r.party.refreshVision();
+            untilSeat(r,1-seat);r.driver.journal().snapshot(1-seat);
+            Item ground=r.floor.heaps.get(cell).peek();int gh=r.party.itemAccess().groundHandle(ground,cell);
+            check(ground.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.quest.DarkGold.class
+                    &&ground.quantity()==amount&&gh>0&&r.party.canUtility(peer,Kind.PICKUP_ITEM,gh,0),"native ore physical ground capability");
+            submit(r,1-seat,Kind.PICKUP_ITEM,gh);advance(r);
+            check(held(peer)==foreign+amount&&!r.party.canUtility(peer,Kind.PICKUP_ITEM,gh,0),"exact transfer once by opposite seat");
+        }
+        static void direct(int seat,int quest,String mode,int rank,int speed,String file)throws Exception{
+            MiningBranchSmoke.Fixture f=MiningBranchSmoke.prepare(seat,quest,mode.equals("privacy"));
+            try(CoopGeneratedRun r=f.run){
+                Hero h=hero(r,seat),peer=hero(r,1-seat);
+                resetOre(r);
+                MiningNpcSmoke.talent(h,com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.AUTO_PICK,rank);
+                MiningNpcSmoke.talent(peer,com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.AUTO_PICK,2-rank);
+                if(speed<0)com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff.prolong(h,com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Slow.class,80f);
+                if(speed>0)com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff.prolong(h,com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Speed.class,80f);
+                float scale=speed<0?2f:speed>0?.5f:1f;
+                boolean full=mode.equals("full")||mode.equals("write-full");
+                if(full)MiningNpcSmoke.fullBag(h);
+                MiningCell oreCell=target(r,seat,Terrain.WALL_DECO,mode.equals("gold-crystal"));
+                if(mode.equals("invalid")){
+                    // First demonstrate malformed terrain rejection at the
+                    // protocol boundary, then wrong-owner/terrain/remote checks
+                    // at an actual scheduled native actor opportunity.
+                    check(!r.party.inputs().submit(seat,++seq,r.party.inputs().epoch(),Kind.MINE_TERRAIN,oreCell.cell,Terrain.EMPTY),
+                            "non-mining expected terrain rejected");
+                    invalid(r,seat,oreCell.cell,Terrain.WALL);
+                    untilSeat(r,seat);
+                    long spent=h.actionSpendCount();float time=Actor.absoluteTime();
+                    submit(r,seat,Kind.CELL,oreCell.cell);
+                    check(r.driver.advanceOne()==CoopFloorDriver.Result.INVALID_ACTION&&h.actionSpendCount()==spent
+                            &&Actor.absoluteTime()==time&&r.floor.map[oreCell.cell]==Terrain.WALL_DECO,
+                            "generic CELL is never mining");
+                    invalid(r,1-seat,oreCell.cell,Terrain.WALL_DECO);
+                    check(!r.party.canUtility(h,Kind.MINE_TERRAIN,h.pos,Terrain.WALL_DECO),"standing cell cannot mine");
+                    check(!r.party.inputs().submit(seat,++seq,r.party.inputs().epoch(),Kind.MINE_TERRAIN,-1,Terrain.WALL_DECO),"negative cell rejected");
+                }
+                if(mode.equals("privacy")){
+                    check(r.party.privateVision(),"actual private-vision mining diagnostic");
+                    for(int pos=0;pos<r.floor.length();pos++){
+                        if(!r.floor.insideMap(pos)||!r.floor.passable[pos]||r.floor.pit[pos]
+                                ||r.floor.traps.get(pos)!=null||Actor.findChar(pos)!=null)continue;
+                        peer.pos=pos;r.party.refreshVision();
+                        if(!peer.fieldOfView[oreCell.cell]&&!peer.fieldOfView[h.pos])break;
+                    }
+                    check(!peer.fieldOfView[oreCell.cell]&&!peer.fieldOfView[h.pos],"actual ore hidden from peer");
+                    int exposedBefore=r.driver.journal().snapshot(1-seat).terrain()[oreCell.cell];
+                    nativeMine(r,seat,oreCell,scale*(1f-rank*.5f));
+                    CoopWorldJournal.Frame other=r.driver.journal().snapshot(1-seat,false);
+                    check(held(h)==1&&held(peer)==0&&other.terrain()[oreCell.cell]==exposedBefore&&other.event.kind==null
+                            &&other.event.targetCell==-1&&other.event.actorId==0&&other.event.inputSequence==-1,
+                            "hidden original ore action disclosed neither terrain update, actor, target nor foreign capability");
+                    return;
+                }
+                // Test uses actual generated gold wall, exact native pickup delay
+                // or one-turn full backpack fallback. AUTO_PICK rank discounts
+                // the ore action itself, including original zero-time rank2.
+                h.pos=oreCell.at;r.party.refreshVision();
+                nativeMine(r,seat,oreCell,full?scale:scale*(1f-rank*.5f));
+                check(held(h)==(full?0:1),"native ore only collected into actual pick owner's backpack");
+                check(held(peer)==0,"no primary hero alias");
+                if(full){
+                    Heap heap=r.floor.heaps.get(h.pos);
+                    check(heap!=null&&heap.peek().getClass()==com.shatteredpixel.shatteredpixeldungeon.items.quest.DarkGold.class
+                            &&heap.peek().quantity()==1,"native full bag fallback creates exactly one physical ore");
+                    if(mode.equals("write-full")){
+                        com.watabou.utils.Bundle b=new com.watabou.utils.Bundle();
+                        b.put("room",r.checkpoint());b.put("cell",h.pos);b.put("ore_wall",oreCell.cell);
+                        try(java.io.OutputStream out=Files.newOutputStream(Paths.get(file))){
+                            check(com.watabou.utils.Bundle.write(b,out),"real mine ore fallback checkpoint");
+                        }
+                    }else{
+                        Item ground=heap.peek();h.pos=adjacent(r.floor,h.pos);peer.pos=heap.pos;r.party.refreshVision();
+                        untilSeat(r,1-seat);r.driver.journal().snapshot(1-seat);
+                        int gh=r.party.itemAccess().groundHandle(ground,peer.pos);
+                        check(gh>0,"actual ground ore handle");
+                        submit(r,1-seat,Kind.PICKUP_ITEM,gh);advance(r);
+                        check(held(peer)==1&&held(h)==0,"other seat can take full backpack's real ore");
+                    }
+                    return;
+                }
+                if(mode.equals("ore")||mode.equals("gold-crystal"))return;
+                if(mode.equals("transfer")){
+                    MiningCell second=target(r,seat,Terrain.WALL_DECO,false);
+                    nativeMine(r,seat,second,scale*(1f-rank*.5f));
+                    check(held(h)==2,"two actual generated ore walls");
+                    transfer(r,seat,1);check(held(h)==1&&held(peer)==1,"native stack partial transfer");
+                    return;
+                }
+                MiningCell ordinary=target(r,seat,Terrain.WALL,false);
+                nativeMine(r,seat,ordinary,scale);
+                MiningCell obstacle=target(r,seat,quest==1?Terrain.MINE_CRYSTAL:Terrain.MINE_BOULDER,quest==1);
+                nativeMine(r,seat,obstacle,scale);
+                if(mode.equals("write")){
+                    com.watabou.utils.Bundle b=new com.watabou.utils.Bundle();
+                    b.put("room",r.checkpoint());b.put("ore_wall",oreCell.cell);b.put("ordinary_wall",ordinary.cell);
+                    b.put("obstacle",obstacle.cell);b.put("expected",quest==1?Terrain.EMPTY:Terrain.EMPTY_DECO);
+                    try(java.io.OutputStream out=Files.newOutputStream(Paths.get(file))){
+                        check(com.watabou.utils.Bundle.write(b,out),"native mined terrain checkpoint");
+                    }
+                }
+            }
+        }
+        static void read(int seat,int quest,boolean full,String file)throws Exception{
+            com.watabou.utils.Bundle b;
+            try(java.io.InputStream in=Files.newInputStream(Paths.get(file))){b=com.watabou.utils.Bundle.read(in);}
+            try(CoopGeneratedRun r=CoopGeneratedRun.restoreMiningDiagnostic(b.getBundle("room"))){
+                check(Dungeon.branch==1&&r.floor.map[b.getInt("ore_wall")]==Terrain.EMPTY_DECO,"native ore wall stable after fresh JVM");
+                check(r.party.inputs().paused(),"native saved room disconnected");
+                for(int i=0;i<2;i++)r.party.inputs().setConnected(i,true);
+                seq=Math.max(r.party.inputs().lastSequence(0),r.party.inputs().lastSequence(1));
+                Hero h=hero(r,seat),peer=hero(r,1-seat);
+                if(full){
+                    int cell=b.getInt("cell");Heap heap=r.floor.heaps.get(cell);
+                    check(heap!=null&&held(h)==0&&held(peer)==0&&heap.peek() instanceof com.shatteredpixel.shatteredpixeldungeon.items.quest.DarkGold,
+                            "exact physical fallback ore retained");
+                    h.pos=adjacent(r.floor,cell);peer.pos=cell;r.party.refreshVision();
+                    untilSeat(r,1-seat);r.driver.journal().snapshot(1-seat);
+                    int gh=r.party.itemAccess().groundHandle(heap.peek(),cell);
+                    submit(r,1-seat,Kind.PICKUP_ITEM,gh);advance(r);
+                    check(held(peer)==1&&!r.party.canUtility(peer,Kind.PICKUP_ITEM,gh,0),"fresh JVM ore pickup once");
+                }else{
+                    check(held(h)==1&&held(peer)==0&&r.floor.map[b.getInt("ordinary_wall")]==Terrain.EMPTY_DECO
+                            &&r.floor.map[b.getInt("obstacle")]==b.getInt("expected"),"physical ore owner and exact terrain stable");
+                    MiningCell next=target(r,seat,Terrain.WALL_DECO,false);
+                    nativeMine(r,seat,next,1f-h.pointsInTalent(com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.AUTO_PICK)*.5f);
+                    check(held(h)==2,"next actual ore wall after restart");
+                    transfer(r,seat,1);
+                }
+            }
+        }
+        static long oreWire(com.badlogic.gdx.utils.JsonValue frame){
+            long amount=0;
+            for(com.badlogic.gdx.utils.JsonValue item:frame.get("inventory"))
+                if("DarkGold".equals(item.getString("knownType","")))amount+=item.getInt("quantity");
+            return amount;
+        }
+        static void wire(int seat,int quest)throws Exception{
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();
+            CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);
+            java.util.concurrent.atomic.AtomicReference<Throwable> failure=new java.util.concurrent.atomic.AtomicReference<>();
+            int[] proof=new int[3];
+            Thread auth=new Thread(()->{
+                try{
+                    CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-mine-terrain-wire-"),"0.3.2fix1",1006);
+                    MiningBranchSmoke.Fixture f=MiningBranchSmoke.prepare(seat,quest);
+                    try(CoopGeneratedRun r=f.run){
+                        resetOre(r);Hero h=hero(r,seat),peer=hero(r,1-seat);
+                        MiningNpcSmoke.talent(h,com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.AUTO_PICK,1);
+                        MiningNpcSmoke.talent(peer,com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.AUTO_PICK,2);
+                        MiningCell cell=target(r,seat,Terrain.WALL_DECO,false);
+                        // Actual first actor action should be mining, not a
+                        // wall movement or a fabricated event.
+                        untilSeat(r,seat);r.party.inputs().invalidateWorldInput();
+                        proof[0]=cell.cell;proof[1]=cell.at;proof[2]=h.id();
+                        ready.countDown();server.serve(r);
+                        check(r.floor.map[cell.cell]==Terrain.EMPTY_DECO&&held(h)==1&&held(peer)==0
+                                &&h.pos==cell.at,"actual authority native ore and actor state");
+                    }
+                }catch(Throwable t){failure.set(t);ready.countDown();server.close();}
+            },"mining-terrain-authority");auth.start();
+            try{
+                check(ready.await(40,java.util.concurrent.TimeUnit.SECONDS),"actual mining terrain TCP ready");
+                if(failure.get()!=null)throw new AssertionError(failure.get());
+                // A valid room credential with the prior protocol is not
+                // admitted, before either real current client connects.
+                try(java.net.Socket old=new java.net.Socket("127.0.0.1",server.port())){
+                    old.setSoTimeout(5000);
+                    String hello=CoopNativeProtocol.encode(CoopNativeProtocol.object("type","hello",
+                            "slot",0,"token",t0,"protocol",CoopNativeProtocol.VERSION-1));
+                    old.getOutputStream().write((hello+"\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                    old.getOutputStream().flush();
+                    check(old.getInputStream().read()==-1,"prior native protocol rejected");
+                }
+                try(MiningBranchSmoke.WireSeat a=new MiningBranchSmoke.WireSeat(server.port(),0,t0);
+                    MiningBranchSmoke.WireSeat b=new MiningBranchSmoke.WireSeat(server.port(),1,t1)){
+                    MiningBranchSmoke.WireSeat me=seat==0?a:b,peer=seat==0?b:a;
+                    MiningBranchSmoke.waitWire(()->MiningBranchSmoke.stableWire(a,b),a,b);
+                    check(me.frame().getInt("protocol")==CoopNativeProtocol.VERSION&&peer.frame().getInt("protocol")==CoopNativeProtocol.VERSION
+                            &&me.frame().getInt("branch")==1&&me.frame().getInt("dueSlot")==seat,"real protocol92 branch1 owner due");
+                    check(oreWire(me.frame())==0&&oreWire(peer.frame())==0,"initial physical ore empty");
+                    long request=me.client.submit(Kind.MINE_TERRAIN,proof[0],Terrain.WALL_DECO);
+                    check(request>=0,"actual TCP explicit mining");
+                    MiningBranchSmoke.waitWire(()->me.ack(request)&&MiningBranchSmoke.stableWire(a,b)&&oreWire(me.frame())==1,a,b);
+                    check(oreWire(peer.frame())==0&&me.frame().get("terrain").getInt(proof[0])==Terrain.EMPTY_DECO,
+                            "actual TCP terrain and owner-private ore");
+                    boolean recovered=false;
+                    for(com.badlogic.gdx.utils.JsonValue e:me.frame().get("entities"))
+                        if(e.getInt("id")==proof[2])recovered="MINE_TERRAIN".equals(e.getString("recoveryKind",""))
+                                &&Math.abs(e.getFloat("recoveryEnd")-e.getFloat("recoveryStarted")-.5f)<.001f;
+                    check(recovered,"actual native .5 recovery visible over TCP");
+                }
+            }finally{server.close();auth.join(12000);}
+            check(!auth.isAlive(),"native mining authority stopped");
+            if(failure.get()!=null)throw new AssertionError(failure.get());
+        }
+        public static void main(String[] args)throws Exception{
+            String mode=args[0];int seat=Integer.parseInt(args[1]),quest=Integer.parseInt(args[2]);
+            if(mode.equals("wire"))wire(seat,quest);
+            else{
+                CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-mine-terrain-"),"0.3.2fix1",1006);
+                if(mode.startsWith("read"))read(seat,quest,mode.equals("read-full"),args[3]);
+                else direct(seat,quest,mode,Integer.parseInt(args[3]),Integer.parseInt(args[4]),args.length>5?args[5]:null);
+            }
+            System.out.println("PASS actual mine terrain "+mode+" seat="+seat+" quest="+quest);
         }
     }
 }

@@ -262,7 +262,19 @@ final class CoopItemAccess {
                 &&!com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith.Quest.completed()
                 &&com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith.Quest.pickaxe==null;
     }
+    static boolean miningOreCustody(Item item,Hero owner){
+        CoopParty party=CoopParty.active();
+        return party!=null&&party.miningDiagnostic()&&owner!=null&&party.contains(owner)
+                &&!owner.belongings.lostInventory()&&Dungeon.branch==1
+                &&Dungeon.level!=null&&Dungeon.level.getClass()==com.shatteredpixel.shatteredpixeldungeon.levels.MiningLevel.class
+                &&item!=null&&item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.quest.DarkGold.class
+                &&item.quantity()>0&&item.whaleOwner()==0&&!item.isExtractionRaidLoot()&&!Challenges.isItemBlocked(item)
+                &&com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith.Quest.given()
+                &&com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith.Quest.started()
+                &&!com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith.Quest.completed();
+    }
     static boolean supportsPickup(Item item,Hero owner) {
+        if(miningOreCustody(item,owner))return owner.pointsNegative(Talent.ENDLESS_MALICE)==0;
         if(miningPickCustody(item,owner)){
             if(owner.pointsNegative(Talent.BE_INCONSTANT)>0)return false;
             for(Hero hero:CoopParty.active().heroes())for(Item held:hero.belongings)
@@ -321,7 +333,7 @@ final class CoopItemAccess {
         return false;
     }
     static boolean supportsDrop(Item item,Hero owner) {
-        if(miningPickCustody(item,owner))return !item.isEquipped(owner)&&owner.belongings.backpack.contains(item);
+        if(miningPickCustody(item,owner)||miningOreCustody(item,owner))return !item.isEquipped(owner)&&owner.belongings.backpack.contains(item);
         if(owner==null||owner.belongings.lostInventory()||!inventoryAvailable(owner,item)
                 ||!ordinary(item)||item.isEquipped(owner)||!owner.belongings.backpack.contains(item))return false;
         if(inertBomb(item))return true;

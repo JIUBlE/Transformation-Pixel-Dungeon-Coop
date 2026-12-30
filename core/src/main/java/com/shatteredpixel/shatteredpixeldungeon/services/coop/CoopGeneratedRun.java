@@ -228,8 +228,11 @@ public final class CoopGeneratedRun implements AutoCloseable {
         return start(seed,first,second,true,1,false);
     }
     public static CoopGeneratedRun startMiningDiagnostic(long seed,HeroClass first,HeroClass second,int depth){
+        return startMiningDiagnostic(seed,first,second,depth,false);
+    }
+    public static CoopGeneratedRun startMiningDiagnostic(long seed,HeroClass first,HeroClass second,int depth,boolean privateVision){
         if(!miningAddress(depth,1))throw new IllegalArgumentException("Invalid mining diagnostic seed depth");
-        return start(seed,first,second,false,depth,true);
+        return start(seed,first,second,privateVision,depth,true);
     }
     private static CoopGeneratedRun start(long seed, HeroClass first, HeroClass second,boolean privateVision,int initialDepth,boolean miningDiagnostic) {
         if (Gdx.app != null || Gdx.files == null || Dungeon.hero != null || Dungeon.level != null)

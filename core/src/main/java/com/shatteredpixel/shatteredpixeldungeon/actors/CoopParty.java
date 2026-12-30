@@ -2754,6 +2754,7 @@ public final class CoopParty implements AutoCloseable {
         if(kind.pendingScrollAction())return Dungeon.branch==0&&contains(h)&&!incapacitated(h)
                 &&CoopConsumables.canUse(this,h,kind,cell,quantity);
         if (!canTrade(h)||hasPendingRead(h)) return false;
+        if(kind==Kind.MINE_TERRAIN)return mineTerrainAllowed(h,cell,quantity);
         if(kind==Kind.NINJA_TRANSPORT)return com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Ninja_Energy.NinjaAbility.Transported.coopCanUse(h,cell,quantity);
         if(kind==Kind.NINJA_TAIJUTSU)return com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Ninja_Energy.NinjaAbility.Taijutsu.coopCanUse(h,cell,quantity);
         if(kind==Kind.NINJA_THROW_PREPARE)return com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Ninja_Energy.NinjaAbility.Throw.coopCanPrepare(h,cell,quantity);
@@ -2965,6 +2966,7 @@ public final class CoopParty implements AutoCloseable {
         if(kind==Kind.PICKUP_ITEM){
             Item item=itemAccess.pickupCandidate(h,floor,cell);
             return item!=null && (Dungeon.branch==0
+                    || CoopItemAccess.miningOreCustody(item,h)
                     || normalTowerPotionCustody(item)
                     || floor instanceof com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossLevel
                     && ((com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerBossLevel)floor).bossEncounterDefeated()
@@ -2974,7 +2976,7 @@ public final class CoopParty implements AutoCloseable {
         if(kind==Kind.DROP_ITEM){
             Heap at=floor.heaps.get(h.pos);
             Item item=itemAccess.dropCandidate(h,slotOf(h),cell,quantity);
-            return item!=null && (Dungeon.branch==0 || normalTowerPotionCustody(item))
+            return item!=null && (Dungeon.branch==0 || CoopItemAccess.miningOreCustody(item,h) || normalTowerPotionCustody(item))
                     &&floor.insideMap(h.pos)&&floor.passable[h.pos]&&!floor.pit[h.pos]
                     &&floor.traps.get(h.pos)==null&&(at==null||at.type==Heap.Type.HEAP);
         }
@@ -2987,6 +2989,38 @@ public final class CoopParty implements AutoCloseable {
         return key != null && Notes.keyCount(key) > 0;
     }
 
+    private boolean mineTerrainAllowed(Hero owner,int cell,int terrain){
+        if(!miningDiagnostic||Dungeon.branch!=1||floor.getClass()!=com.shatteredpixel.shatteredpixeldungeon.levels.MiningLevel.class
+                ||!com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith.Quest.given()
+                ||!com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith.Quest.started()
+                ||com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith.Quest.completed()
+                ||owner.paralysed>0||WarCommander.protects(owner)||owner.belongings.lostInventory()
+                ||!CoopActorInputs.miningTerrain(terrain)||!floor.insideMap(cell)||!floor.adjacent(owner.pos,cell)
+                ||floor.map[cell]!=terrain||owner.fieldOfView==null||!owner.fieldOfView[cell]
+                ||Actor.findChar(cell)!=null||floor.traps.get(cell)!=null||floor.getTransition(cell)!=null
+                ||floor.heaps.get(cell)!=null)return false;
+        int picks=0;
+        for(Hero member:heroes())for(Item item:member.belongings){
+            if(item instanceof com.shatteredpixel.shatteredpixeldungeon.items.quest.Pickaxe){
+                if(member!=owner||item.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.quest.Pickaxe.class
+                        ||item.quantity()!=1||!member.belongings.contains(item))return false;
+                picks++;
+            }
+        }
+        if(picks!=1||owner.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.quest.Pickaxe.class)==null)return false;
+        if(terrain==Terrain.WALL&&owner.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Hunger.class)==null)return false;
+        if(terrain==Terrain.WALL_DECO){
+            // Ordinary full-backpack fallback may create a physical heap,
+            // never silently trigger an unreviewed trap or cross-floor drop.
+            Heap heap=floor.heaps.get(owner.pos);
+            if(owner.pointsNegative(Talent.ENDLESS_MALICE)>0
+                    ||Challenges.isItemBlocked(new com.shatteredpixel.shatteredpixeldungeon.items.quest.DarkGold())
+                    ||!floor.insideMap(owner.pos)||!floor.passable[owner.pos]||floor.pit[owner.pos]
+                    ||floor.traps.get(owner.pos)!=null||heap!=null&&heap.type!=Heap.Type.HEAP)return false;
+        }
+        return true;
+    }
+
     private boolean normalTowerPotionCustody(Item item) {
         return item instanceof Potion
                 && Dungeon.branch==com.shatteredpixel.shatteredpixeldungeon.levels.towers.TowerLevel.BRANCH
@@ -2997,6 +3031,7 @@ public final class CoopParty implements AutoCloseable {
     public boolean executeUtility(Hero h, Kind kind, int cell, int quantity) {
         if (!Actor.isCurrentActor(h) || !canUtility(h, kind, cell, quantity)) return false;
         if(kind.warAction()){if(!warActions.execute(h,kind,cell,quantity))return false;h.spendFixedActionTime(0);return true;}
+        if(kind==Kind.MINE_TERRAIN)return h.finishCoopMine(cell,quantity);
         if(kind==Kind.NINJA_TRANSPORT)return com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Ninja_Energy.NinjaAbility.Transported.coopUse(h,cell,quantity);
         if(kind==Kind.NINJA_TAIJUTSU)return com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Ninja_Energy.NinjaAbility.Taijutsu.coopUse(h,cell,quantity);
         if(kind==Kind.NINJA_THROW_PREPARE)return com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Ninja_Energy.NinjaAbility.Throw.coopPrepare(h,cell,quantity);
