@@ -20,6 +20,11 @@ import java.util.Map;
 public final class CoopHeadlessRuntime {
     private CoopHeadlessRuntime() {}
 
+    /** The explicitly installed cooperative backend exists before native
+     * Hero/Bag checkpoint decoding can attach a CoopParty. A regular
+     * single-player or other headless backend does not use these files. */
+    public static boolean isAuthorityRuntime(){return Gdx.app==null&&Gdx.files instanceof LocalFiles;}
+
     public static void initialize(Path assets, Path roomDirectory, String version, int versionCode) throws IOException {
         if (Gdx.app != null || Gdx.files != null || Gdx.gl != null)
             throw new IllegalStateException("Headless authority requires a fresh JVM");

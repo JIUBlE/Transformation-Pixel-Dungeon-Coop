@@ -633,13 +633,27 @@ public class InstructionTool extends Artifact {
     // when a co-op room is restored. Char's generic buff decoder cannot create
     // this non-static artifact-bound buff, and a new actor would desync the schedule.
     private transient Bundle coopRechargeState;
+    // Detach removes the native item-bound buff from its owner and registry,
+    // but does not clear Buff.target. Never save a detached recharge actor.
+    private boolean rechargeAttached(){
+        return passiveBuff!=null&&passiveBuff.target!=null&&passiveBuff.target.buffs().contains(passiveBuff);
+    }
 
     @Override
     public void activate(Char ch){
-        if(CoopParty.active()!=null&&passiveBuff!=null&&passiveBuff.target==ch)return;
+        if(CoopParty.active()!=null){
+            if(rechargeAttached()&&passiveBuff.target==ch)return;
+            if(passiveBuff!=null&&!rechargeAttached())passiveBuff=null;
+            // Older checkpoints could contain a detached actor on a lost item.
+            // Actual live re-equip/recovery must create its new native actor.
+            if(Actor.isCurrentActor(ch))coopRechargeState=null;
+        }
         if(coopRechargeState!=null){
             if(passiveBuff!=null)throw new IllegalStateException("Duplicate native recharge actor");
             passiveBuff=passiveBuff();
+            // Restore only while decoding detached owners, retaining the
+            // saved native deadline after ArtifactBuff's attach delay.
+            if(Actor.chars().contains(ch))throw new IllegalStateException("Saved recharge cannot attach to a live registered actor");
             if(!passiveBuff.attachTo(ch))throw new IllegalStateException("Cannot restore native recharge actor");
             passiveBuff.restoreFromBundle(coopRechargeState);
             coopRechargeState=null;
@@ -649,7 +663,9 @@ public class InstructionTool extends Artifact {
     @Override
     public void storeInBundle( Bundle bundle ) {
         super.storeInBundle(bundle);
-        if(CoopParty.active()!=null&&passiveBuff!=null){
+        if(CoopParty.active()!=null&&rechargeAttached()){
+            if(Actor.findById(passiveBuff.id())!=passiveBuff)
+                throw new IllegalStateException("Attached native recharge actor is not registered");
             Bundle recharge=new Bundle();passiveBuff.storeInBundle(recharge);bundle.put("coop_recharge",recharge);
         }
         if(CoopParty.active()!=null){
@@ -777,7 +793,12 @@ public class InstructionTool extends Artifact {
                     && passiveBuff == null
                     && (coopRechargeState!=null||backpackRechargeRank((Hero) container.owner))){
                 Hero owner=(Hero)container.owner;
-                if(CoopParty.active()==null||owner.belongings.backpack.contains(this))activate(owner);
+                // Native Bag decoding precedes attaching the cooperative
+                // party. An unselected lost artifact must stay dormant.
+                boolean cooperativeInventory=CoopParty.active()!=null
+                        ||container.isLoading()&&com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopHeadlessRuntime.isAuthorityRuntime();
+                if((!cooperativeInventory||!owner.belongings.lostInventory()||keptThroughLostInventory(owner))
+                        &&(CoopParty.active()==null||owner.belongings.backpack.contains(this)))activate(owner);
             }
             return true;
         } else{

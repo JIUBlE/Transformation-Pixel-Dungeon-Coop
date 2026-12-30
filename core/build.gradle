@@ -5149,6 +5149,158 @@ tasks.register('runCoopUnblessedAscentSmoke') {
 // factory), original merchant Ankh, native recovery and settlement.
 // Existing independent LostPack CLI gate task must remain registered.
 // Native format-1 production progression import, independent local JVMs.
+// Real equipped artifact, unblessed lost checkpoint, marker and exact rebind.
+tasks.register('runCoopShurikenLossSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        ['0','1'].each { seat ->
+            ['false','true'].each { hard ->
+                def room = java.nio.file.Files.createTempDirectory('tpd-shuriken-loss-').toFile()
+                def active = java.nio.file.Files.createTempDirectory('tpd-shuriken-recovered-').toFile()
+                try {
+                    ['write','recover','read'].each { phase ->
+                        javaexec {
+                            classpath = sourceSets.test.runtimeClasspath
+                            mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopHuntressSmoke$CoopShurikenLossSmoke'
+                            workingDir = rootProject.projectDir
+                            systemProperty 'file.encoding','UTF-8'
+                            args phase,seat,hard,(phase=='read'?active:room).absolutePath,active.absolutePath
+                        }
+                    }
+                } finally { room.deleteDir(); active.deleteDir() }
+            }
+        }
+    }
+}
+
+// Production artifact custody/recovery uses a real native unblessed Ankh,
+// LostBackpack and marker pickup. Every phase launches its own JVM; a dead
+// passive actor must never be revived by reference or duplicate on restore.
+tasks.register('runCoopArtifactLostRecoverySmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        ['ChaliceOfBlood','CapeOfThorns','EtherealChains','HornOfPlenty',
+         'TalismanOfForesight','PrecognitiveEye','LloydsBeacon','SkeletonKey',
+         'TimekeepersHourglass','AlchemistsToolkit','MasterThievesArmband','HolyTome'].each { artifact ->
+            ['0','1'].each { seat ->
+                ['false','true'].each { hard ->
+                    def rooms = java.nio.file.Files.createTempDirectory('tpd-artifact-loss-').toFile()
+                    def lost = new File(rooms, 'lost')
+                    def recovered = new File(rooms, 'recovered')
+                    try {
+                        ['write','recover','read'].each { phase ->
+                            javaexec {
+                                classpath = sourceSets.test.runtimeClasspath
+                                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopEquipmentSmoke$ArtifactLostRecoverySmoke'
+                                workingDir = rootProject.projectDir
+                                systemProperty 'file.encoding','UTF-8'
+                                args artifact,phase,seat,hard,(phase=='read'?recovered:lost).absolutePath
+                                if (phase=='recover') args recovered.absolutePath
+                            }
+                        }
+                    } finally { rooms.deleteDir() }
+                }
+            }
+        }
+    }
+}
+
+// Natural initial Rogue/DM400 equipped cohort items; actual recovery and
+// resumed native use. No diagnostic class retag or starter item substitution.
+tasks.register('runCoopArtifactLostRebindSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        ['cloak','tool'].each { type ->
+            ['0','1'].each { seat ->
+                ['false','true'].each { hard ->
+                    def rooms = java.nio.file.Files.createTempDirectory('tpd-artifact-rebind-').toFile()
+                    def lost = new File(rooms, 'lost')
+                    def recovered = new File(rooms, 'recovered')
+                    try {
+                        ['write','recover','read'].each { phase ->
+                            javaexec {
+                                classpath = sourceSets.test.runtimeClasspath
+                                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke$ArtifactLostRebindSmoke'
+                                workingDir = rootProject.projectDir
+                                systemProperty 'file.encoding','UTF-8'
+                                args phase,seat,type,hard,(phase=='read'?recovered:lost).absolutePath
+                                if (phase=='recover') args recovered.absolutePath
+                            }
+                        }
+                    } finally { rooms.deleteDir() }
+                }
+            }
+        }
+    }
+}
+
+// Actual native Light Cloak/Quick Tool mastery backpack paths. Kept and
+// unselected items follow different custody branches across the same 3 JVMs.
+tasks.register('runCoopPackedArtifactLostSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        ['cloak','tool'].each { type ->
+            ['0','1'].each { seat ->
+                ['false','true'].each { hard ->
+                    ['false','true'].each { keep ->
+                        def rooms = java.nio.file.Files.createTempDirectory('tpd-packed-artifact-loss-').toFile()
+                        def lost = new File(rooms, 'lost')
+                        def recovered = new File(rooms, 'recovered')
+                        try {
+                            ['write','recover','read'].each { phase ->
+                                javaexec {
+                                    classpath = sourceSets.test.runtimeClasspath
+                                    mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopRogueSmoke$PackedArtifactLostSmoke'
+                                    workingDir = rootProject.projectDir
+                                    systemProperty 'file.encoding','UTF-8'
+                                    args phase,seat,type,hard,keep,(phase=='read'?recovered:lost).absolutePath
+                                    if (phase=='recover') args recovered.absolutePath
+                                }
+                            }
+                        } finally { rooms.deleteDir() }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Holy Tome packed loader regression with explicitly controlled imported
+// LIGHT_READING rank. Real production starter Cleric and native LostBackpack
+// custody/restore; live rank acquisition and packed cast remain rejected.
+// This is diagnostic coverage, NOT a new talent/mastery admission.
+tasks.register('runCoopPackedHolyTomeLossSmoke') {
+    group = 'verification'
+    dependsOn testClasses, configurations.testRuntimeClasspath
+    doLast {
+        ['0','1'].each { seat ->
+            ['false','true'].each { hard ->
+                ['false','true'].each { keep ->
+                    def rooms = java.nio.file.Files.createTempDirectory('tpd-packed-holytome-loss-').toFile()
+                    def lost = new File(rooms, 'lost')
+                    def recovered = new File(rooms, 'recovered')
+                    try {
+                        ['write','recover','read'].each { phase ->
+                            javaexec {
+                                classpath = sourceSets.test.runtimeClasspath
+                                mainClass = 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopClericSmoke$PackedHolyTomeLossSmoke'
+                                workingDir = rootProject.projectDir
+                                systemProperty 'file.encoding','UTF-8'
+                                args phase,seat,hard,keep,(phase=='read'?recovered:lost).absolutePath
+                                if (phase=='recover') args recovered.absolutePath
+                            }
+                        }
+                    } finally { rooms.deleteDir() }
+                }
+            }
+        }
+    }
+}
+
 tasks.register('runCoopProductionProgressionRestoreSmoke') {
     group = 'verification'
     dependsOn testClasses, configurations.testRuntimeClasspath

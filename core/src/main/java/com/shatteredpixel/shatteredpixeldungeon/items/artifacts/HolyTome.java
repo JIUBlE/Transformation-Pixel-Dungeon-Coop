@@ -139,7 +139,13 @@ public class HolyTome extends Artifact {
 			if (container.owner instanceof Hero
 					&& passiveBuff == null
 					&& ((Hero) container.owner).hasTalent(Talent.LIGHT_READING)){
-				activate((Hero) container.owner);
+                Hero owner=(Hero)container.owner;
+                // Native Bag decoding precedes attaching the cooperative
+                // party. An unselected lost tome must stay dormant.
+                boolean cooperativeInventory=CoopParty.active()!=null
+                        ||container.isLoading()&&com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopHeadlessRuntime.isAuthorityRuntime();
+                if(!cooperativeInventory||!owner.belongings.lostInventory()||keptThroughLostInventory(owner))
+                    activate(owner);
 			}
 			return true;
 		} else{
@@ -263,13 +269,8 @@ public class HolyTome extends Artifact {
     }
 
     @Override public void activate(Char ch){
-        if(coopRechargeState!=null){
-            if(passiveBuff!=null)throw new IllegalStateException("Duplicate tome recharge");
-            passiveBuff=passiveBuff();
-            if(!passiveBuff.attachTo(ch))throw new IllegalStateException("Cannot restore tome recharge");
-            passiveBuff.restoreFromBundle(coopRechargeState);
-            coopRechargeState=null;
-        }else super.activate(ch);
+        if(!restoreCoopPassive(ch,coopRechargeState))super.activate(ch);
+        coopRechargeState=null;
     }
 
     private ClericSpell quickSpell = null;
@@ -293,9 +294,7 @@ public class HolyTome extends Artifact {
 	@Override
 	public void storeInBundle(Bundle bundle) {
 		super.storeInBundle(bundle);
-        if(CoopParty.active()!=null&&passiveBuff!=null){
-            Bundle recharge=new Bundle();passiveBuff.storeInBundle(recharge);bundle.put("coop_recharge",recharge);
-        }
+        storeCoopPassive(bundle,"coop_recharge");
         if (quickSpell != null) {
 			bundle.put(QUICK_CLS, quickSpell.getClass());
 		}

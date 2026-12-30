@@ -146,6 +146,11 @@ public class CloakOfShadows extends Artifact {
 	}
 
     private transient Bundle coopRechargeState;
+    // Detach removes the native item-bound buff from its owner and registry,
+    // but does not clear Buff.target. Never save a detached recharge actor.
+    private boolean rechargeAttached(){
+        return passiveBuff!=null&&passiveBuff.target!=null&&passiveBuff.target.buffs().contains(passiveBuff);
+    }
     private transient Bundle coopStealthState;
     private transient Hero coopEquipOwner;
 
@@ -235,9 +240,19 @@ public class CloakOfShadows extends Artifact {
 
 	@Override
 	public void activate(Char ch){
-        if(CoopParty.active()!=null&&passiveBuff!=null&&passiveBuff.target==ch)return;
+        if(CoopParty.active()!=null){
+            if(rechargeAttached()&&passiveBuff.target==ch)return;
+            if(passiveBuff!=null&&!rechargeAttached())passiveBuff=null;
+            // Older checkpoints could contain a detached actor on a lost item.
+            // Actual live re-equip/recovery must create its new native actor.
+            if(Actor.isCurrentActor(ch))coopRechargeState=null;
+        }
         if(coopRechargeState!=null){
+            if(passiveBuff!=null)throw new IllegalStateException("Duplicate native cloak recharge actor");
             passiveBuff=passiveBuff();
+            // Restore only while decoding detached owners, retaining the
+            // saved native deadline after ArtifactBuff's attach delay.
+            if(Actor.chars().contains(ch))throw new IllegalStateException("Saved recharge cannot attach to a live registered actor");
             if(!passiveBuff.attachTo(ch))throw new IllegalStateException("Cannot restore cloak recharge");
             passiveBuff.restoreFromBundle(coopRechargeState);
             coopRechargeState=null;
@@ -280,7 +295,13 @@ public class CloakOfShadows extends Artifact {
 					&& passiveBuff == null
 					&& (coopRechargeState!=null||(CoopParty.active()==null?((Hero)container.owner).hasTalent(Talent.LIGHT_CLOAK)
                     :ownsBackpackCapability((Hero)container.owner)))){
-				activate((Hero) container.owner);
+                Hero owner=(Hero)container.owner;
+                // Native Bag decoding precedes attaching the cooperative
+                // party. An unselected lost artifact must stay dormant.
+                boolean cooperativeInventory=CoopParty.active()!=null
+                        ||container.isLoading()&&com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopHeadlessRuntime.isAuthorityRuntime();
+                if(!cooperativeInventory||!owner.belongings.lostInventory()||keptThroughLostInventory(owner))
+                    activate(owner);
 			}
 			return true;
 		} else{
@@ -355,7 +376,9 @@ public class CloakOfShadows extends Artifact {
 	public void storeInBundle( Bundle bundle ) {
 		super.storeInBundle(bundle);
 		if (activeBuff != null) bundle.put(BUFF, activeBuff);
-        if(CoopParty.active()!=null&&passiveBuff!=null){
+        if(CoopParty.active()!=null&&rechargeAttached()){
+            if(Actor.findById(passiveBuff.id())!=passiveBuff)
+                throw new IllegalStateException("Attached native recharge actor is not registered");
             Bundle recharge=new Bundle();passiveBuff.storeInBundle(recharge);bundle.put("coop_recharge",recharge);
             if(activeBuff!=null){Bundle stealth=new Bundle();activeBuff.storeInBundle(stealth);bundle.put("coop_stealth",stealth);}
         }

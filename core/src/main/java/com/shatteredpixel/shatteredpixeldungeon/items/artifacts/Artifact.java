@@ -25,6 +25,8 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.DamageTag;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.CoopParty;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Blindness;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MagicImmune;
@@ -169,6 +171,40 @@ public class Artifact extends KindofMisc {
 		passiveBuff = passiveBuff();
 		passiveBuff.attachTo(ch);
 	}
+
+    /**
+     * Native detach leaves the target field intact. Only an actually attached,
+     * registered passive actor has a scheduler deadline to persist.
+     */
+    protected final boolean storeCoopPassive(Bundle bundle,String key){
+        if(CoopParty.active()==null||passiveBuff==null||passiveBuff.target==null
+                ||!passiveBuff.target.buffs().contains(passiveBuff))return false;
+        if(Actor.findById(passiveBuff.id())!=passiveBuff)
+            throw new IllegalStateException("Attached artifact passive is not registered");
+        Bundle state=new Bundle();
+        passiveBuff.storeInBundle(state);
+        bundle.put(key,state);
+        return true;
+    }
+
+    /**
+     * Restore a saved deadline only while decoding a detached character.
+     * A live native recovery/re-equip instead creates a new passive actor:
+     * older saves may have erroneously retained the retired actor's state.
+     */
+    protected final boolean restoreCoopPassive(Char ch,Bundle state){
+        if(state==null||Actor.isCurrentActor(ch))return false;
+        if(Actor.chars().contains(ch))
+            throw new IllegalStateException("Saved artifact passive cannot attach to a live registered actor");
+        if(passiveBuff!=null)
+            throw new IllegalStateException("Duplicate saved artifact passive");
+        passiveBuff=passiveBuff();
+        if(!passiveBuff.attachTo(ch))throw new IllegalStateException("Cannot restore artifact passive");
+        // Native attach can apply a load delay: restore exact saved time
+        // after attaching, before the detached character enters the registry.
+        passiveBuff.restoreFromBundle(state);
+        return true;
+    }
 
     /** Only an audited same-owner backpack artifact may retain its actor on unequip. */
     protected boolean retainCoopPassiveOnUnequip(Hero hero,boolean collect){return false;}
