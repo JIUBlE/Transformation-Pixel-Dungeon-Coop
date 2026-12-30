@@ -222,6 +222,7 @@ public final class CoopGeneratedRun implements AutoCloseable {
                     ||item instanceof com.shatteredpixel.shatteredpixeldungeon.plants.Plant.Seed
                     &&!Dungeon.isChallenged(com.shatteredpixel.shatteredpixeldungeon.Challenges.NO_HERBALISM)
                     ||item instanceof com.shatteredpixel.shatteredpixeldungeon.items.Honeypot
+                        &&item.getClass()!=com.shatteredpixel.shatteredpixeldungeon.items.Honeypot.class
                     ||item instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ninja.SpiderJar.Spider
                     ||com.shatteredpixel.shatteredpixeldungeon.items.LostBackpack.isCoopMarker(item);
             if(special){deferred.add(item);continue;}
@@ -231,6 +232,8 @@ public final class CoopGeneratedRun implements AutoCloseable {
                     ?destination.safeArrivalCell(null):destination.randomRespawnCell(null);
             if(pos==-1)pos=destination.entrance();
             if(bottle!=null)bottle.shatterForCoopChasmArrival(pos);
+            else if(item.getClass()==com.shatteredpixel.shatteredpixeldungeon.items.Honeypot.class)
+                ((com.shatteredpixel.shatteredpixeldungeon.items.Honeypot)item).shatterForCoopChasmArrival(pos);
             else destination.drop(item,pos);
         }
         if(!deferred.isEmpty()){

@@ -1,0 +1,51 @@
+name: v121 native chasm Honey arrival diagnostic (not a release)
+on:
+  push:
+    branches: [coop/v121-chasm-honey-ci]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  actual:
+    name: Native chasm Honey seat ${{ matrix.seat }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        seat: [0, 1]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: python3 scripts/privacy_guard.py --revision HEAD
+      - run: bash ./gradlew :core:verifyMessageEncoding :desktop:writeCoopGraphicsClasspath --no-problems-report --console=plain --no-daemon
+      - name: Actual native Honey arrivals and old regression
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp=$(cat desktop/build/coop-graphics/classpath.txt)
+          actor='com.shatteredpixel.shatteredpixeldungeon.actors.CoopEquipmentSmoke$ChasmHoneySmoke'
+          wire='com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeNetworkSmoke$ChasmHoneyNetworkSmoke'
+          seat='${{ matrix.seat }}'
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          for mode in normal blocked redirect; do
+            java -Xmx512m -cp "$cp" "$actor" "$seat" "$mode"
+          done
+          for sample in queue arrival; do
+            for mode in write read; do
+              java -Xmx512m -cp "$cp" "$actor" "$seat" "$mode-$sample" "$tmp/$sample"
+            done
+          done
+          java -Xmx512m -cp "$cp" "$wire" "$seat"
+          for family in direct pitfall mixed PotionOfPurity; do
+            java -Xmx512m -cp "$cp" 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopEquipmentSmoke$ChasmDeliverySmoke' "$seat" "$family" normal
+          done
+          for mode in normal read eat; do
+            java -Xmx512m -cp "$cp" 'com.shatteredpixel.shatteredpixeldungeon.actors.CoopChainsSmoke$CoopHoneySmoke' "$seat" "$mode" "$tmp/old"
+          done

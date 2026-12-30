@@ -59,6 +59,8 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.Honeypot;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Bee;
 import com.shatteredpixel.shatteredpixeldungeon.items.BrokenSeal;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.*;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.*;
@@ -8855,7 +8857,10 @@ public final class CoopEquipmentSmoke {
             CoopTransitionSmoke.clearThreats(r);int cell=emptyChasm(r);Item strength=new PotionOfStrength().quantity(2),frost=new PotionOfFrost();
             Item seed=new com.shatteredpixel.shatteredpixeldungeon.plants.Sungrass.Seed(),honey=new com.shatteredpixel.shatteredpixeldungeon.items.Honeypot();
             for(Item i:new Item[]{strength,frost,seed,honey})r.floor.drop(i,cell);
-            leave(r,LevelTransition.Type.REGULAR_EXIT,2);check(Dungeon.droppedItems.get(2).equals(java.util.Arrays.asList(frost,seed,honey)),"retain exact unaudited special queue in native order");
+            leave(r,LevelTransition.Type.REGULAR_EXIT,2);check(Dungeon.droppedItems.get(2).equals(java.util.Arrays.asList(frost,seed)),"retain exact unaudited special queue in native order");
+            boolean pot=false;for(Heap heap:r.floor.heaps.valueList())for(Item i:heap.items)
+                if(i instanceof com.shatteredpixel.shatteredpixeldungeon.items.Honeypot.ShatteredPot)pot=true;
+            check(pot,"mixed chasm native broken pot arrived with the physical loot");
             Heap found=null;for(Heap heap:r.floor.heaps.valueList())if(heap.items.contains(strength)){check(found==null,"native strength not duplicated");found=heap;}
             check(found!=null&&strength.quantity()==2,"native Strength exception delivers physical stack");
             Hero peer=r.party.heroes()[1-seat];CoopTransitionSmoke.clearThreats(r);CoopFirstShopSmoke.moveFixture(r,peer,found.pos);
@@ -8863,7 +8868,7 @@ public final class CoopEquipmentSmoke {
             check(peer.belongings.contains(strength)&&strength.quantity()==2,"actual shared Strength stack retrieved");
             Item d3=sword();r.floor.drop(d3,emptyChasm(r));check(Dungeon.droppedItems.get(3).contains(d3),"physical other-depth queue isolated");
             leave(r,LevelTransition.Type.REGULAR_ENTRANCE,1);Item d2=sword();r.floor.drop(d2,emptyChasm(r));leave(r,LevelTransition.Type.REGULAR_EXIT,2);
-            check(find(r,d2)>=0&&Dungeon.droppedItems.get(3).contains(d3)&&Dungeon.droppedItems.get(2).equals(java.util.Arrays.asList(frost,seed,honey)),"retained floor delivery and unrelated queued items conserved");
+            check(find(r,d2)>=0&&Dungeon.droppedItems.get(3).contains(d3)&&Dungeon.droppedItems.get(2).equals(java.util.Arrays.asList(frost,seed)),"retained floor delivery and unrelated queued items conserved");
             leave(r,LevelTransition.Type.REGULAR_EXIT,3);check(find(r,d3)>=0&&Dungeon.droppedItems.get(3)==null,"exact next-destination original item arrives");
         }
         public static void main(String[] args)throws Exception{
@@ -8880,6 +8885,125 @@ public final class CoopEquipmentSmoke {
                 else {prepareBottle(r,family);if(mode.equals("write-queue"))ReclaimDartSmoke.save(r,args[3]);else verifyBottle(r,family,seat);}
             }
             System.out.println("PASS native actual Chasm delivery seat="+seat+" family="+family+" mode="+mode);
+        }
+    }
+
+
+    /** Actual two-seat native natural Honeypot arrival and its native
+     * physical broken-pot/hostile Bee custody. No class impersonation. */
+    public static final class ChasmHoneySmoke {
+        static void talent(CoopGeneratedRun r,int seat){
+            Hero slime=r.party.heroes()[seat];
+            check(slime.heroClass==HeroClass.SLIMEGIRL,"actual generated Slime class");
+            // HONEY_FISH survives in legacy source, not in the current
+            // native available tier list. Do not fabricate a player rank.
+            check(slime.pointsInTalent(Talent.HONEY_FISH)==0,"no legacy talent injected");
+            for(Hero h:r.party.heroes())h.HP=h.HT=100;
+        }
+        static Bee bee(CoopGeneratedRun r){
+            Bee found=null;
+            for(Mob m:r.floor.mobs)if(m instanceof Bee){
+                check(found==null,"exact single native Bee");found=(Bee)m;
+            }
+            check(found!=null&&found.isAlive()&&found.alignment==Char.Alignment.ENEMY
+                    &&Actor.findById(found.id())==found,"actual registered native hostile Bee");
+            return found;
+        }
+        static Honeypot.ShatteredPot pot(CoopGeneratedRun r,Bee b){
+            check(b.potPos()>=0&&r.floor.insideMap(b.potPos())&&b.potHolderID()==-1,"natural Bee has physical ground pot, no owner");
+            Heap heap=r.floor.heaps.get(b.potPos());check(heap!=null,"actual associated broken-pot heap");
+            Honeypot.ShatteredPot found=null;int n=0;
+            for(Heap h:r.floor.heaps.valueList())for(Item item:h.items){
+                if(item instanceof Honeypot.ShatteredPot){n+=item.quantity();if(h==heap)found=(Honeypot.ShatteredPot)item;}
+            }
+            check(found!=null&&found.quantity()==1&&n==1,"native original whole stack makes one physical broken pot");return found;
+        }
+        public static void prepare(CoopGeneratedRun r,int seat){
+            talent(r,seat);ChasmDeliverySmoke.leave(r,LevelTransition.Type.REGULAR_EXIT,2);
+            CoopTransitionSmoke.clearThreats(r);
+            for(Heap heap:r.floor.heaps.valueList())for(Item i:new java.util.ArrayList<>(heap.items))
+                if(i instanceof Honeypot||i instanceof Honeypot.ShatteredPot)heap.remove(i);
+            ChasmDeliverySmoke.leave(r,LevelTransition.Type.REGULAR_ENTRANCE,1);
+            Honeypot item=new Honeypot();item.quantity(2);
+            r.floor.drop(item,ChasmDeliverySmoke.emptyChasm(r));
+            check(Dungeon.droppedItems.get(2).contains(item)&&item.quantity()==2,"real native physical honeypot chasm queue");
+        }
+        public static int networkStair(CoopGeneratedRun r,int seat){
+            prepare(r,seat);
+            LevelTransition t=CoopTransitionSmoke.stair(r.floor,LevelTransition.Type.REGULAR_EXIT);CoopTransitionSmoke.place(r,t);
+            return t.cell();
+        }
+        public static void networkVerify(CoopGeneratedRun r){
+            check(Dungeon.depth==2&&Dungeon.droppedItems.get(2)==null,"actual natural pot queue consumed on exact destination");
+            Bee b=bee(r);pot(r,b);
+            for(Mob m:r.floor.mobs)check(!(m instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Piranha),"no false Slime source talent on natural pot");
+        }
+        static Bee arrive(CoopGeneratedRun r){
+            ChasmDeliverySmoke.leave(r,LevelTransition.Type.REGULAR_EXIT,2);networkVerify(r);return bee(r);
+        }
+        static void custody(CoopGeneratedRun r,int seat,Bee b){
+            Honeypot.ShatteredPot item=pot(r,b);Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            h.HP=h.HT=peer.HP=peer.HT=100;
+            int cell=b.potPos();
+            // Move only test actors, real Bee stays a native active enemy.
+            if(b.pos==cell)b.pos=CoopItemTransferSmoke.freshCell(r,h);
+            Actor.rebaseCoopActor(b,100);
+            CoopFirstShopSmoke.moveFixture(r,h,cell);
+            for(int n=0;!h.belongings.contains(item)&&n<10;n++)CoopEquipmentSmoke.act(r,h,Kind.PICKUP_ITEM,ground(r,cell),0,true);
+            check(h.belongings.contains(item)&&!peer.belongings.contains(item)&&r.party.ownerOf(item)==h
+                    &&b.potHolderID()==h.id()&&b.potPos()==-1,"actual owner retrieval retargets exact hostile Bee");
+            CoopEquipmentSmoke.act(r,h,Kind.DROP_ITEM,handle(r,h,item),1,true);
+            check(b.potPos()==h.pos&&b.potHolderID()==-1&&r.floor.heaps.get(h.pos).items.contains(item),"actual physical drop releases holder");
+            cell=h.pos;CoopFirstShopSmoke.moveFixture(r,h,CoopItemTransferSmoke.freshCell(r,h));CoopFirstShopSmoke.moveFixture(r,peer,cell);
+            CoopEquipmentSmoke.act(r,peer,Kind.PICKUP_ITEM,ground(r,cell),0,true);
+            check(peer.belongings.contains(item)&&r.party.ownerOf(item)==peer&&b.potHolderID()==peer.id()&&b.potPos()==-1,
+                    "actual shared custody transfer is seat independent");
+            b.pos=CoopTransitionSmoke.adjacent(r.floor,peer.pos);b.state=b.HUNTING;r.party.refreshVision();
+            Actor.rebaseCoopActor(b,0f);
+            ReclaimDartSmoke.next(r,b);
+            check(b.enemy()==peer,"actual original Bee AI targets current pot holder despite FF default off");
+        }
+        static void edge(CoopGeneratedRun r,int seat,boolean blocked){
+            talent(r,seat);CoopTransitionSmoke.clearThreats(r);
+            Hero h=r.party.heroes()[seat],peer=r.party.heroes()[1-seat];
+            int c=CoopWandAreaSmoke.blastCenter(r);
+            if(blocked){
+                int w=r.floor.width();CoopFirstShopSmoke.moveFixture(r,h,c);CoopFirstShopSmoke.moveFixture(r,peer,c+2);
+                for(int n:new int[]{-w,-1,1,w})Level.set(c+n,Terrain.WALL);
+                Honeypot intact=new Honeypot();intact.quantity(2);
+                intact.shatterForCoopChasmArrival(c);
+                check(r.floor.heaps.get(c)!=null&&r.floor.heaps.get(c).items.contains(intact)&&intact.quantity()==2,"native blocked spawn returns exact intact stack");
+                for(Mob m:r.floor.mobs)check(!(m instanceof Bee),"no fake Bee from intact fallback");
+            }else {
+                // A legal native selected destination with a locked chest:
+                // directly exercise the real arrival callback and native
+                // Level.drop redirect, not RNG or a replacement algorithm.
+                Heap locked=r.floor.drop(new SmallRation(),c);locked.type=Heap.Type.LOCKED_CHEST;
+                Bee preexisting=new Bee();preexisting.spawn(Dungeon.scalingDepth());preexisting.pos=c-2;preexisting.HP=preexisting.HT;
+                preexisting.setPotInfo(c,null);r.floor.mobs.add(preexisting);Actor.addDelayed(preexisting,100);
+                new Honeypot().shatterForCoopChasmArrival(c);
+                Bee spawned=null;for(Mob m:r.floor.mobs)if(m instanceof Bee&&m!=preexisting){check(spawned==null,"single actually created Bee");spawned=(Bee)m;}
+                check(spawned!=null&&spawned.potPos()!=c&&spawned.potHolderID()==-1
+                        &&preexisting.potPos()==c,"only newly created native Bee follows redirected pot");
+                check(r.floor.heaps.get(c)==locked&&locked.type==Heap.Type.LOCKED_CHEST,"original locked chest conserved");
+                pot(r,spawned);
+            }
+        }
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);String mode=args[1];
+            CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-honey-arrival-"),"0.3.2fix1",1006);
+            if(mode.startsWith("read-"))try(CoopRoomStore room=new CoopRoomStore(Paths.get(args[2]));CoopGeneratedRun r=CoopGeneratedRun.restore(room.read())){
+                CoopChainsSmoke.CoopHoneySmoke.connect(r);talent(r,seat);
+                Bee b;if(mode.equals("read-queue"))b=arrive(r);else {networkVerify(r);b=bee(r);}
+                custody(r,seat,b);
+            }else try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,seat==0?HeroClass.SLIMEGIRL:HeroClass.WARRIOR,seat==1?HeroClass.SLIMEGIRL:HeroClass.WARRIOR)){
+                if(mode.equals("redirect")||mode.equals("blocked"))edge(r,seat,mode.equals("blocked"));
+                else {
+                    prepare(r,seat);if(mode.equals("write-queue"))ReclaimDartSmoke.save(r,args[2]);
+                    else {Bee b=arrive(r);if(mode.equals("write-arrival"))ReclaimDartSmoke.save(r,args[2]);else custody(r,seat,b);}
+                }
+            }
+            System.out.println("PASS native actual Chasm Honeypot seat="+seat+" mode="+mode);
         }
     }
 

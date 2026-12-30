@@ -174,6 +174,39 @@ public class Honeypot extends Item {
 		}
 	}
 	
+    /** Original natural chasm arrival has no player caster or holder. Keep
+     * one native shatter per physical stack, including the intact fallback.
+     * A redirected chest drop must update only the Bee this callback created,
+     * not some other wild Bee anchored at the initial arrival cell. */
+    public final void shatterForCoopChasmArrival(int cell){
+        CoopParty party=CoopParty.active();
+        com.shatteredpixel.shatteredpixeldungeon.levels.Level floor=Dungeon.level;
+        if(party==null||floor==null||!floor.insideMap(cell)||quantity()<=0||getClass()!=Honeypot.class)
+            throw new IllegalStateException("Invalid native chasm honeypot");
+        java.util.HashSet<Mob> previous=new java.util.HashSet<>(floor.mobs);
+        Item result=shatterForHero(null,cell,null);
+        Bee spawned=null;
+        for(Mob mob:floor.mobs)if(!previous.contains(mob)){
+            if(!(mob instanceof Bee)||spawned!=null)
+                throw new IllegalStateException("Unexpected natural honeypot spawn");
+            spawned=(Bee)mob;
+        }
+        if(result==this){
+            if(spawned!=null)throw new IllegalStateException("Intact natural pot spawned Bee");
+            floor.drop(result,cell);
+            return;
+        }
+        if(result==null||result.getClass()!=ShatteredPot.class||spawned==null)
+            throw new IllegalStateException("Incomplete natural honeypot outcome");
+        java.util.List<Item.GenerationSource> origins=generationSources();
+        if(quantity()==1&&origins.size()==1)result.inheritSingleGenerationSource(origins.get(0));
+        Heap actual=floor.drop(result,cell);
+        if(floor.heaps.get(actual.pos)==actual)
+            spawned.setPotInfo(actual.pos,null);
+        else
+            spawned.setPotInfo(-1,null); // pot fell again or was blocked; no floor anchor
+    }
+
     private static boolean safeCoopPotCell(int cell){
         com.shatteredpixel.shatteredpixeldungeon.levels.Level floor=Dungeon.level;
         if(!floor.insideMap(cell))return false;

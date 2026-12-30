@@ -5960,4 +5960,32 @@ public final class CoopNativeNetworkSmoke {
         }
     }
 
+
+    /** Actual two authenticated clients trigger the natural queued native
+     * Honeypot arrival; it is shared floor custody, not either inventory. */
+    public static final class ChasmHoneyNetworkSmoke {
+        public static void main(String[] args)throws Exception{
+            int seat=Integer.parseInt(args[0]);int[] stair=new int[1];java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);
+            String t0=CoopNativeServer.newToken(),t1=CoopNativeServer.newToken();CoopNativeServer server=new CoopNativeServer(0,t0,t1);
+            AtomicReference<Throwable> failure=new AtomicReference<>();Thread auth=new Thread(()->{try{
+                CoopHeadlessRuntime.initialize(Paths.get("core/src/main/assets"),Files.createTempDirectory("tpd-native-honey-arrival-wire-"),"0.3.2fix1",1006);
+                try(CoopGeneratedRun r=CoopGeneratedRun.start(123456789L,seat==0?HeroClass.SLIMEGIRL:HeroClass.WARRIOR,seat==1?HeroClass.SLIMEGIRL:HeroClass.WARRIOR)){
+                    stair[0]=com.shatteredpixel.shatteredpixeldungeon.actors.CoopEquipmentSmoke.ChasmHoneySmoke.networkStair(r,seat);
+                    ready.countDown();server.serve(r);
+                    com.shatteredpixel.shatteredpixeldungeon.actors.CoopEquipmentSmoke.ChasmHoneySmoke.networkVerify(r);
+                }
+            }catch(Throwable e){failure.set(e);server.close();ready.countDown();}},"native-honeypot-arrival-authority");auth.start();
+            try{
+                check(ready.await(120,java.util.concurrent.TimeUnit.SECONDS)&&failure.get()==null,"actual native pot queue fixture "+failure.get());
+                try(Remote a=new Remote(server.port(),0,t0);Remote b=new Remote(server.port(),1,t1)){
+                    await(()->stable(a,b)&&a.client.ready()&&b.client.ready(),a,b);
+                    int n0=a.f().get("inventory").size,n1=b.f().get("inventory").size;
+                    UnblessedCustodyNetworkSmoke.travel(a,b,stair[0],2);FractionalClockNetworkSmoke.checkViews(a.f(),b.f());
+                    check(a.f().get("inventory").size==n0&&b.f().get("inventory").size==n1,"no private pot delivery or fabricated item");
+                    System.out.println("PASS actual authenticated native Chasm Honeypot transition seat="+seat);
+                }
+            }finally{server.close();auth.join(10000);check(!auth.isAlive(),"native pot arrival authority stopped");if(failure.get()!=null)throw new AssertionError("native pot arrival authority",failure.get());}
+        }
+    }
+
 }
