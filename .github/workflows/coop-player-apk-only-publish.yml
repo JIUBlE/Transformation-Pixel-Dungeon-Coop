@@ -1,0 +1,56 @@
+name: Publish exact TLS-tested player APK independently
+
+on:
+  push:
+    branches: [coop/player-apk-tls91]
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: coop-player-apk-tls91
+  cancel-in-progress: false
+
+jobs:
+  publish-player:
+    if: github.ref_name == 'coop/player-apk-tls91'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify source privacy
+        run: python3 scripts/privacy_guard.py --revision HEAD
+      - name: Download exact passing TLS pair
+        uses: actions/download-artifact@v4
+        with:
+          name: android-TLS-verified-pair-a56e5f1793402613c4e6f5cc3019102445e0070f
+          repository: JIUBlE/Transformation-Pixel-Dungeon-Coop
+          run-id: 53071399963
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/tpd-pair
+      - name: Verify actual paired receipt and exact APK, attach corresponding source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/tpd-pair"
+          sha256sum -c SHA256SUMS.txt
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          r=json.loads(Path("PAIR-PASS.json").read_text(encoding="utf-8"))
+          assert (r["commit"],r["protocol"],r["coverage"],r["apkSha256"],r["serverSha256"],r["releaseReady"],r["deploymentAllowed"])==("a56e5f1793402613c4e6f5cc3019102445e0070f",91,"two-android-api33-emulators-routed-tls-clipboard-invite-ui-map-tap-and-hud","7fa57fc57f43de3c63bb0d18b753a96cd5ecb41098757f941cb9d298ab489c3c","e2e528e761fb1a2d6f1b58f9765ea5a97acb75322b06c364916cce065a9f1c54",False,False)
+          assert len(set(r["initialCells"]))==len(set(r["finalCells"]))==2 and all(a!=b for a,b in zip(r["initialCells"],r["finalCells"]))
+          PY
+          mkdir -p "$RUNNER_TEMP/player-out"
+          cp TPD-coop-local.apk "$RUNNER_TEMP/player-out/TPD-coop.apk"
+          cp source.zip "$RUNNER_TEMP/player-out/TPD-coop-source.zip"
+          cp PAIR-PASS.json seat-0.png seat-1.png "$RUNNER_TEMP/player-out/"
+          cd "$RUNNER_TEMP/player-out"
+          sha256sum TPD-coop.apk TPD-coop-source.zip PAIR-PASS.json seat-0.png seat-1.png > SHA256SUMS.txt
+          gh release create player-apk-tls91-a56e5f1 --repo "$GITHUB_REPOSITORY" --prerelease --target "$GITHUB_SHA" \
+            --title '蜕变地牢双人联机 · 玩家安卓安装包（TLS 91）' \
+            --notes '双方只需下载 TPD-coop.apk。它是固定提交 a56e5f1793402613c4e6f5cc3019102445e0070f 的精确已测试 APK，实际双 Android API 33 模拟器通过主菜单、剪贴板邀请码、确认连接、路由 TLS 和原生地图移动/HUD 验收，不需要 ADB reverse。SHA-256 7fa57fc57f43de3c63bb0d18b753a96cd5ecb41098757f941cb9d298ab489c3c。正式公网仍需配套协议 91 服务端、私人席位邀请码及剩余服务端/真实手机验证；此独立 APK 发布不代表整个游戏正式验收完成。完整服务器专用包在独立发布流程通过其必要回归后提供，无 Android 编译要求。对应源码 ZIP 随附。原版正式单机包不会被测试包覆盖；若已装不同签名的旧联机 debug 包，不可不经确认删除存档。' \
+            TPD-coop.apk TPD-coop-source.zip PAIR-PASS.json SHA256SUMS.txt seat-0.png seat-1.png
