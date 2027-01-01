@@ -1,0 +1,26 @@
+你的工作只有部署和调试 Java 服务端，不要编译或修改 Android 客户端。
+
+云端已打包、实测 APK。此包包含完全匹配的 Java 服务端、云端验收凭证与隔离脚本。玩家 APK 是 GitHub Release 独立下载项。不要从其它分支重新构建，也不要替换协议/哈希。
+
+一、先在本地执行（Python 3.10+，Java 17/keytool）：
+  python deploy/agent-deploy.py --verify-only
+  python deploy/selftest.py
+  python deploy/agent-deploy.py --local-tls-probe
+这三项无需连接 VPS。不需要 Android SDK 或 Gradle。
+
+二、只向用户取得下列私有信息：已有 SSH 登录方式（公网地址、外部 SSH 端口、账号及安全授权）、游戏公网地址和 TCP NAT 外部端口 → 内部 27182、首次房间角色及随机种子。已配置的 SSH alias/密钥优先复用。不要把登录密码、真实地址或席位令牌写入 Git、公共聊天或日志。密码使用用户现有安全 SSH 登录渠道。禁止禁用 StrictHostKeyChecking、修改 SSH、安全组或其他服务配置。如果仅有交互式密码登入，使用用户已有授权交互会话依照 install 脚本逐项操作，不要自行开放 sudo 或添加密钥。
+
+三、强烈推荐直接在本机终端运行 python deploy/setup-private-room.py；它会询问非秘密的 SSH/NAT 信息、请求明确的只限私人房间授权、自动生成私有配置并运行部署，不必手工编辑 JSON。不要在提示内输入密码。若已有本地 Agent 自动化配置，可跳过交互入口，复制 deploy/private-config-template.json 和 deploy/private-room-approval-template.json 到本地私有目录（包外、Git 之外，Linux 0700/0600，Windows 受限 ACL），正确填入核实过的配置。向用户说明：云端 APK 已实际双 Android TLS 测试，但真实手机异地使用还需最后确认，非全面正式发布。只有用户明确同意部署这两个固定席位的私人测试房间，才在 approval 填 ownerPrivateRoomApproved=true / approvedBy；不得将 releaseReady 改 true。授权不是完整玩法验收。
+
+四、执行一条命令：
+  python deploy/agent-deploy.py --confirmed-private-room --private-config PRIVATE_CONFIG.json --acceptance PRIVATE_APPROVAL.json --private-output NEW_PRIVATE_OUTPUT_DIR
+脚本会再次测试配套服务端，实现：
+- 仅只读核实现有监听端口、专用目录/账号、Java 17 和资源。要求至少 1152 MiB MemAvailable、1 GiB 剩余磁盘、低负载。资源不足、冲突或依赖缺失即停，不清理系统或升级现有软件。
+- 使用独立 systemd 单元 tpd-coop-native.service、专用非 root 用户、固定 TCP 27182、独立房间目录及 TLS，CPUQuota=50% / MemoryMax=640M。只创建自己的文件；systemd daemon-reload 仅识别新单元，不重启旧服务。
+- 不动用户已经存在的游戏服、交易程序、数据库、其他端口、全局 SSH/防火墙、反代等。NAT 没验证就停，不能随意更改。
+- 仅从本地工作站使用真实公网 TLS 双席位握手，验证指纹、两个独立席位和同房间；失败只停止/禁用本 MOD 并保留存档，其他服务不变。既有专用路径立即停止，不覆盖升级。
+- 成功后输出 玩家1-私人邀请码.txt、玩家2-私人邀请码.txt 和两人安装说明.txt。两个邀请码分别交给对应玩家，保密； APK 通过独立 GitHub 下载链接获取，无需 Agent 下载/重新打包。
+
+五、两名玩家使用同一 APK，主菜单 → 双人联机 → 原版地牢联机（开发版）→ 读取剪贴板邀请码 → 确认连接。实际手机从不同网络连入，走动、对战、断线重连。若不成功，只排查本 MOD 服务与 NAT/证书指纹、席位；不要改 APK，也不能声称已完成真实公网验收。必要时用户把错误回报给云端开发 Agent。
+
+如部署脚本退出且结果不确定，只查看专用单元和自有 marker，使用 deploy/rollback-vps.sh 停止、禁用该 MOD。它不会删除房间或触及旧应用。绝对不要为了测试绕过验收、跳过 TLS 或公开玩家凭证。

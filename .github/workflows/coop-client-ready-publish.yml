@@ -1,0 +1,92 @@
+name: Publish verified standalone player APK and no-build server kit
+
+on:
+  push:
+    branches: [coop/client-distribution-tls91]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: coop-client-distribution-tls91
+  cancel-in-progress: false
+
+jobs:
+  assemble:
+    if: github.ref_name == 'coop/client-distribution-tls91'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 55
+    env:
+      TESTED_COMMIT: a56e5f1793402613c4e6f5cc3019102445e0070f
+      TESTED_RUN: '53071399963'
+      PRIVACY_RUN: '53071399924'
+      RELEASE_TAG: client-ready-tls91-a56e5f1
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Verify publication source privacy
+        run: python3 scripts/privacy_guard.py --revision HEAD
+      - name: Confirm exact cloud run and all its real job conclusions
+        run: |
+          set -euo pipefail
+          gh run watch "$TESTED_RUN" --repo "$GITHUB_REPOSITORY" --interval 15 --exit-status
+          gh run view "$TESTED_RUN" --repo "$GITHUB_REPOSITORY" --json headSha,conclusion,status,jobs,url > "$RUNNER_TEMP/client-run.json"
+          gh run view "$PRIVACY_RUN" --repo "$GITHUB_REPOSITORY" --json headSha,conclusion,status,url > "$RUNNER_TEMP/privacy-run.json"
+      - name: Download original routed TLS pair artifact, never rebuild the client
+        uses: actions/download-artifact@v4
+        with:
+          name: android-TLS-verified-pair-${{ env.TESTED_COMMIT }}
+          repository: JIUBlE/Transformation-Pixel-Dungeon-Coop
+          run-id: ${{ env.TESTED_RUN }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/verified-android-pair
+      - name: Build direct APK and matching server-only distribution with local TLS smoke
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          set -euo pipefail
+          python3 delivery/server-only/package_release.py --candidate "$RUNNER_TEMP/verified-android-pair" --ci-run "$RUNNER_TEMP/client-run.json" --privacy-run "$RUNNER_TEMP/privacy-run.json" --expected-commit "$TESTED_COMMIT" --tag "$RELEASE_TAG" --output "$RUNNER_TEMP/publish-ready"
+          cd "$RUNNER_TEMP/publish-ready"
+          sha256sum -c SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TPD-player-ready-and-server-only-kit
+          path: ${{ runner.temp }}/publish-ready/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
+
+  publish:
+    if: github.ref_name == 'coop/client-distribution-tls91'
+    needs: assemble
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: TPD-player-ready-and-server-only-kit
+          path: ${{ runner.temp }}/publish-ready
+      - name: Publish standalone APK and the exact no-build server kit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/publish-ready"
+          sha256sum -c SHA256SUMS.txt
+          gh release create client-ready-tls91-a56e5f1 --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --prerelease \
+            --title '蜕变地牢双人联机：直接安装 APK ＋ 服务端专用包（TLS 91）' \
+            --notes '玩家只下载 TPD-coop.apk，双方安装同一个 APK；本地 Agent 仅下载 TPD-coop-server-kit.zip，先读给本地Agent.txt，无 Android SDK、Gradle 或编译客户端要求。客户端实际两个 API 33 模拟器主菜单/剪贴板邀请码/确认连接/路由 TLS（无 ADB reverse）和真实地图移动/HUD、同提交原生回归与隐私检查通过。固定已测源码 a56e5f1793402613c4e6f5cc3019102445e0070f，协议 91；对应完整源码单独提供。未声称完整正式发布或真实 VPS/手机公网验收，私人双席位部署需用户确认、资源/NAT/端口无冲突与加密握手。失败只回滚联机 MOD 专用服务。' \
+            TPD-coop.apk TPD-coop-server-kit.zip TPD-coop-source.zip CLIENT-CI-PASS.json PAIR-PASS.json SHA256SUMS.txt seat-0.png seat-1.png

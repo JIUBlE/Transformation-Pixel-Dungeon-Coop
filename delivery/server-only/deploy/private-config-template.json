@@ -1,0 +1,14 @@
+{
+  "sshTarget": "YOUR-EXISTING-SSH-ALIAS",
+  "sshPort": 0,
+  "gameHost": "game.example.invalid",
+  "gameExternalPort": 0,
+  "gameInternalPort": 27182,
+  "seed": 123456789,
+  "hero0": "WARRIOR",
+  "hero1": "MAGE",
+  "natConfirmed": false,
+  "existingServicesProtected": false,
+  "publicHostKeyVerified": false,
+  "privateStorageConfirmed": false
+}
