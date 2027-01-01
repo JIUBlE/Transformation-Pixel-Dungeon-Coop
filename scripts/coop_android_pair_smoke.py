@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
 import re
 import secrets
+import shlex
 import subprocess as sp
 import tempfile
 import time
@@ -15,6 +17,7 @@ import zipfile
 
 from coop_android_device_smoke import parse_receipt, read_device_proof, stop
 from coop_build_verify import ROOT, digest, git, native_protocol_version, verify_archive
+from coop_make_invite import make_invitation
 
 
 def check_pair(ready, done):
@@ -57,6 +60,7 @@ def main():
     parser.add_argument("--commit")
     parser.add_argument("--package", default="com.Transform.Transformpixeldungeon.indev")
     parser.add_argument("--selftest", action="store_true")
+    parser.add_argument("--tls", action="store_true", help="routed emulator TLS + real clipboard invitation UI")
     args = parser.parse_args()
     if args.selftest:
         selftest()
@@ -100,6 +104,8 @@ def main():
             bundle.extractall(runtime)
         processes, handles, logs, reversed_seats = [], [], [], []
         port = None
+        password = None
+        pin = None
 
         def launch(cmd, cwd, child_env, name):
             log = root / (name + ".log")
@@ -131,16 +137,37 @@ def main():
                 response = device(s, "shell", "pm", "clear", args.package)
                 if response.stdout.strip() != b"Success":
                     raise RuntimeError("could not clear disposable client")
+            authority_env = dict(env, TPD_NATIVE_SLOT0_TOKEN=token[0],
+                                 TPD_NATIVE_SLOT1_TOKEN=token[1])
+            if args.tls:
+                password = secrets.token_hex(24)
+                keyfile = root / "room.p12"
+                ke = dict(env, TPD_TEST_KEY_PASSWORD=password)
+                keytool = str(java.with_name("keytool"))
+                sp.run([keytool, "-genkeypair", "-alias", "room", "-keyalg", "RSA",
+                        "-keysize", "2048", "-validity", "2", "-dname", "CN=TPD CI fixture",
+                        "-storetype", "PKCS12", "-keystore", str(keyfile),
+                        "-storepass:env", "TPD_TEST_KEY_PASSWORD",
+                        "-keypass:env", "TPD_TEST_KEY_PASSWORD", "-noprompt"],
+                       env=ke, check=True, stdout=sp.DEVNULL, stderr=sp.PIPE, timeout=40)
+                keyfile.chmod(0o600)
+                der = sp.check_output([keytool, "-exportcert", "-alias", "room",
+                    "-keystore", str(keyfile), "-storepass:env", "TPD_TEST_KEY_PASSWORD"],
+                    env=ke, stderr=sp.PIPE, timeout=20)
+                pin = hashlib.sha256(der).hexdigest()
+                authority_env.update(TPD_NATIVE_BIND="127.0.0.1",
+                                     TPD_NATIVE_TLS_KEYSTORE=str(keyfile),
+                                     TPD_NATIVE_TLS_PASSWORD=password)
             authority = launch([str(java), "-cp", "lib/*",
                 "com.shatteredpixel.shatteredpixeldungeon.services.coop.CoopNativeServer",
                 "assets", "room", "0", "123456789", "WARRIOR", "MAGE"],
-                runtime, dict(env, TPD_NATIVE_SLOT0_TOKEN=token[0],
-                              TPD_NATIVE_SLOT1_TOKEN=token[1]), "authority")
+                runtime, authority_env, "authority")
             deadline = time.monotonic() + 45
             while time.monotonic() < deadline:
                 if authority.poll() is not None:
                     raise RuntimeError("packaged native server exited")
-                match = re.search(rb"native authority listening on 127\.0\.0\.1:(\d+) \(loopback plaintext\)", logs[0].read_bytes())
+                transport = rb"TLS" if args.tls else rb"loopback plaintext"
+                match = re.search(rb"native authority listening on 127\.0\.0\.1:(\d+) \(" + transport + rb"\)", logs[0].read_bytes())
                 if match:
                     port = int(match[1])
                     break
@@ -149,11 +176,19 @@ def main():
                 raise RuntimeError("authority loopback socket unavailable")
             android = []
             for s in (0, 1):
-                device(s, "reverse", f"tcp:{port}", f"tcp:{port}")
-                reversed_seats.append(s)
+                if args.tls:
+                    # The emulators route to host loopback through 10.0.2.2, no adb reverse.
+                    invitation = make_invitation(dict(protocol=native_protocol_version(),
+                        host="10.0.2.2", port=port, seat=s,
+                        certificateFingerprint=pin, seatToken=token[s]), native_protocol_version())
+                    access = ["-e", "invite", shlex.quote(invitation)]
+                else:
+                    device(s, "reverse", f"tcp:{port}", f"tcp:{port}")
+                    reversed_seats.append(s)
+                    access = ["-e", "token", token[s]]
                 android.append(launch(["adb", "-s", args.serial[s], "shell", "am", "instrument",
                     "-w", "-r", "-e", "seat", str(s), "-e", "port", str(port),
-                    "-e", "token", token[s], args.package +
+                    *access, args.package +
                     ".test/com.shatteredpixel.shatteredpixeldungeon.android.CoopDeviceInstrumentation"],
                     ROOT, env, "android-seat-" + str(s)))
             ready = wait_pair("ready", time.monotonic() + 100)
@@ -174,17 +209,20 @@ def main():
                 log = logs[s + 1].read_bytes()
                 if b"PASS real Android launcher" not in log or b"INSTRUMENTATION_CODE: -1" not in log:
                     raise AssertionError("missing genuine instrumentation result")
+                if args.tls and b"; actual title clipboard invitation over routed TLS" not in log:
+                    raise AssertionError("missing actual Android invitation UI acceptance")
             if hashes != {"apkSha256": digest(apk), "testApkSha256": digest(test_apk), "serverSha256": digest(server_zip)}:
                 raise AssertionError("built candidate changed during acceptance")
             receipt = dict(schema=1, commit=args.commit, protocol=native_protocol_version(),
-                coverage="two-android-api33-emulators-native-map-tap-and-hud",
+                coverage=("two-android-api33-emulators-routed-tls-clipboard-invite-ui-map-tap-and-hud" if args.tls
+                          else "two-android-api33-emulators-native-map-tap-and-hud"),
                 releaseReady=False, deploymentAllowed=False, **hashes, **result)
             (output / "PAIR-PASS.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
             print("PASS identical APK installed on two actual Android emulators; both native moves committed")
         except BaseException:
             for log in logs:
                 safe = log.read_text(encoding="utf-8", errors="replace")
-                for secret in token:
+                for secret in token + ([password] if password else []):
                     safe = safe.replace(secret, "[ephemeral credential omitted]")
                 print(log.name + "\n" + safe[-2500:])
             raise

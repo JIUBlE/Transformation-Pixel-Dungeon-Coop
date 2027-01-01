@@ -19,7 +19,8 @@ def validate_receipt(receipt, commit, protocol, apk, test_apk, server):
               "apkSha256", "testApkSha256", "serverSha256", "initialCells", "finalCells"}
     if (not isinstance(receipt, dict) or set(receipt) != fields or receipt["schema"] != 1
             or receipt["commit"] != commit or receipt["protocol"] != protocol
-            or receipt["coverage"] != "two-android-api33-emulators-native-map-tap-and-hud"
+            or receipt["coverage"] not in ("two-android-api33-emulators-native-map-tap-and-hud",
+                                           "two-android-api33-emulators-routed-tls-clipboard-invite-ui-map-tap-and-hud")
             or receipt["releaseReady"] is not False or receipt["deploymentAllowed"] is not False):
         raise ValueError("invalid or incomplete paired Android receipt")
     for key, path in (("apkSha256", apk), ("testApkSha256", test_apk), ("serverSha256", server)):
@@ -46,6 +47,7 @@ def selftest():
                        apkSha256=digest(paths[0]), testApkSha256=digest(paths[1]),
                        serverSha256=digest(paths[2]), initialCells=[9, 10], finalCells=[8, 11])
         validate_receipt(receipt, commit, 91, *paths)
+        validate_receipt(dict(receipt,coverage="two-android-api33-emulators-routed-tls-clipboard-invite-ui-map-tap-and-hud"),commit,91,*paths)
         for patch in ({"releaseReady": True}, {"commit": "b" * 40}, {"protocol": 90},
                       {"apkSha256": "0" * 64}, {"testApkSha256": "0" * 64},
                       {"finalCells": [9, 11]}, {"finalCells": [8, 8]},
@@ -108,7 +110,9 @@ def main():
         "蜕变地牢双人联机本地安装候选包\n"
         f"源码提交 {a.commit}\n协议 {protocol}\n\n"
         "此 APK 已由两个隔离 Android API 33 模拟器实际安装，同一原生服务端中两席完成移动与 HUD 验收。\n"
-        "这是本地试玩版本，尚未完成全部原版机制、真实手机及公网正式发布验收。\n"
+        + ("已另通过 Android 模拟器实际主菜单、剪贴板邀请码窗口、确认连接与路由 TLS 验收（无 ADB 端口转发）。\n"
+           if "routed-tls-clipboard" in receipt["coverage"] else "")
+        + "这是本地试玩版本，尚未完成全部原版机制、真实手机及公网正式发布验收。\n"
         "1. 两台设备安装 TPD-coop-local.apk，勿安装测试 APK（本包没有测试 APK）。\n"
         "2. 解压 TPD-coop-native-server.zip，使用 Java 17 或兼容版本。\n"
         "3. 按 NATIVE_SERVER_RUNTIME.md 生成独立席位令牌并启动本地权威服务。\n"
