@@ -1,0 +1,45 @@
+name: Exact TLS91 candidate final regression independent confirmation
+
+on:
+  push:
+    branches: [coop/client-acceptance-tls91]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: coop-client-acceptance-tls91
+  cancel-in-progress: false
+jobs:
+  verify-final:
+    name: Exact candidate final regression - ${{ matrix.task }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        task:
+          - runCoopHuntressSmoke
+          - runCoopHuntressNetworkSmoke
+          - runCoopRogueSmoke
+          - runCoopRogueNetworkSmoke
+          - runCoopMissileSmoke
+          - runCoopMissileNetworkSmoke
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: a56e5f1793402613c4e6f5cc3019102445e0070f
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Verify unchanged tested player and server source
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = a56e5f1793402613c4e6f5cc3019102445e0070f
+          python3 scripts/privacy_guard.py --revision HEAD
+          bash ./gradlew :core:verifyMessageEncoding :core:test --tests '*MessageEncodingRegressionTest' --no-problems-report --console=plain --no-daemon
+      - name: Run the original unmodified native test task including all its dependencies
+        run: |
+          set -euo pipefail
+          bash ./gradlew :core:${{ matrix.task }} --no-problems-report --console=plain --no-daemon
