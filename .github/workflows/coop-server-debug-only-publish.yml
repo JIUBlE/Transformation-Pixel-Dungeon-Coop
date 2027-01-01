@@ -1,0 +1,60 @@
+name: Attach matching server-only local-debug package to verified player release
+
+on:
+  push:
+    branches: [coop/server-debug-tls91]
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish-server-debug:
+    if: github.ref_name == 'coop/server-debug-tls91'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Check source privacy
+        run: python3 scripts/privacy_guard.py --revision HEAD
+      - uses: actions/download-artifact@v4
+        with:
+          name: android-TLS-verified-pair-a56e5f1793402613c4e6f5cc3019102445e0070f
+          repository: JIUBlE/Transformation-Pixel-Dungeon-Coop
+          run-id: 53071399963
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/tpd-pair
+      - name: Assemble no-APK local server package and run the actual server test
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          (cd "$RUNNER_TEMP/tpd-pair"; sha256sum -c SHA256SUMS.txt)
+          mkdir "$RUNNER_TEMP/server-debug"
+          cp delivery/server-debug/* "$RUNNER_TEMP/server-debug/"
+          cp ops/tpd-coop-native-preflight.sh "$RUNNER_TEMP/server-debug/"
+          cp "$RUNNER_TEMP/tpd-pair/TPD-coop-native-server.zip" "$RUNNER_TEMP/tpd-pair/PAIR-PASS.json" "$RUNNER_TEMP/tpd-pair/NATIVE_SERVER_RUNTIME.md" "$RUNNER_TEMP/tpd-pair/LICENSE.txt" "$RUNNER_TEMP/server-debug/"
+          cd "$RUNNER_TEMP/server-debug"
+          python3 -B check-server.py
+          python3 - <<'PY'
+          from pathlib import Path
+          import zipfile
+          with zipfile.ZipFile("../TPD-coop-server-debug.zip","x",compression=zipfile.ZIP_STORED) as z:
+              for p in sorted(Path(".").iterdir()):
+                  if p.is_file():z.write(p,p.name)
+          with zipfile.ZipFile("../TPD-coop-server-debug.zip") as z:
+              assert z.testzip() is None
+              assert not any(n.endswith(".apk") for n in z.namelist())
+          PY
+          cd "$RUNNER_TEMP"
+          sha256sum TPD-coop-server-debug.zip > SERVER-DEBUG-SHA256.txt
+          gh release upload player-apk-tls91-a56e5f1 --repo "$GITHUB_REPOSITORY" TPD-coop-server-debug.zip SERVER-DEBUG-SHA256.txt

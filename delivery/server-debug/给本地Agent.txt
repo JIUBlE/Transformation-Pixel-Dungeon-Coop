@@ -1,0 +1,17 @@
+服务端专用本地调试包（协议91；客户端已经由云端构建并实机模拟器 TLS 联机验收）
+
+不要编译、修改或重新签名 Android 客户端。
+已发布的唯一配套玩家 APK：
+https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/releases/download/player-apk-tls91-a56e5f1/TPD-coop.apk
+APK SHA256：7fa57fc57f43de3c63bb0d18b753a96cd5ecb41098757f941cb9d298ab489c3c
+配套 Java 服务端 SHA256：e2e528e761fb1a2d6f1b58f9765ea5a97acb75322b06c364916cce065a9f1c54
+
+你只负责服务器：
+1. 在本地确认 Java 17/keytool 和 Python 3.10+ 可用。执行 python check-server.py；这是精确配套服务端的真实 TLS 双席位握手，本地临时回环房间，不连接 VPS，不影响原有服务。无需 Gradle 或 Android SDK。
+2. 向用户私下核实已有 SSH 登录方式、VPS 公网地址、SSH 外部端口、TCP 游戏 NAT 映射到内部 27182。仅只读检查，不改已有服务；不要将真实登录资料上传 GitHub。 
+3. 此专用压缩包不含公网安装权限，不允许仅凭本地探针通过直接部署。云端完整回归尚在收尾。最终服务器专用一键部署包由已创建的自动发布任务在全部必要回归通过后发布：
+https://github.com/JIUBlE/Transformation-Pixel-Dungeon-Coop/actions/runs/53072186839
+发布成功后，从 GitHub release 标签 client-ready-tls91-a56e5f1 下载 TPD-coop-server-kit.zip，执行其《给本地Agent.txt》。它将自动做隔离预检、部署和两个私人席位邀请码生成。任务未通过时请告知用户而非绕过门槛。
+4. 真实手机和异地公网尚需最终验证，不能把测试版标成正式可用生产版。任何服务器诊断均限本 MOD，不动原游戏服、自动交易程序、SSH、防火墙、反代及已有数据。
+
+这个包不包含客户端 APK，玩家自行使用已发布的相同 APK。
