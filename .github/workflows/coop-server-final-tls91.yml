@@ -1,0 +1,102 @@
+name: Attach fully accepted no-build server kit to existing verified APK release
+
+on:
+  push:
+    branches: [coop/server-final-tls91]
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: coop/server-final-tls91
+  cancel-in-progress: false
+jobs:
+  publish-final-kit:
+    if: github.ref_name == 'coop/server-final-tls91'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 25
+    env:
+      TESTED_COMMIT: a56e5f1793402613c4e6f5cc3019102445e0070f
+      TESTED_RUN: '53071399963'
+      PRIVACY_RUN: '53071399924'
+      RELEASE_TAG: player-apk-tls91-a56e5f1
+      GH_TOKEN: ${{ github.token }}
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Confirm the actual completed exact-candidate CI and privacy proof
+        run: |
+          set -euo pipefail
+          python3 scripts/privacy_guard.py --revision HEAD
+          gh run view "$TESTED_RUN" --repo "$GITHUB_REPOSITORY" --json headSha,conclusion,status,jobs,url > "$RUNNER_TEMP/client-run.json"
+          gh run view "$PRIVACY_RUN" --repo "$GITHUB_REPOSITORY" --json headSha,conclusion,status,url > "$RUNNER_TEMP/privacy-run.json"
+      - name: Obtain original tested artifact without rebuilding clients
+        uses: actions/download-artifact@v4
+        with:
+          name: android-TLS-verified-pair-${{ env.TESTED_COMMIT }}
+          repository: JIUBlE/Transformation-Pixel-Dungeon-Coop
+          run-id: ${{ env.TESTED_RUN }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/verified-android-pair
+      - name: Assemble exact final server kit with real local TLS and private commissioning checks
+        run: |
+          set -euo pipefail
+          python3 delivery/server-only/package_release.py --candidate "$RUNNER_TEMP/verified-android-pair" --ci-run "$RUNNER_TEMP/client-run.json" --privacy-run "$RUNNER_TEMP/privacy-run.json" --expected-commit "$TESTED_COMMIT" --tag "$RELEASE_TAG" --output "$RUNNER_TEMP/publish-ready"
+          cd "$RUNNER_TEMP/publish-ready"
+          sha256sum -c SHA256SUMS.txt
+          cp SHA256SUMS.txt FINAL-SHA256SUMS.txt
+      - name: Verify the existing release already contains the exact unchanged player APK and proof
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$RELEASE_TAG" > "$RUNNER_TEMP/existing-release.json"
+          cd "$RUNNER_TEMP/publish-ready"
+          python3 - <<'PY'
+          import hashlib,json,os
+          from pathlib import Path
+          r=json.loads((Path(os.environ["RUNNER_TEMP"])/"existing-release.json").read_text(encoding="utf-8"))
+          assert r["tag_name"]==os.environ["RELEASE_TAG"] and not r["draft"]
+          assets={x["name"]:x for x in r["assets"]}
+          for n in ("TPD-coop.apk","TPD-coop-source.zip","PAIR-PASS.json","seat-0.png","seat-1.png"):
+              raw=Path(n).read_bytes()
+              assert assets[n]["state"]=="uploaded" and assets[n]["size"]==len(raw) and assets[n]["digest"]=="sha256:"+hashlib.sha256(raw).hexdigest(), n
+          for n in ("TPD-coop-server-kit.zip","CLIENT-CI-PASS.json","FINAL-SHA256SUMS.txt"):
+              assert n not in assets,"Refusing to overwrite existing release asset: "+n
+          print("Existing player APK and source are byte-identical to the actual accepted candidate.")
+          PY
+      - name: Upload the final kit and acceptance proof without replacing any existing asset
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/publish-ready"
+          gh release upload "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" TPD-coop-server-kit.zip CLIENT-CI-PASS.json FINAL-SHA256SUMS.txt
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$RELEASE_TAG" > "$RUNNER_TEMP/final-release.json"
+          python3 - <<'PY'
+          import hashlib,json,os
+          from pathlib import Path
+          r=json.loads((Path(os.environ["RUNNER_TEMP"])/"final-release.json").read_text(encoding="utf-8"))
+          assets={x["name"]:x for x in r["assets"]}
+          for n in ("TPD-coop.apk","TPD-coop-server-kit.zip","TPD-coop-source.zip","CLIENT-CI-PASS.json","PAIR-PASS.json","FINAL-SHA256SUMS.txt"):
+              raw=Path(n).read_bytes()
+              assert assets[n]["state"]=="uploaded" and assets[n]["size"]==len(raw) and assets[n]["digest"]=="sha256:"+hashlib.sha256(raw).hexdigest(), n
+          print("PASS verified uploaded final assets and unchanged APK.")
+          PY
+      - name: Add accurate final acceptance information to existing release notes
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json,os
+          from pathlib import Path
+          d=Path(os.environ["RUNNER_TEMP"])
+          r=json.loads((d/"final-release.json").read_text(encoding="utf-8"))
+          front="## 更新：16/16 云端原生及 Android 验收全部通过\n\n玩家单独下载 TPD-coop.apk（与此前版本字节完全一致）。本地 Agent 只下载 TPD-coop-server-kit.zip（正式私人联机部署包），阅读给本地Agent.txt，无需构建客户端。CLIENT-CI-PASS.json 与 FINAL-SHA256SUMS.txt 为真实验收证明和本次交付校验值。旧 server-debug 包仅供本地调试，不用于公网部署。真实 VPS、NAT 与手机跨网联机仍须实际验证；不是全功能公开正式版。\n\n"
+          (d/"release-notes.md").write_text(front+r["body"],encoding="utf-8")
+          PY
+          gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --notes-file "$RUNNER_TEMP/release-notes.md"
